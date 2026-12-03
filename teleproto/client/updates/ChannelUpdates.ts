@@ -60,7 +60,7 @@ interface ChannelTracker {
 
 interface PtsRequest {
     input: Api.InputChannel;
-    waiters: ((pts: number | undefined) => void)[];
+    waiters: ((dialog: Api.Dialog | undefined) => void)[];
 }
 
 export class ChannelUpdates {
@@ -196,7 +196,7 @@ export class ChannelUpdates {
             const task = (async () => {
                 if (tracker.pts.inited() || this.stored.has(channelId)) tracker.catchingUp = true;
                 if (!tracker.pts.inited()) {
-                    const pts = await this.readPts(channelId, inputChannel);
+                    const pts = await this.readPts(channelId, tracker, inputChannel);
                     if (!this.host.isCurrent(generation) || !this.watched.has(channelId) || this.trackers.get(channelId) !== tracker) return;
                     if (!tracker.pts.inited()) tracker.pts.init(pts);
                     this.host.saveState();
@@ -330,17 +330,18 @@ export class ChannelUpdates {
         });
     }
 
-    private async readPts(channelId: string, inputChannel: Api.TypeInputChannel): Promise<number> {
+    private async readPts(channelId: string, tracker: ChannelTracker, inputChannel: Api.TypeInputChannel): Promise<number> {
         const stored = this.stored.get(channelId);
         if (stored) return stored;
         if (!this.client._bot && inputChannel instanceof Api.InputChannel) {
-            const pts = await this.peerDialogPts(channelId, inputChannel);
-            if (pts) return pts;
+            const dialog = await this.peerDialog(channelId, inputChannel);
+            if (dialog?.topMessage) tracker.lastMessageId ??= dialog.topMessage;
+            if (dialog?.pts) return dialog.pts;
         }
         return this.probePts(channelId, inputChannel);
     }
 
-    private peerDialogPts(channelId: string, input: Api.InputChannel): Promise<number | undefined> {
+    private peerDialog(channelId: string, input: Api.InputChannel): Promise<Api.Dialog | undefined> {
         return new Promise((resolve) => {
             const pending = this.ptsRequests.get(channelId);
             if (pending) pending.waiters.push(resolve);
@@ -354,7 +355,7 @@ export class ChannelUpdates {
     private async loadPeerDialogs(): Promise<void> {
         while (this.ptsRequests.size) {
             let batch: [string, PtsRequest][] = [];
-            const found = new Map<string, number>();
+            const found = new Map<string, Api.Dialog>();
             try {
                 const result = await this.invoke(
                     PEER_DIALOGS_KEY,
@@ -375,8 +376,8 @@ export class ChannelUpdates {
                 this.client._entityCache.add(result);
                 await this.host.saveEntities(result);
                 for (const dialog of result.dialogs) {
-                    if (dialog instanceof Api.Dialog && dialog.peer instanceof Api.PeerChannel && dialog.pts) {
-                        found.set(dialog.peer.channelId.toString(), dialog.pts);
+                    if (dialog instanceof Api.Dialog && dialog.peer instanceof Api.PeerChannel) {
+                        found.set(dialog.peer.channelId.toString(), dialog);
                     }
                 }
             } catch (error) {
@@ -387,8 +388,8 @@ export class ChannelUpdates {
                 this.client._log.debug(`messages.getPeerDialogs failed, probing ${batch.length} channels: ${error}`);
             }
             for (const [channelId, request] of batch) {
-                const pts = found.get(channelId);
-                for (const waiter of request.waiters) waiter(pts);
+                const dialog = found.get(channelId);
+                for (const waiter of request.waiters) waiter(dialog);
             }
         }
     }
@@ -543,18 +544,20 @@ export class ChannelUpdates {
             tracker.pts.init(diff.pts > requestPts ? diff.pts : requestPts + 1, true);
             return;
         }
-        const dialogPts = diff.dialog instanceof Api.Dialog ? diff.dialog.pts : undefined;
-        const next = dialogPts !== undefined && dialogPts > requestPts ? dialogPts : requestPts + 1;
+        const dialog = diff.dialog instanceof Api.Dialog ? diff.dialog : undefined;
+        const next = dialog?.pts !== undefined && dialog.pts > requestPts ? dialog.pts : requestPts + 1;
         const seen = tracker.lastMessageId;
-        const recent = seen === undefined ? [] : diff.messages
+        const top = dialog?.topMessage;
+        const recent = diff.messages
             .filter(isMessage)
-            .filter((message) => message.id > seen)
+            .filter((message) => (seen === undefined ? message.id === top : message.id > seen))
             .sort((a, b) => a.id - b.id);
         this.client._log.warn(`Channel ${channelId} difference is too long, delivering ${recent.length} recent messages and skipping to pts ${next}`);
         const entities = collectEntities(diff.users, diff.chats);
         for (const message of recent) {
             this.deliver(tracker, new Api.UpdateNewChannelMessage({ message, pts: 0, ptsCount: 0 }), { others: null, entities, missed: true });
         }
+        if (top) tracker.lastMessageId = Math.max(tracker.lastMessageId ?? 0, top);
         tracker.pts.init(next, true);
     }
 

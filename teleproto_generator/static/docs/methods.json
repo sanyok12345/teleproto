@@ -6262,5 +6262,85 @@
     "payments.updateStarGiftOnchainPrice": {
         "summary": "",
         "params": {}
+    },
+    "feed.getForYou": {
+        "summary": "",
+        "params": {}
+    },
+    "bots.getProfileWidgetQueryAnswer": {
+        "summary": "",
+        "params": {}
+    },
+    "bots.getProfileWidgetPublicData": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.dislikePost": {
+        "summary": "",
+        "params": {}
+    },
+    "bots.editProfileWidgetData": {
+        "summary": "",
+        "params": {}
+    },
+    "bots.editProfileWidgetChatData": {
+        "summary": "",
+        "params": {}
+    },
+    "channels.editChannelNews": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.getFeed": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.getSponsoredMessages": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.getInterestCategories": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.likePost": {
+        "summary": "",
+        "params": {}
+    },
+    "messages.getVoipModels": {
+        "summary": "",
+        "params": {}
+    },
+    "messages.reportFeedEvents": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.setInterestCategories": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.readFeed": {
+        "summary": "",
+        "params": {}
+    },
+    "messages.reportNotSpam": {
+        "summary": "",
+        "params": {}
+    },
+    "payments.getResaleStarGiftsMerged": {
+        "summary": "",
+        "params": {}
+    },
+    "wallet.getStakingInfo": {
+        "summary": "",
+        "params": {}
+    },
+    "wallet.stake": {
+        "summary": "",
+        "params": {}
+    },
+    "wallet.unstake": {
+        "summary": "",
+        "params": {}
     }
 }

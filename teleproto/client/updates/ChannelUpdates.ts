@@ -16,7 +16,6 @@ const DIFFERENCE_LIMIT_USER = 100;
 const DIFFERENCE_LIMIT_BOT = 100_000;
 const PEER_DIALOGS_BATCH = 100;
 const PEER_DIALOGS_KEY = "peerDialogs";
-const JOINED_POLL_MS = 60_000;
 const PROBE_MAX_PAGES = 50;
 const FLOOD_WAIT = /^FLOOD_(?:PREMIUM_)?WAIT(?:_|$)/;
 
@@ -55,19 +54,13 @@ interface ChannelTracker {
     lastPolledAt?: number;
     lastDelayMs?: number;
     nextPollAt?: number;
-    joined?: boolean;
     lastMessageId?: number;
     catchingUp?: boolean;
 }
 
-interface StartPts {
-    pts?: number;
-    joined: boolean;
-}
-
 interface PtsRequest {
     input: Api.InputChannel;
-    waiters: ((result: StartPts) => void)[];
+    waiters: ((pts: number | undefined) => void)[];
 }
 
 export class ChannelUpdates {
@@ -203,7 +196,7 @@ export class ChannelUpdates {
             const task = (async () => {
                 if (tracker.pts.inited() || this.stored.has(channelId)) tracker.catchingUp = true;
                 if (!tracker.pts.inited()) {
-                    const pts = await this.readPts(channelId, tracker, inputChannel);
+                    const pts = await this.readPts(channelId, inputChannel);
                     if (!this.host.isCurrent(generation) || !this.watched.has(channelId) || this.trackers.get(channelId) !== tracker) return;
                     if (!tracker.pts.inited()) tracker.pts.init(pts);
                     this.host.saveState();
@@ -337,18 +330,17 @@ export class ChannelUpdates {
         });
     }
 
-    private async readPts(channelId: string, tracker: ChannelTracker, inputChannel: Api.TypeInputChannel): Promise<number> {
+    private async readPts(channelId: string, inputChannel: Api.TypeInputChannel): Promise<number> {
         const stored = this.stored.get(channelId);
         if (stored) return stored;
         if (!this.client._bot && inputChannel instanceof Api.InputChannel) {
-            const start = await this.peerDialogPts(channelId, inputChannel);
-            tracker.joined = start.joined;
-            if (start.pts) return start.pts;
+            const pts = await this.peerDialogPts(channelId, inputChannel);
+            if (pts) return pts;
         }
         return this.probePts(channelId, inputChannel);
     }
 
-    private peerDialogPts(channelId: string, input: Api.InputChannel): Promise<StartPts> {
+    private peerDialogPts(channelId: string, input: Api.InputChannel): Promise<number | undefined> {
         return new Promise((resolve) => {
             const pending = this.ptsRequests.get(channelId);
             if (pending) pending.waiters.push(resolve);
@@ -396,7 +388,7 @@ export class ChannelUpdates {
             }
             for (const [channelId, request] of batch) {
                 const pts = found.get(channelId);
-                for (const waiter of request.waiters) waiter({ pts, joined: pts !== undefined });
+                for (const waiter of request.waiters) waiter(pts);
             }
         }
     }
@@ -582,8 +574,7 @@ export class ChannelUpdates {
     private schedulePoll(channelId: string, tracker: ChannelTracker, serverTimeoutS?: number) {
         if (!this.watched.has(channelId)) return;
         clearTimeout(tracker.pollTimer);
-        const baseMs = serverTimeoutS && serverTimeoutS > 0 ? serverTimeoutS * 1000 : this.client._channelPollInterval;
-        const delayMs = tracker.joined ? Math.max(baseMs, JOINED_POLL_MS) : baseMs;
+        const delayMs = serverTimeoutS && serverTimeoutS > 0 ? serverTimeoutS * 1000 : this.client._channelPollInterval;
         tracker.nextPollAt = Date.now() + delayMs;
         tracker.pollTimer = setTimeout(() => {
             tracker.pollTimer = undefined;

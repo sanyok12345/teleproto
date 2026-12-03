@@ -161,7 +161,8 @@ if (button instanceof Api.KeyboardInlineButton) {
 ### What teleproto adds
 
 - The `client.updates` chain with schema names, filters and `watch`.
-- Control over missed updates: `update.missed` and `catchUp`.
+- Control over missed updates: `update.missed`, `catchUp`, and `"gap"`
+  updates with optional history backfill.
 - Typed error handling with `errors.handle` and `errors.match`.
 - `client.api`: every method as a typed call.
 - Sign-in flows Telegram added later: login email (`emailAddress`,
@@ -214,6 +215,23 @@ in the client options skips them at start instead, like the Bot API's
 ```ts
 client.updates.use((update, next) => (update.missed ? undefined : next()));
 ```
+
+When Telegram no longer has every update of a channel, the client delivers
+the latest messages, skips ahead and raises a `"gap"` update that tells what
+was lost. `channelGapBackfill` in the client options, or `backfill` in
+`watch`, first fetches up to that many messages of the gap from the history.
+Edits and deletions inside a gap cannot be recovered.
+
+```ts
+const stop = client.updates.watch("durov", handler, { backfill: 500 });
+
+client.updates.on("gap", (gap) => {
+  if (!gap.complete) console.warn(`channel ${gap.channelId} lost messages after ${gap.lastMessageId}`);
+});
+```
+
+`sequentialUpdates: true` delivers updates one at a time; `"chat"` keeps the
+order within each chat and runs different chats in parallel.
 
 Event builders plug into the same chain:
 

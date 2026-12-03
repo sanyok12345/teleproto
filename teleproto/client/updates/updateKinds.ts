@@ -76,6 +76,30 @@ export function channelIdOf(update: Api.TypeUpdate): string | undefined {
     return peer instanceof Api.PeerChannel ? peer.channelId.toString() : undefined;
 }
 
+export function peerIdOf(update: unknown): string | undefined {
+    const fields = (update ?? {}) as {
+        peer?: Api.TypePeer | Api.TypeDialogPeer | Api.TypeNotifyPeer;
+        message?: { peerId?: Api.TypePeer };
+        channelId?: bigInt.BigInteger;
+        chatId?: bigInt.BigInteger;
+        userId?: bigInt.BigInteger;
+    };
+    if (fields.peer instanceof Api.DialogPeerCommunity || fields.peer instanceof Api.NotifyCommunity) {
+        return utils.getPeerId(new Api.PeerChannel({ channelId: fields.peer.communityId }));
+    }
+    const peer =
+        fields.message?.peerId ??
+        (fields.peer instanceof Api.DialogPeer || fields.peer instanceof Api.NotifyPeer ? fields.peer.peer : undefined) ??
+        (fields.peer instanceof Api.PeerUser || fields.peer instanceof Api.PeerChat || fields.peer instanceof Api.PeerChannel
+            ? fields.peer
+            : undefined);
+    if (peer) return utils.getPeerId(peer);
+    if (fields.channelId) return utils.getPeerId(new Api.PeerChannel({ channelId: fields.channelId }));
+    if (fields.chatId) return utils.getPeerId(new Api.PeerChat({ chatId: fields.chatId }));
+    if (fields.userId) return utils.getPeerId(new Api.PeerUser({ userId: fields.userId }));
+    return undefined;
+}
+
 export function requestChannelId(request: unknown): string | undefined {
     let current = request as { classType?: string; peer?: unknown; channel?: unknown; query?: unknown } | undefined;
     while (current?.classType === "request") {

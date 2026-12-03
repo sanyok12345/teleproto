@@ -4,13 +4,13 @@ import type { EntityLike } from "../../define";
 import type { TelegramClient } from "../TelegramClient";
 import type { EventBuilder } from "../../events/common";
 import { _intoIdSet } from "../../events/common";
-import { getPeerId } from "../../Utils";
 import { isArrayLike } from "../../Helpers";
 import { events } from "../../platform";
 import type { UpdateState, ChannelPollingState } from "./UpdateManager";
 import { UpdateConnectionState } from "../../network";
 import { UpdateContext, type WithUpdateContext } from "./UpdateContext";
 import type { UpdateGap } from "./UpdateGap";
+import { peerIdOf } from "./updateKinds";
 
 /** Passes the update on. A handler that never calls it consumes the update. */
 export type NextFn = () => Promise<void>;
@@ -53,11 +53,7 @@ export type AnyUpdate = Api.TypeUpdate | UpdateConnectionState | UpdateGap;
 
 type UpdateFields = {
     className?: string;
-    channelId?: bigInt.BigInteger;
-    chatId?: bigInt.BigInteger;
-    userId?: bigInt.BigInteger;
-    peer?: Api.TypePeer | Api.TypeDialogPeer | Api.TypeNotifyPeer;
-    message?: { peerId?: Api.TypePeer };
+    message?: unknown;
     _entities?: Map<string, Api.TypeUser | Api.TypeChat>;
     state?: Record<string, unknown>;
     missed?: boolean;
@@ -164,36 +160,6 @@ function expandShortMessage(
         pts: update.pts,
         ptsCount: update.ptsCount,
     });
-}
-
-function peerOf(update: unknown): string | undefined {
-    const fields = fieldsOf(update);
-    if (
-        fields.peer instanceof Api.DialogPeerCommunity ||
-        fields.peer instanceof Api.NotifyCommunity
-    ) {
-        return getPeerId(new Api.PeerChannel({ channelId: fields.peer.communityId }));
-    }
-    const peer =
-        fields.message?.peerId ??
-        (fields.peer instanceof Api.DialogPeer || fields.peer instanceof Api.NotifyPeer
-            ? fields.peer.peer : undefined) ??
-        (fields.peer instanceof Api.PeerUser ||
-            fields.peer instanceof Api.PeerChat ||
-            fields.peer instanceof Api.PeerChannel
-            ? fields.peer
-            : undefined);
-    if (peer) return getPeerId(peer);
-    if (fields.channelId) {
-        return getPeerId(new Api.PeerChannel({ channelId: fields.channelId }));
-    }
-    if (fields.chatId) {
-        return getPeerId(new Api.PeerChat({ chatId: fields.chatId }));
-    }
-    if (fields.userId) {
-        return getPeerId(new Api.PeerUser({ userId: fields.userId }));
-    }
-    return undefined;
 }
 
 /**
@@ -672,7 +638,7 @@ export class ClientUpdates {
         let context: UpdateContext | undefined;
         Object.defineProperty(event, "context", {
             get: () => context ??= new UpdateContext(
-                this.client, peerOf(update), fieldsOf(update)._entities,
+                this.client, peerIdOf(update), fieldsOf(update)._entities,
             ),
             enumerable: false,
         });
@@ -731,7 +697,7 @@ export class ClientUpdates {
             if (!ids) {
                 ids = new Set((await _intoIdSet(this.client, wanted)) ?? []);
             }
-            const peer = peerOf(update);
+            const peer = peerIdOf(update);
             const listed = peer !== undefined && ids.has(peer);
             return options.blacklistChats ? !listed : listed;
         };

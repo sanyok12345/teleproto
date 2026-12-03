@@ -176,8 +176,11 @@ export interface TelegramClientParams {
     retryDelay?: number;
     /**Whether reconnection should be retried connection_retries times automatically if Telegram disconnects us or not. defaults to true */
     autoReconnect?: boolean;
-    /** Deliver updates one at a time, awaiting all handlers. Defaults to false. Slow handlers accumulate queued updates; destroy clears pending work. */
-    sequentialUpdates?: boolean;
+    /**
+     * Deliver updates one at a time, awaiting all handlers. Defaults to false. Slow handlers accumulate queued updates;
+     * destroy clears pending work. `"chat"` keeps the order within each chat while different chats run in parallel.
+     */
+    sequentialUpdates?: boolean | "chat";
     /**
      * Fetch the updates missed while offline when the session has a saved update state.
      * `false` starts from the current state instead, like the Bot API's `drop_pending_updates`. Defaults to true.
@@ -356,7 +359,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     /** @hidden */
     public _channelGapBackfill: number;
     /** @hidden */
-    public readonly _sequentialUpdates: boolean;
+    public readonly _sequentialUpdates: boolean | "chat";
     /** @hidden */
     public readonly _catchUp: boolean;
     public _lastRequest?: number;
@@ -445,7 +448,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         this._useIPV6 = clientParams.useIPV6!;
         this._testServers = clientParams.testServers!;
         this._requestRetries = clientParams.requestRetries!;
-        this._sequentialUpdates = !!clientParams.sequentialUpdates;
+        this._sequentialUpdates = clientParams.sequentialUpdates === "chat" ? "chat" : !!clientParams.sequentialUpdates;
         this._catchUp = clientParams.catchUp !== false;
         this._downloadRetries = clientParams.downloadRetries!;
         this._connectionRetries = clientParams.connectionRetries!;

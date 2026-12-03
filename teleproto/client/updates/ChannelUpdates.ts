@@ -2,15 +2,8 @@ import { Api } from "../../tl";
 import { returnBigInt } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
 import { ChannelScheduler, ChannelPollCancelledError } from "./ChannelScheduler";
-import { PtsWaiter } from "./PtsWaiter";
-import {
-    channelIdOf,
-    collectEntities,
-    isMessage,
-    nextRetryDelaySeconds,
-    type DispatchPayload,
-    type PtsUpdate,
-} from "./updateKinds";
+import type { ChannelOutcome, MessageBox } from "./MessageBox";
+import { nextRetryDelaySeconds, type UpdateEnvelope } from "./updateKinds";
 
 const DIFFERENCE_LIMIT_USER = 100;
 const DIFFERENCE_LIMIT_BOT = 100_000;
@@ -34,28 +27,13 @@ export interface ChannelPollingState {
 
 export interface ChannelUpdatesHost {
     readonly client: TelegramClient;
-    readonly generation: number;
+    readonly box: MessageBox;
+    generation(): number;
     isCurrent(generation: number): boolean;
-    dispatch(update: Api.TypeUpdate, payload: DispatchPayload): void;
+    deliver(envelopes: UpdateEnvelope[]): void;
     saveEntities(tlo: unknown): Promise<void>;
     saveState(): void;
-    requestDifference(): void;
-}
-
-interface ChannelTracker {
-    pts: PtsWaiter;
-    initializing?: Promise<void>;
-    difference?: Promise<void>;
-    gapTimer?: NodeJS.Timeout;
-    pollTimer?: NodeJS.Timeout;
-    retryTimer?: NodeJS.Timeout;
-    retryDelayS: number;
-    inputChannel?: Api.TypeInputChannel;
-    lastPolledAt?: number;
-    lastDelayMs?: number;
-    nextPollAt?: number;
-    lastMessageId?: number;
-    catchingUp?: boolean;
+    pump(): void;
 }
 
 interface PtsRequest {
@@ -63,10 +41,20 @@ interface PtsRequest {
     waiters: ((dialog: Api.Dialog | undefined) => void)[];
 }
 
+interface Timing {
+    lastPolledAt: number;
+    lastDelayMs: number;
+}
+
+type Outcome = ChannelOutcome | "drop";
+
 export class ChannelUpdates {
-    private readonly trackers = new Map<string, ChannelTracker>();
-    private readonly stored = new Map<string, number>();
     private readonly watched = new Map<string, number>();
+    private readonly inputs = new Map<string, Api.TypeInputChannel>();
+    private readonly initializing = new Map<string, Promise<void>>();
+    private readonly running = new Map<string, Promise<void>>();
+    private readonly retryDelays = new Map<string, number>();
+    private readonly timing = new Map<string, Timing>();
     private readonly scheduler: ChannelScheduler;
     private readonly requests = new WeakSet<object>();
     private readonly ptsRequests = new Map<string, PtsRequest>();
@@ -80,139 +68,55 @@ export class ChannelUpdates {
         return this.host.client;
     }
 
+    private get box() {
+        return this.host.box;
+    }
+
     start() {
         this.scheduler.start();
     }
 
     stop() {
         this.scheduler.stop();
-        for (const tracker of this.trackers.values()) {
-            clearTimeout(tracker.gapTimer);
-            clearTimeout(tracker.pollTimer);
-            clearTimeout(tracker.retryTimer);
-            tracker.gapTimer = tracker.pollTimer = tracker.retryTimer = undefined;
-            tracker.initializing = tracker.difference = tracker.nextPollAt = undefined;
-            tracker.retryDelayS = 0;
-            tracker.pts.clearSkippedUpdates();
-            tracker.pts.setRequesting(false);
-        }
-        if (this.client._destroyed) this.trackers.clear();
         this.watched.clear();
+        this.initializing.clear();
+        this.running.clear();
+        this.retryDelays.clear();
+        this.timing.clear();
+        if (this.client._destroyed) this.inputs.clear();
     }
 
     reset() {
-        this.trackers.clear();
-        this.stored.clear();
-    }
-
-    restore(channels: Record<string, number> | undefined) {
-        for (const [channelId, pts] of Object.entries(channels ?? {})) this.stored.set(channelId, pts);
-    }
-
-    snapshot(): Record<string, number> {
-        const channels: Record<string, number> = Object.fromEntries(this.stored);
-        for (const [channelId, tracker] of this.trackers) {
-            if (tracker.pts.inited()) channels[channelId] = tracker.pts.current();
-        }
-        return channels;
-    }
-
-    feed(update: PtsUpdate, payload: DispatchPayload) {
-        const channelId = channelIdOf(update);
-        if (!channelId || !update.pts) {
-            this.host.dispatch(update, payload);
-            return;
-        }
-        const tracker = this.tracker(channelId);
-        if (!tracker.pts.inited()) {
-            const stored = this.stored.get(channelId);
-            if (stored === undefined) {
-                tracker.pts.init(update.pts);
-                this.host.saveState();
-                this.deliver(tracker, update, payload);
-                return;
-            }
-            tracker.pts.init(stored);
-        }
-        tracker.pts.updateAndApply(
-            update.pts,
-            update.ptsCount,
-            { tag: "update", update },
-            (applied) => {
-                this.host.saveState();
-                this.deliver(tracker, applied, payload);
-            },
-            () => {}
-        );
-    }
-
-    applyAffected(channelId: string, pts: number, ptsCount: number) {
-        const tracker = this.tracker(channelId);
-        if (!tracker.pts.inited()) {
-            tracker.pts.init(pts);
-            this.host.saveState();
-            return;
-        }
-        tracker.pts.updateAndApply(pts, ptsCount, { tag: "update" }, () => this.host.saveState(), () => {});
-    }
-
-    tooLong(update: Api.UpdateChannelTooLong, fromDifference: boolean) {
-        const channelId = update.channelId.toString();
-        const existing = this.trackers.get(channelId);
-        const known = existing?.pts.inited() ? existing.pts.current() : this.stored.get(channelId);
-        if (known !== undefined) {
-            if (update.pts && update.pts <= known) return;
-            const tracker = this.tracker(channelId);
-            if (!tracker.pts.inited()) tracker.pts.init(known);
-            tracker.catchingUp = true;
-            void this.fetchDifference(channelId);
-            return;
-        }
-        if (!fromDifference) {
-            this.host.requestDifference();
-            return;
-        }
-        const tracker = this.tracker(channelId);
-        tracker.pts.init(1);
-        tracker.catchingUp = true;
-        void this.fetchDifference(channelId);
+        this.inputs.clear();
     }
 
     async watch(channelId: string, inputChannel: Api.TypeInputChannel, signal?: AbortSignal): Promise<void> {
         if (signal?.aborted) return;
-        const generation = this.host.generation;
+        const generation = this.host.generation();
         if (!this.host.isCurrent(generation)) throw new Error("Update manager is stopped");
         const watching = this.watched.get(channelId) ?? 0;
         this.watched.set(channelId, watching + 1);
-        const tracker = this.tracker(channelId);
-        tracker.inputChannel = inputChannel;
+        this.inputs.set(channelId, inputChannel);
         let released = false;
         const release = () => {
             if (released) return;
             released = true;
-            if (this.host.isCurrent(generation) && this.trackers.get(channelId) === tracker) this.release(channelId);
+            if (this.host.isCurrent(generation)) this.release(channelId);
         };
-        if (!tracker.initializing && (watching === 0 || !tracker.pts.inited())) {
-            const task = (async () => {
-                if (tracker.pts.inited() || this.stored.has(channelId)) tracker.catchingUp = true;
-                if (!tracker.pts.inited()) {
-                    const pts = await this.readPts(channelId, tracker, inputChannel);
-                    if (!this.host.isCurrent(generation) || !this.watched.has(channelId) || this.trackers.get(channelId) !== tracker) return;
-                    if (!tracker.pts.inited()) tracker.pts.init(pts);
-                    this.host.saveState();
-                }
-                await this.fetchDifference(channelId);
-            })();
-            tracker.initializing = task;
-            void task
+        let task = this.initializing.get(channelId);
+        if (!task && (watching === 0 || !this.box.channelPts(channelId))) {
+            const created = this.arm(channelId, inputChannel, generation);
+            task = created;
+            this.initializing.set(channelId, created);
+            void created
                 .finally(() => {
-                    if (tracker.initializing === task) tracker.initializing = undefined;
+                    if (this.initializing.get(channelId) === created) this.initializing.delete(channelId);
                 })
                 .catch(() => {});
         }
-        const task = tracker.initializing ?? Promise.resolve();
+        const pending = task ?? Promise.resolve();
         if (!signal) {
-            await task.catch((error) => {
+            await pending.catch((error) => {
                 release();
                 throw error;
             });
@@ -224,7 +128,7 @@ export class ChannelUpdates {
                 resolve();
             };
             signal.addEventListener("abort", onAbort, { once: true });
-            task.then(resolve, (error) => {
+            pending.then(resolve, (error) => {
                 signal.removeEventListener("abort", onAbort);
                 release();
                 reject(error);
@@ -240,11 +144,10 @@ export class ChannelUpdates {
             return;
         }
         this.watched.delete(channelId);
+        this.timing.delete(channelId);
         this.scheduler.cancel(channelId);
-        const tracker = this.trackers.get(channelId);
-        if (!tracker) return;
-        clearTimeout(tracker.pollTimer);
-        tracker.pollTimer = tracker.nextPollAt = undefined;
+        this.box.stopPolling(channelId);
+        this.host.pump();
     }
 
     watchedIds(): string[] {
@@ -255,12 +158,12 @@ export class ChannelUpdates {
         return {
             ...this.scheduler.state,
             channels: this.watchedIds().map((channelId) => {
-                const tracker = this.trackers.get(channelId);
+                const timing = this.timing.get(channelId);
                 return {
                     channelId,
-                    lastPolledAt: tracker?.lastPolledAt,
-                    lastDelayMs: tracker?.lastDelayMs,
-                    nextPollAt: tracker?.nextPollAt,
+                    lastPolledAt: timing?.lastPolledAt,
+                    lastDelayMs: timing?.lastDelayMs,
+                    nextPollAt: this.box.nextChannelAt(channelId),
                 };
             }),
         };
@@ -272,30 +175,120 @@ export class ChannelUpdates {
         return true;
     }
 
-    private tracker(channelId: string): ChannelTracker {
-        let tracker = this.trackers.get(channelId);
-        if (tracker) return tracker;
-        const created: ChannelTracker = {
-            retryDelayS: 0,
-            pts: new PtsWaiter({
-                onWaitForSkipped: (ms) => {
-                    clearTimeout(created.gapTimer);
-                    created.gapTimer = undefined;
-                    if (ms < 0) return;
-                    created.gapTimer = setTimeout(() => {
-                        created.gapTimer = undefined;
-                        created.catchingUp = true;
-                        void this.fetchDifference(channelId);
-                    }, Math.min(ms, 1));
-                },
-            }),
-        };
-        this.trackers.set(channelId, created);
-        return created;
+    fetch(channelId: string): void {
+        const task = this.run(channelId, this.host.generation());
+        this.running.set(channelId, task);
+        void task.finally(() => {
+            if (this.running.get(channelId) === task) this.running.delete(channelId);
+        });
     }
 
-    private invoke<R extends Api.AnyRequest>(channelId: string, create: () => R, poll = true): Promise<R["__response"]> {
-        const generation = this.host.generation;
+    private async arm(channelId: string, inputChannel: Api.TypeInputChannel, generation: number): Promise<void> {
+        const known = !!this.box.channelPts(channelId);
+        if (!known) {
+            const start = await this.readStart(channelId, inputChannel);
+            if (!this.host.isCurrent(generation) || !this.watched.has(channelId)) return;
+            this.box.seedChannel(channelId, start.pts, start.topMessageId);
+            this.host.saveState();
+        }
+        this.box.requestChannel(channelId, known);
+        this.host.pump();
+        await this.running.get(channelId);
+    }
+
+    private async run(channelId: string, generation: number): Promise<void> {
+        const current = () => this.host.isCurrent(generation);
+        let outcome: Outcome;
+        try {
+            outcome = await this.pull(channelId, current);
+        } catch (error) {
+            if (!current()) return;
+            outcome = await this.recover(channelId, error, current);
+        }
+        if (!current()) return;
+        if (outcome === "drop") {
+            this.drop(channelId);
+            return;
+        }
+        this.host.deliver(this.box.endChannelDifference(channelId, outcome));
+        this.host.saveState();
+        this.host.pump();
+    }
+
+    private async pull(channelId: string, current: () => boolean): Promise<Outcome> {
+        if (this.client.updates.authorizationError) return {};
+        const input = await this.resolve(channelId);
+        if (!current()) return {};
+        if (!input) {
+            this.client._log.warn(`Cannot resolve channel ${channelId}, skipping its difference`);
+            const pts = this.box.channelPts(channelId);
+            if (!pts) return "drop";
+            this.box.resetChannel(channelId, pts);
+            return {};
+        }
+        if (!this.box.channelPts(channelId)) {
+            const pts = await this.probePts(channelId, input);
+            if (!current()) return {};
+            this.box.seedChannel(channelId, pts);
+        }
+        let timeoutS: number | undefined;
+        for (;;) {
+            let requestPts = 0;
+            const diff = await this.invoke(
+                channelId,
+                () => {
+                    requestPts = this.box.beginChannelDifference(channelId) ?? 0;
+                    return new Api.updates.GetChannelDifference({
+                        channel: input,
+                        filter: new Api.ChannelMessagesFilterEmpty(),
+                        pts: Math.max(requestPts, 1),
+                        limit: requestPts > 0 ? this.differenceLimit() : 1,
+                        force: true,
+                    });
+                },
+                true,
+            );
+            if (!current()) return {};
+            timeoutS = diff.timeout;
+            if (!(diff instanceof Api.updates.ChannelDifferenceEmpty)) {
+                this.client._entityCache.add(diff);
+                await this.host.saveEntities(diff);
+                if (!current()) return {};
+            }
+            this.host.deliver(this.box.applyChannelDifference(channelId, requestPts, diff));
+            this.host.saveState();
+            if (diff.final) break;
+        }
+        this.retryDelays.delete(channelId);
+        if (!this.watched.has(channelId)) return {};
+        return { pollInMs: timeoutS && timeoutS > 0 ? timeoutS * 1000 : this.client._channelPollInterval };
+    }
+
+    private async recover(channelId: string, error: unknown, current: () => boolean): Promise<Outcome> {
+        if (error instanceof ChannelPollCancelledError) return {};
+        if (this.client.updates._suspendAuthorization(error)) return {};
+        const message = (error as { errorMessage?: string })?.errorMessage;
+        if (message === "CHANNEL_PRIVATE" || message === "CHANNEL_INVALID") {
+            this.client._log.info(`Channel ${channelId} is inaccessible (${message}), dropping it`);
+            return "drop";
+        }
+        this.client._log.warn(`updates.getChannelDifference for ${channelId} failed: ${error}`);
+        if (message === "PERSISTENT_TIMESTAMP_INVALID") await this.resetPts(channelId, current);
+        return { retryInMs: this.nextRetryDelay(channelId) };
+    }
+
+    private nextRetryDelay(channelId: string): number {
+        const delayS = nextRetryDelaySeconds(this.retryDelays.get(channelId) ?? 0);
+        this.retryDelays.set(channelId, delayS);
+        return Math.max(delayS * 1000 * (0.8 + Math.random() * 0.4), (this.scheduler.state.pausedUntil ?? 0) - Date.now());
+    }
+
+    private differenceLimit(): number {
+        return this.client._bot ? DIFFERENCE_LIMIT_BOT : DIFFERENCE_LIMIT_USER;
+    }
+
+    private invoke<R extends Api.AnyRequest>(channelId: string, create: () => R, poll = false): Promise<R["__response"]> {
+        const generation = this.host.generation();
         return this.schedule(channelId, create, poll, generation).catch((error) => {
             if (!FLOOD_WAIT.test((error as { errorMessage?: string })?.errorMessage ?? "") || !this.host.isCurrent(generation)) throw error;
             return this.invoke(channelId, create, poll);
@@ -309,11 +302,9 @@ export class ChannelUpdates {
             if (this.client.updates.authorizationError) throw this.client.updates.authorizationError;
             const request = create();
             this.requests.add(request);
-            const tracker = this.trackers.get(channelId);
-            if (poll && tracker && request instanceof Api.updates.GetChannelDifference) {
-                tracker.pts.setRequesting(true);
-                tracker.lastPolledAt = Date.now();
-                tracker.lastDelayMs = tracker.lastPolledAt - queuedAt;
+            if (poll) {
+                const now = Date.now();
+                this.timing.set(channelId, { lastPolledAt: now, lastDelayMs: now - queuedAt });
             }
             try {
                 return await this.client.invoke(request);
@@ -330,15 +321,12 @@ export class ChannelUpdates {
         });
     }
 
-    private async readPts(channelId: string, tracker: ChannelTracker, inputChannel: Api.TypeInputChannel): Promise<number> {
-        const stored = this.stored.get(channelId);
-        if (stored) return stored;
+    private async readStart(channelId: string, inputChannel: Api.TypeInputChannel): Promise<{ pts: number; topMessageId?: number }> {
         if (!this.client._bot && inputChannel instanceof Api.InputChannel) {
             const dialog = await this.peerDialog(channelId, inputChannel);
-            if (dialog?.topMessage) tracker.lastMessageId ??= dialog.topMessage;
-            if (dialog?.pts) return dialog.pts;
+            if (dialog?.pts) return { pts: dialog.pts, topMessageId: dialog.topMessage };
         }
-        return this.probePts(channelId, inputChannel);
+        return { pts: await this.probePts(channelId, inputChannel) };
     }
 
     private peerDialog(channelId: string, input: Api.InputChannel): Promise<Api.Dialog | undefined> {
@@ -357,22 +345,18 @@ export class ChannelUpdates {
             let batch: [string, PtsRequest][] = [];
             const found = new Map<string, Api.Dialog>();
             try {
-                const result = await this.invoke(
-                    PEER_DIALOGS_KEY,
-                    () => {
-                        if (!batch.length) {
-                            batch = [...this.ptsRequests].slice(0, PEER_DIALOGS_BATCH);
-                            for (const [channelId] of batch) this.ptsRequests.delete(channelId);
-                        }
-                        return new Api.messages.GetPeerDialogs({
-                            peers: batch.map(([, request]) => new Api.InputPeerChannel({
-                                channelId: request.input.channelId,
-                                accessHash: request.input.accessHash,
-                            })),
-                        });
-                    },
-                    false
-                );
+                const result = await this.invoke(PEER_DIALOGS_KEY, () => {
+                    if (!batch.length) {
+                        batch = [...this.ptsRequests].slice(0, PEER_DIALOGS_BATCH);
+                        for (const [channelId] of batch) this.ptsRequests.delete(channelId);
+                    }
+                    return new Api.messages.GetPeerDialogs({
+                        peers: batch.map(([, request]) => new Api.InputPeerChannel({
+                            channelId: request.input.channelId,
+                            accessHash: request.input.accessHash,
+                        })),
+                    });
+                });
                 this.client._entityCache.add(result);
                 await this.host.saveEntities(result);
                 for (const dialog of result.dialogs) {
@@ -408,7 +392,6 @@ export class ChannelUpdates {
                         limit,
                         force: true,
                     }),
-                false
             );
             this.client._entityCache.add(diff);
             if (diff instanceof Api.updates.ChannelDifferenceTooLong) {
@@ -416,181 +399,34 @@ export class ChannelUpdates {
             }
             pts = Math.max(diff.pts, pts);
             if (diff instanceof Api.updates.ChannelDifferenceEmpty || diff.final) return pts;
-            limit = this.client._bot ? DIFFERENCE_LIMIT_BOT : DIFFERENCE_LIMIT_USER;
+            limit = this.differenceLimit();
         }
         return pts;
     }
 
-    private deliver(tracker: ChannelTracker, update: Api.TypeUpdate, payload: DispatchPayload) {
-        const message = (update as { message?: { id?: number } }).message;
-        if (message?.id !== undefined && (update instanceof Api.UpdateNewChannelMessage || update instanceof Api.UpdateNewMessage)) {
-            tracker.lastMessageId = Math.max(tracker.lastMessageId ?? 0, message.id);
-        }
-        this.host.dispatch(update, payload);
-    }
-
-    private fetchDifference(channelId: string): Promise<void> {
-        const tracker = this.trackers.get(channelId);
-        if (!tracker) return Promise.resolve();
-        if (tracker.difference) return tracker.difference;
-        const task = this.fetchDifferenceOnce(channelId, tracker);
-        tracker.difference = task;
-        void task
-            .finally(() => {
-                if (tracker.difference === task) tracker.difference = undefined;
-            })
-            .catch(() => {});
-        return task;
-    }
-
-    private async fetchDifferenceOnce(channelId: string, tracker: ChannelTracker): Promise<void> {
-        const generation = this.host.generation;
-        if (!this.host.isCurrent(generation) || this.client.updates.authorizationError) return;
-        if (tracker.pts.requesting() || !tracker.pts.inited()) return;
-        const current = () => this.host.isCurrent(generation) && this.trackers.get(channelId) === tracker;
-        clearTimeout(tracker.pollTimer);
-        clearTimeout(tracker.retryTimer);
-        tracker.pollTimer = tracker.retryTimer = tracker.nextPollAt = undefined;
-        let failed = false;
-        let reset = false;
-        let serverTimeoutS: number | undefined;
-        try {
-            const inputChannel = await this.resolve(channelId, tracker);
-            if (!current()) return;
-            if (!inputChannel) {
-                this.client._log.warn(`Cannot resolve channel ${channelId}, skipping its difference`);
-                return;
-            }
-            tracker.inputChannel = inputChannel;
-            for (;;) {
-                const requestPts = tracker.pts.current();
-                const limit = requestPts > 0 ? (this.client._bot ? DIFFERENCE_LIMIT_BOT : DIFFERENCE_LIMIT_USER) : 1;
-                const diff = await this.invoke(
-                    channelId,
-                    () =>
-                        new Api.updates.GetChannelDifference({
-                            channel: inputChannel,
-                            filter: new Api.ChannelMessagesFilterEmpty(),
-                            pts: Math.max(requestPts, 1),
-                            limit,
-                            force: true,
-                        })
-                );
-                if (!current()) return;
-                serverTimeoutS = diff.timeout;
-                await this.applyDifference(channelId, tracker, requestPts, diff);
-                if (!current()) return;
-                this.host.saveState();
-                if (diff.final) break;
-            }
-            tracker.catchingUp = false;
-            tracker.retryDelayS = 0;
-        } catch (error) {
-            if (!current() || error instanceof ChannelPollCancelledError) return;
-            if (this.client.updates._suspendAuthorization(error)) return;
-            const message = (error as { errorMessage?: string })?.errorMessage;
-            if (message === "CHANNEL_PRIVATE" || message === "CHANNEL_INVALID") {
-                this.client._log.info(`Channel ${channelId} is inaccessible (${message}), dropping it`);
-                this.drop(channelId);
-                return;
-            }
-            if (message === "PERSISTENT_TIMESTAMP_INVALID") reset = true;
-            failed = true;
-            this.client._log.warn(`updates.getChannelDifference for ${channelId} failed: ${error}`);
-        } finally {
-            if (current()) tracker.pts.setRequesting(false);
-        }
-        if (!current()) return;
-        if (reset) await this.resetPts(channelId, tracker, current);
-        if (!current()) return;
-        if (failed) this.scheduleRetry(channelId, tracker);
-        else this.schedulePoll(channelId, tracker, serverTimeoutS);
-    }
-
-    private async resetPts(channelId: string, tracker: ChannelTracker, current: () => boolean) {
-        this.stored.delete(channelId);
-        const inputChannel = tracker.inputChannel;
-        if (!inputChannel) return;
+    private async resetPts(channelId: string, current: () => boolean) {
+        const inputChannel = await this.resolve(channelId);
+        if (!inputChannel || !current()) return;
         try {
             const pts = await this.probePts(channelId, inputChannel);
             if (!current()) return;
             this.client._log.info(`Channel ${channelId} pts was reset to ${pts}`);
-            tracker.pts.init(pts, true);
+            this.box.resetChannel(channelId, pts);
             this.host.saveState();
         } catch (error) {
             if (current()) this.client._log.warn(`Cannot reset pts of channel ${channelId}: ${error}`);
         }
     }
 
-    private async applyDifference(
-        channelId: string,
-        tracker: ChannelTracker,
-        requestPts: number,
-        diff: Api.updates.TypeChannelDifference
-    ) {
-        if (diff instanceof Api.updates.ChannelDifferenceEmpty) {
-            tracker.pts.init(Math.max(diff.pts, requestPts), true);
-            return;
-        }
-        this.client._entityCache.add(diff);
-        await this.host.saveEntities(diff);
-        if (diff instanceof Api.updates.ChannelDifference) {
-            const entities = collectEntities(diff.users, diff.chats);
-            const missed = tracker.catchingUp;
-            for (const message of diff.newMessages.filter(isMessage).sort((a, b) => a.id - b.id)) {
-                this.deliver(tracker, new Api.UpdateNewChannelMessage({ message, pts: 0, ptsCount: 0 }), { others: null, entities, missed });
-            }
-            for (const update of diff.otherUpdates) this.host.dispatch(update, { others: diff.otherUpdates, entities, missed });
-            tracker.pts.init(diff.pts > requestPts ? diff.pts : requestPts + 1, true);
-            return;
-        }
-        const dialog = diff.dialog instanceof Api.Dialog ? diff.dialog : undefined;
-        const next = dialog?.pts !== undefined && dialog.pts > requestPts ? dialog.pts : requestPts + 1;
-        const seen = tracker.lastMessageId;
-        const top = dialog?.topMessage;
-        const recent = diff.messages
-            .filter(isMessage)
-            .filter((message) => (seen === undefined ? message.id === top : message.id > seen))
-            .sort((a, b) => a.id - b.id);
-        this.client._log.warn(`Channel ${channelId} difference is too long, delivering ${recent.length} recent messages and skipping to pts ${next}`);
-        const entities = collectEntities(diff.users, diff.chats);
-        for (const message of recent) {
-            this.deliver(tracker, new Api.UpdateNewChannelMessage({ message, pts: 0, ptsCount: 0 }), { others: null, entities, missed: true });
-        }
-        if (top) tracker.lastMessageId = Math.max(tracker.lastMessageId ?? 0, top);
-        tracker.pts.init(next, true);
-    }
-
-    private scheduleRetry(channelId: string, tracker: ChannelTracker) {
-        tracker.retryDelayS = nextRetryDelaySeconds(tracker.retryDelayS);
-        const delayMs = Math.max(
-            tracker.retryDelayS * 1000 * (0.8 + Math.random() * 0.4),
-            (this.scheduler.state.pausedUntil ?? 0) - Date.now()
-        );
-        tracker.nextPollAt = Date.now() + delayMs;
-        tracker.retryTimer = setTimeout(() => {
-            tracker.retryTimer = undefined;
-            void this.fetchDifference(channelId);
-        }, delayMs);
-    }
-
-    private schedulePoll(channelId: string, tracker: ChannelTracker, serverTimeoutS?: number) {
-        if (!this.watched.has(channelId)) return;
-        clearTimeout(tracker.pollTimer);
-        const delayMs = serverTimeoutS && serverTimeoutS > 0 ? serverTimeoutS * 1000 : this.client._channelPollInterval;
-        tracker.nextPollAt = Date.now() + delayMs;
-        tracker.pollTimer = setTimeout(() => {
-            tracker.pollTimer = undefined;
-            void this.fetchDifference(channelId);
-        }, delayMs);
-    }
-
-    private async resolve(channelId: string, tracker: ChannelTracker): Promise<Api.TypeInputChannel | undefined> {
-        if (tracker.inputChannel) return tracker.inputChannel;
+    private async resolve(channelId: string): Promise<Api.TypeInputChannel | undefined> {
+        const known = this.inputs.get(channelId);
+        if (known) return known;
         try {
             const input = await this.client.getInputEntity(new Api.PeerChannel({ channelId: returnBigInt(channelId) }));
             if (input instanceof Api.InputPeerChannel) {
-                return new Api.InputChannel({ channelId: input.channelId, accessHash: input.accessHash });
+                const channel = new Api.InputChannel({ channelId: input.channelId, accessHash: input.accessHash });
+                this.inputs.set(channelId, channel);
+                return channel;
             }
         } catch {}
         return undefined;
@@ -598,15 +434,11 @@ export class ChannelUpdates {
 
     private drop(channelId: string) {
         this.watched.delete(channelId);
+        this.inputs.delete(channelId);
+        this.timing.delete(channelId);
+        this.retryDelays.delete(channelId);
         this.scheduler.cancel(channelId);
-        this.stored.delete(channelId);
-        const tracker = this.trackers.get(channelId);
-        if (!tracker) return;
-        clearTimeout(tracker.gapTimer);
-        clearTimeout(tracker.pollTimer);
-        clearTimeout(tracker.retryTimer);
-        tracker.pts.clearSkippedUpdates();
-        this.trackers.delete(channelId);
+        this.box.forgetChannel(channelId);
         this.host.saveState();
     }
 }

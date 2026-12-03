@@ -232,7 +232,9 @@ export class MessageBox {
             this.needsState = true;
             return;
         }
-        if (!this.fetchingDifference) this.wantDifference = true;
+        if (this.fetchingDifference) return;
+        this.wantDifference = true;
+        this.differenceNotBefore = 0;
     }
 
     applyDifference(diff: Api.updates.TypeDifference): DifferenceResult {
@@ -334,6 +336,7 @@ export class MessageBox {
         if (recovering) box.recovering = true;
         if (box.claimed) return;
         box.wanted = true;
+        box.notBefore = undefined;
         this.active.add(channelId);
     }
 
@@ -445,6 +448,7 @@ export class MessageBox {
             const gap = box.sequence.gapDeadline();
             if (gap !== undefined && gap <= now) box.recovering = true;
             box.claimed = true;
+            box.notBefore = box.pollAt = undefined;
             this.active.delete(channelId);
             work.channels.push(channelId);
         }

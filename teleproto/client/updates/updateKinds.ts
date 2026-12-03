@@ -12,6 +12,12 @@ export interface DispatchPayload {
     missed?: boolean;
 }
 
+export interface UpdateEnvelope {
+    update: Api.TypeUpdate;
+    peers: EntityMap;
+    missed: boolean;
+}
+
 export function isCommonPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate {
     return (
         update instanceof Api.UpdateNewMessage ||
@@ -39,6 +45,25 @@ export function isChannelPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate 
 export function hasQts(update: Api.TypeUpdate): update is Api.TypeUpdate & { qts: number } {
     const qts = (update as { qts?: unknown }).qts;
     return typeof qts === "number" && qts > 0;
+}
+
+export function isStateful(update: Api.TypeUpdate | Api.TypeUpdates): boolean {
+    const raw = (update instanceof Api.UpdateShort ? update.update : update) as Api.TypeUpdate;
+    return (
+        update instanceof Api.Updates ||
+        update instanceof Api.UpdatesCombined ||
+        update instanceof Api.UpdateShortMessage ||
+        update instanceof Api.UpdateShortChatMessage ||
+        update instanceof Api.UpdateShortSentMessage ||
+        update instanceof Api.UpdatesTooLong ||
+        isCommonPtsUpdate(raw) ||
+        isChannelPtsUpdate(raw) ||
+        hasQts(raw)
+    );
+}
+
+export function isSequenced(update: Api.TypeUpdate): boolean {
+    return isCommonPtsUpdate(update) || isChannelPtsUpdate(update) || hasQts(update) || update instanceof Api.UpdateChannelTooLong;
 }
 
 export function channelIdOf(update: Api.TypeUpdate): string | undefined {

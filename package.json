@@ -482,6 +482,7 @@
         "clean": "rm -rf dist",
         "build": "tsdown && tsc -p tsconfig.json",
         "typecheck": "tsc --noEmit",
+        "test": "node -r ts-node/register/transpile-only --test \"teleproto_tests/**/*.test.ts\"",
         "generate:tl": "ts-node --transpile-only teleproto_generator/generate.ts",
         "generate:errors": "ts-node --transpile-only teleproto_generator/generate-errors.ts",
         "generate:docs": "ts-node --transpile-only teleproto_generator/harvest-docs.ts",

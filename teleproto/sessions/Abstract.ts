@@ -8,6 +8,8 @@ export interface StoredUpdateState {
     date: number;
     seq: number;
     channels: Record<string, number>;
+    /** Last delivered message ID per channel, so a channel gap delivers only newer messages. */
+    channelMessageIds?: Record<string, number>;
 }
 
 export abstract class Session {

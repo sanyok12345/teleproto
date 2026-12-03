@@ -37,7 +37,8 @@ export function isChannelPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate 
 }
 
 export function hasQts(update: Api.TypeUpdate): update is Api.TypeUpdate & { qts: number } {
-    return typeof (update as { qts?: unknown }).qts === "number";
+    const qts = (update as { qts?: unknown }).qts;
+    return typeof qts === "number" && qts > 0;
 }
 
 export function channelIdOf(update: Api.TypeUpdate): string | undefined {

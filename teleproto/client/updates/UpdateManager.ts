@@ -148,8 +148,13 @@ export class UpdateManager {
         }
     }
 
-    watchChannel(channelId: string, inputChannel: Api.TypeInputChannel, signal?: AbortSignal): Promise<void> {
-        return this.channels.watch(channelId, inputChannel, signal);
+    watchChannel(
+        channelId: string,
+        inputChannel: Api.TypeInputChannel,
+        signal?: AbortSignal,
+        options: { backfill?: number } = {},
+    ): Promise<void> {
+        return this.channels.watch(channelId, inputChannel, signal, options.backfill);
     }
 
     releaseChannel(channelId: string): void {

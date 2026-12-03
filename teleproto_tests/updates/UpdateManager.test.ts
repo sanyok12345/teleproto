@@ -5,6 +5,7 @@ import { Api } from "../../teleproto/tl";
 import { UpdateManager } from "../../teleproto/client/updates/UpdateManager";
 import type { StoredUpdateState } from "../../teleproto/sessions/Abstract";
 import type { TelegramClient } from "../../teleproto/client/TelegramClient";
+import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";
 
 type Handler = (request: Api.AnyRequest) => unknown;
 
@@ -23,12 +24,13 @@ const dialog = (channelId: number, pts: number, topMessage: number) =>
         unreadCount: 0,
         unreadMentionsCount: 0,
         unreadReactionsCount: 0,
+        unreadPollVotesCount: 0,
         notifySettings: new Api.PeerNotifySettings({}),
         pts,
     });
 
-function fakeClient(handler: Handler, stored?: StoredUpdateState) {
-    const delivered: Api.TypeUpdate[] = [];
+function fakeClient(handler: Handler, stored?: StoredUpdateState, backfill = 0) {
+    const delivered: unknown[] = [];
     const requests: Api.AnyRequest[] = [];
     let saved = stored;
     const log = { debug() {}, info() {}, warn() {}, error() {} };
@@ -40,10 +42,11 @@ function fakeClient(handler: Handler, stored?: StoredUpdateState) {
         _channelPollInterval: 1000,
         _channelPollRequestInterval: 0,
         _channelPollConcurrency: 2,
+        _channelGapBackfill: backfill,
         _entityCache: { add() {} },
         _reloadConfig: async () => {},
         _updateDispatcher: {
-            dispatch: async (update: Api.TypeUpdate) => {
+            dispatch: async (update: unknown) => {
                 delivered.push(update);
             },
         },
@@ -71,7 +74,8 @@ function fakeClient(handler: Handler, stored?: StoredUpdateState) {
     return { manager, delivered, requests, saved: () => saved };
 }
 
-const ids = (updates: Api.TypeUpdate[]) => updates.map((update) => (update as { message?: { id: number } }).message?.id);
+const ids = (updates: unknown[]) =>
+    updates.filter((update) => !(update instanceof UpdateGap)).map((update) => (update as { message?: { id: number } }).message?.id);
 const differences = (requests: Api.AnyRequest[]) => requests.filter((request) => request instanceof Api.updates.GetChannelDifference) as Api.updates.GetChannelDifference[];
 
 async function settle(t: TestContext, ms = 0) {
@@ -80,9 +84,9 @@ async function settle(t: TestContext, ms = 0) {
     for (let index = 0; index < 20; index++) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-async function running(t: TestContext, handler: Handler, stored?: StoredUpdateState) {
+async function running(t: TestContext, handler: Handler, stored?: StoredUpdateState, backfill = 0) {
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
-    const fake = fakeClient(handler, stored);
+    const fake = fakeClient(handler, stored, backfill);
     fake.manager.start();
     await fake.manager.ensureState();
     await settle(t);
@@ -169,8 +173,45 @@ test("skips a too long channel difference delivering only newer messages", async
     fake.manager.onUpdates(short(new Api.UpdateChannelTooLong({ channelId: bigInt(7), pts: 300 })));
     await settle(t, 50);
     assert.deepEqual(ids(fake.delivered), [10, 30]);
+    const gap = fake.delivered[fake.delivered.length - 1];
+    assert.ok(gap instanceof UpdateGap);
+    assert.equal(gap.complete, false);
     assert.equal(fake.saved()?.channels["7"], 400);
     assert.equal(fake.saved()?.channelMessageIds?.["7"], 30);
+});
+
+test("backfills a too long channel difference from the history", async (t) => {
+    const history: Api.messages.GetHistory[] = [];
+    const fake = await running(t, (request) => {
+        if (request instanceof Api.updates.GetChannelDifference) {
+            return new Api.updates.ChannelDifferenceTooLong({
+                final: true,
+                dialog: dialog(7, 400, 160),
+                messages: [message(160, channel(7))],
+                chats: [],
+                users: [],
+            });
+        }
+        if (request instanceof Api.messages.GetHistory) {
+            history.push(request);
+            const top = request.offsetId - 1;
+            const bottom = Math.max(request.minId + 1, top - request.limit + 1);
+            const messages = [];
+            for (let id = top; id >= bottom; id--) messages.push(message(id, channel(7)));
+            return new Api.messages.ChannelMessages({ pts: 400, count: messages.length, messages, topics: [], chats: [], users: [] });
+        }
+    }, undefined, 500);
+    fake.manager.onUpdates(short(channelMessage(7, 10, 50)));
+    fake.manager.onUpdates(short(new Api.UpdateChannelTooLong({ channelId: bigInt(7), pts: 300 })));
+    await settle(t);
+    const expected = [10];
+    for (let id = 11; id <= 160; id++) expected.push(id);
+    assert.deepEqual(ids(fake.delivered), expected);
+    assert.deepEqual(history.map((request) => [request.offsetId, request.minId, request.limit]), [[161, 10, 100], [61, 10, 100]]);
+    const gap = fake.delivered[fake.delivered.length - 1];
+    assert.ok(gap instanceof UpdateGap);
+    assert.equal(gap.recovered, 150);
+    assert.equal(gap.complete, true);
 });
 
 test("backs off a failing channel difference instead of retrying at once", async (t) => {

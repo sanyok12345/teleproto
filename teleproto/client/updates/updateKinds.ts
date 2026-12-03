@@ -1,6 +1,7 @@
 import type bigInt from "big-integer";
 import { Api } from "../../tl";
 import * as utils from "../../Utils";
+import type { UpdateGap } from "./UpdateGap";
 
 export type PtsUpdate = Api.TypeUpdate & { pts: number; ptsCount: number };
 
@@ -12,8 +13,10 @@ export interface DispatchPayload {
     missed?: boolean;
 }
 
+export type DeliveredUpdate = Api.TypeUpdate | UpdateGap;
+
 export interface UpdateEnvelope {
-    update: Api.TypeUpdate;
+    update: DeliveredUpdate;
     peers: EntityMap;
     missed: boolean;
 }

@@ -17,3 +17,4 @@ export {
     type Unsubscribe,
 } from "./ClientUpdates";
 export { UpdateContext, type WithUpdateContext } from "./UpdateContext";
+export { UpdateGap, type UpdateGapInit } from "./UpdateGap";

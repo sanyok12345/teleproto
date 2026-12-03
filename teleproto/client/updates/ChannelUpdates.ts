@@ -1,8 +1,9 @@
+import bigInt from "big-integer";
 import { Api } from "../../tl";
 import { returnBigInt } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
 import { ChannelScheduler, ChannelPollCancelledError } from "./ChannelScheduler";
-import type { ChannelOutcome, MessageBox } from "./MessageBox";
+import type { ChannelBackfill, ChannelOutcome, MessageBox } from "./MessageBox";
 import { nextRetryDelaySeconds, type UpdateEnvelope } from "./updateKinds";
 
 const DIFFERENCE_LIMIT_USER = 100;
@@ -10,6 +11,7 @@ const DIFFERENCE_LIMIT_BOT = 100_000;
 const PEER_DIALOGS_BATCH = 100;
 const PEER_DIALOGS_KEY = "peerDialogs";
 const PROBE_MAX_PAGES = 50;
+const HISTORY_PAGE_LIMIT = 100;
 const FLOOD_WAIT = /^FLOOD_(?:PREMIUM_)?WAIT(?:_|$)/;
 
 export interface ChannelPollingState {
@@ -54,6 +56,7 @@ export class ChannelUpdates {
     private readonly initializing = new Map<string, Promise<void>>();
     private readonly running = new Map<string, Promise<void>>();
     private readonly retryDelays = new Map<string, number>();
+    private readonly backfills = new Map<string, number>();
     private readonly timing = new Map<string, Timing>();
     private readonly scheduler: ChannelScheduler;
     private readonly requests = new WeakSet<object>();
@@ -82,6 +85,7 @@ export class ChannelUpdates {
         this.initializing.clear();
         this.running.clear();
         this.retryDelays.clear();
+        this.backfills.clear();
         this.timing.clear();
         if (this.client._destroyed) this.inputs.clear();
     }
@@ -90,13 +94,14 @@ export class ChannelUpdates {
         this.inputs.clear();
     }
 
-    async watch(channelId: string, inputChannel: Api.TypeInputChannel, signal?: AbortSignal): Promise<void> {
+    async watch(channelId: string, inputChannel: Api.TypeInputChannel, signal?: AbortSignal, backfill = 0): Promise<void> {
         if (signal?.aborted) return;
         const generation = this.host.generation();
         if (!this.host.isCurrent(generation)) throw new Error("Update manager is stopped");
         const watching = this.watched.get(channelId) ?? 0;
         this.watched.set(channelId, watching + 1);
         this.inputs.set(channelId, inputChannel);
+        if (backfill > 0) this.backfills.set(channelId, Math.max(this.backfills.get(channelId) ?? 0, backfill));
         let released = false;
         const release = () => {
             if (released) return;
@@ -145,6 +150,7 @@ export class ChannelUpdates {
         }
         this.watched.delete(channelId);
         this.timing.delete(channelId);
+        this.backfills.delete(channelId);
         this.scheduler.cancel(channelId);
         this.box.stopPolling(channelId);
         this.host.pump();
@@ -255,7 +261,11 @@ export class ChannelUpdates {
                 await this.host.saveEntities(diff);
                 if (!current()) return {};
             }
-            this.host.deliver(this.box.applyChannelDifference(channelId, requestPts, diff));
+            const backfill = diff instanceof Api.updates.ChannelDifferenceTooLong
+                ? await this.backfill(channelId, input, diff, current)
+                : undefined;
+            if (!current()) return {};
+            this.host.deliver(this.box.applyChannelDifference(channelId, requestPts, diff, backfill));
             this.host.saveState();
             if (diff.final) break;
         }
@@ -275,6 +285,59 @@ export class ChannelUpdates {
         this.client._log.warn(`updates.getChannelDifference for ${channelId} failed: ${error}`);
         if (message === "PERSISTENT_TIMESTAMP_INVALID") await this.resetPts(channelId, current);
         return { retryInMs: this.nextRetryDelay(channelId) };
+    }
+
+    private async backfill(
+        channelId: string,
+        input: Api.TypeInputChannel,
+        diff: Api.updates.ChannelDifferenceTooLong,
+        current: () => boolean,
+    ): Promise<ChannelBackfill | undefined> {
+        const limit = Math.max(this.client._channelGapBackfill, this.backfills.get(channelId) ?? 0);
+        const seen = this.box.lastMessageId(channelId);
+        const top = diff.dialog instanceof Api.Dialog ? diff.dialog.topMessage : undefined;
+        if (!limit || seen === undefined || !top || top <= seen + 1 || !(input instanceof Api.InputChannel)) return undefined;
+        const peer = new Api.InputPeerChannel({ channelId: input.channelId, accessHash: input.accessHash });
+        const result: ChannelBackfill = { messages: [], users: [], chats: [], complete: false };
+        let offsetId = top + 1;
+        try {
+            while (result.messages.length < limit) {
+                const want = Math.min(HISTORY_PAGE_LIMIT, limit - result.messages.length);
+                const page = await this.invoke(channelId, () => new Api.messages.GetHistory({
+                    peer,
+                    offsetId,
+                    offsetDate: 0,
+                    addOffset: 0,
+                    limit: want,
+                    maxId: 0,
+                    minId: seen,
+                    hash: bigInt.zero,
+                }));
+                if (!current()) return undefined;
+                if (page instanceof Api.messages.MessagesNotModified) break;
+                this.client._entityCache.add(page);
+                await this.host.saveEntities(page);
+                if (!current()) return undefined;
+                const batch = page.messages.filter((message) => message.id > seen && message.id < offsetId);
+                result.messages.push(...batch);
+                result.users.push(...page.users);
+                result.chats.push(...page.chats);
+                if (page.messages.length < want || !batch.length) {
+                    result.complete = true;
+                    break;
+                }
+                offsetId = Math.min(...batch.map((message) => message.id));
+                if (offsetId <= seen + 1) {
+                    result.complete = true;
+                    break;
+                }
+            }
+        } catch (error) {
+            if (!current()) return undefined;
+            this.client._log.warn(`Cannot backfill the gap of channel ${channelId}: ${error}`);
+            if (!result.messages.length) return undefined;
+        }
+        return result;
     }
 
     private nextRetryDelay(channelId: string): number {

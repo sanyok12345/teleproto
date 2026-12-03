@@ -246,6 +246,11 @@ export interface TelegramClientParams {
     /** Maximum concurrent scheduled channel RPCs. Defaults to 2. More watched channels increase polling latency. */
     channelPollConcurrency?: number;
     /**
+     * Most messages fetched with `messages.getHistory` to fill a channel gap after
+     * `channelDifferenceTooLong`. Defaults to 0: only the latest messages are delivered, as TDLib does.
+     */
+    channelGapBackfill?: number;
+    /**
      * Bounds the in-memory entity cache (the hot working set of resolved
      * peers; the session remains the storage tier).
      *
@@ -277,6 +282,7 @@ const clientParamsDefault = {
     channelPollInterval: 1000,
     channelPollRequestInterval: 250,
     channelPollConcurrency: 2,
+    channelGapBackfill: 0,
     _securityChecks: true,
 };
 
@@ -347,6 +353,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     public _channelPollRequestInterval: number;
     /** @hidden */
     public _channelPollConcurrency: number;
+    /** @hidden */
+    public _channelGapBackfill: number;
     /** @hidden */
     public readonly _sequentialUpdates: boolean;
     /** @hidden */
@@ -454,6 +462,10 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             if (!Number.isSafeInteger(value) || value <= 0) {
                 throw new RangeError(`${name} must be a positive safe integer`);
             }
+        }
+        this._channelGapBackfill = clientParams.channelGapBackfill ?? 0;
+        if (!Number.isSafeInteger(this._channelGapBackfill) || this._channelGapBackfill < 0) {
+            throw new RangeError("channelGapBackfill must be a non-negative safe integer");
         }
         this._timeout = clientParams.timeout!;
         this._autoReconnect = clientParams.autoReconnect!;

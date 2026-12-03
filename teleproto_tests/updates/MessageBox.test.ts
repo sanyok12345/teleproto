@@ -4,6 +4,7 @@ import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
 import { MessageBox, type UpdateState } from "../../teleproto/client/updates/MessageBox";
 import type { UpdateEnvelope } from "../../teleproto/client/updates/updateKinds";
+import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";
 
 class Clock {
     value = 1_000_000;
@@ -42,6 +43,7 @@ const tooLong = (channelId: number, pts: number, topMessage: number, messages: A
             unreadCount: 0,
             unreadMentionsCount: 0,
             unreadReactionsCount: 0,
+            unreadPollVotesCount: 0,
             notifySettings: new Api.PeerNotifySettings({}),
             pts,
         }),
@@ -50,7 +52,13 @@ const tooLong = (channelId: number, pts: number, topMessage: number, messages: A
         users: [],
     });
 
-const ids = (envelopes: UpdateEnvelope[]) => envelopes.map((envelope) => (envelope.update as { message?: { id: number } }).message?.id);
+const ids = (envelopes: UpdateEnvelope[]) =>
+    envelopes.filter((envelope) => !(envelope.update instanceof UpdateGap)).map((envelope) => (envelope.update as { message?: { id: number } }).message?.id);
+const gapOf = (envelopes: UpdateEnvelope[]) => {
+    const last = envelopes[envelopes.length - 1]?.update;
+    assert.ok(last instanceof UpdateGap);
+    return last;
+};
 
 function started() {
     const clock = new Clock();
@@ -138,7 +146,12 @@ test("follows difference slices and too long differences", () => {
         }),
     );
     assert.deepEqual(slice.next, { pts: 150, qts: 10, date: 1 });
-    assert.deepEqual(box.applyDifference(new Api.updates.DifferenceTooLong({ pts: 500 })).next, { pts: 500, qts: 10, date: 1 });
+    const skipped = box.applyDifference(new Api.updates.DifferenceTooLong({ pts: 500 }));
+    assert.deepEqual(skipped.next, { pts: 500, qts: 10, date: 1 });
+    const gap = gapOf(skipped.updates);
+    assert.equal(gap.channelId, undefined);
+    assert.equal(gap.previousPts, 150);
+    assert.equal(gap.pts, 500);
     assert.equal(box.applyDifference(new Api.updates.DifferenceEmpty({ date: 9, seq: 7 })).next, undefined);
     box.endDifference();
     assert.deepEqual(box.state, { pts: 500, qts: 10, date: 9, seq: 7 });
@@ -235,6 +248,12 @@ test("delivers newer messages of a too long channel difference and skips to its 
     box.beginChannelDifference("7");
     const updates = box.applyChannelDifference("7", 50, tooLong(7, 400, 30, [message(30, channel(7)), message(29, channel(7))]));
     assert.deepEqual(ids(updates), [29, 30]);
+    const gap = gapOf(updates);
+    assert.equal(gap.channelId?.toString(), "7");
+    assert.deepEqual(
+        { previousPts: gap.previousPts, pts: gap.pts, lastMessageId: gap.lastMessageId, topMessageId: gap.topMessageId, recovered: gap.recovered, complete: gap.complete },
+        { previousPts: 50, pts: 400, lastMessageId: 10, topMessageId: 30, recovered: 2, complete: false },
+    );
     box.endChannelDifference("7");
     assert.equal(box.channelPts("7"), 400);
     assert.equal(box.lastMessageId("7"), 30);
@@ -248,6 +267,22 @@ test("delivers only the top message of a too long channel difference when none w
     box.beginChannelDifference("8");
     const updates = box.applyChannelDifference("8", 50, tooLong(8, 400, 30, [message(30, channel(8)), message(29, channel(8))]));
     assert.deepEqual(ids(updates), [30]);
+    assert.equal(gapOf(updates).complete, false);
+});
+
+test("merges a backfill into a too long channel difference", () => {
+    const { box } = started();
+    box.process(short(channelMessage(7, 26, 50)));
+    box.requestChannel("7", true);
+    box.takeDue();
+    box.beginChannelDifference("7");
+    const backfill = { messages: [message(29, channel(7)), message(28, channel(7)), message(27, channel(7))], users: [], chats: [], complete: true };
+    const updates = box.applyChannelDifference("7", 50, tooLong(7, 400, 30, [message(30, channel(7))]), backfill);
+    assert.deepEqual(ids(updates), [27, 28, 29, 30]);
+    assert.ok(updates.slice(0, 4).every((envelope) => envelope.missed));
+    const gap = gapOf(updates);
+    assert.equal(gap.recovered, 4);
+    assert.equal(gap.complete, true);
 });
 
 test("retries and polls channels on their own deadlines", () => {

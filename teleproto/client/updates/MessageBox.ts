@@ -1,7 +1,9 @@
+import bigInt from "big-integer";
 import { Api } from "../../tl";
 import * as utils from "../../Utils";
 import type { StoredUpdateState } from "../../sessions/Abstract";
 import { PtsSequence } from "./PtsSequence";
+import { UpdateGap } from "./UpdateGap";
 import {
     channelIdOf,
     collectEntities,
@@ -12,6 +14,7 @@ import {
     isSequenced,
     isStateful,
     requestChannelId,
+    type DeliveredUpdate,
     type EntityMap,
     type PtsUpdate,
     type UpdateEnvelope,
@@ -44,6 +47,13 @@ export interface DifferenceRequest {
 export interface DifferenceResult {
     updates: UpdateEnvelope[];
     next?: DifferenceRequest;
+}
+
+export interface ChannelBackfill {
+    messages: Api.TypeMessage[];
+    users: Api.TypeUser[];
+    chats: Api.TypeChat[];
+    complete: boolean;
 }
 
 export interface ChannelOutcome {
@@ -247,8 +257,10 @@ export class MessageBox {
         }
         if (diff instanceof Api.updates.DifferenceTooLong) {
             this.log?.warn("updates.getDifference returned differenceTooLong, some updates are skipped");
+            const previousPts = this.pts.pts ?? 0;
             this.pts.set(diff.pts);
-            return { updates: [], next: this.differenceRequest() };
+            const gap = new UpdateGap({ previousPts, pts: diff.pts, recovered: 0, complete: false });
+            return { updates: this.emit([{ update: gap, peers: new Map(), missed: false, noDispatch: false }]), next: this.differenceRequest() };
         }
         const peers = collectEntities(diff.users, diff.chats);
         const missed = (update: Api.TypeUpdate): Item => ({ update, peers, missed: true, noDispatch: false });
@@ -353,7 +365,12 @@ export class MessageBox {
         return box.sequence.pts ?? 0;
     }
 
-    applyChannelDifference(channelId: string, requestPts: number, diff: Api.updates.TypeChannelDifference): UpdateEnvelope[] {
+    applyChannelDifference(
+        channelId: string,
+        requestPts: number,
+        diff: Api.updates.TypeChannelDifference,
+        backfill?: ChannelBackfill,
+    ): UpdateEnvelope[] {
         const box = this.channels.get(channelId);
         if (!box) return [];
         if (diff instanceof Api.updates.ChannelDifferenceEmpty) {
@@ -380,22 +397,38 @@ export class MessageBox {
         const next = dialog?.pts !== undefined && dialog.pts > requestPts ? dialog.pts : requestPts + 1;
         const seen = box.lastMessageId;
         const top = dialog?.topMessage;
-        const messages = diff.messages
-            .filter(isMessage)
-            .filter((message) => (seen === undefined ? message.id === top : message.id > seen))
-            .sort((a, b) => a.id - b.id);
-        this.log?.warn(`Channel ${channelId} difference is too long, delivering ${messages.length} recent messages and skipping to pts ${next}`);
+        const fresh = (message: Api.TypeMessage): message is Api.Message | Api.MessageService =>
+            isMessage(message) && (seen === undefined ? message.id === top : message.id > seen);
+        const byId = new Map<number, Api.Message | Api.MessageService>();
+        for (const message of [...(backfill?.messages ?? []), ...diff.messages]) {
+            if (fresh(message)) byId.set(message.id, message);
+        }
+        const messages = [...byId.values()].sort((a, b) => a.id - b.id);
+        const all = backfill ? collectEntities([...diff.users, ...backfill.users], [...diff.chats, ...backfill.chats]) : peers;
+        this.log?.warn(
+            `Channel ${channelId} difference is too long, delivering ${messages.length} recent messages and skipping to pts ${next}`,
+        );
         const updates = this.emit(
             messages.map((message) => ({
                 update: new Api.UpdateNewChannelMessage({ message, pts: 0, ptsCount: 0 }),
-                peers,
+                peers: all,
                 missed: true,
                 noDispatch: false,
             })),
         );
         if (top) box.lastMessageId = Math.max(box.lastMessageId ?? 0, top);
         box.sequence.set(next);
-        return updates;
+        const complete = backfill?.complete ?? covers(seen, top, messages);
+        const gap = new UpdateGap({
+            channelId: bigInt(channelId),
+            previousPts: requestPts,
+            pts: next,
+            lastMessageId: seen,
+            topMessageId: top,
+            recovered: updates.length,
+            complete,
+        });
+        return [...updates, ...this.emit([{ update: gap, peers: all, missed: false, noDispatch: false }])];
     }
 
     endChannelDifference(channelId: string, outcome: ChannelOutcome = {}): UpdateEnvelope[] {
@@ -666,7 +699,7 @@ export class MessageBox {
         return envelopes;
     }
 
-    private track(update: Api.TypeUpdate): void {
+    private track(update: DeliveredUpdate): void {
         if (!(update instanceof Api.UpdateNewChannelMessage) || !isMessage(update.message)) return;
         const peer = update.message.peerId;
         if (!(peer instanceof Api.PeerChannel)) return;
@@ -674,7 +707,7 @@ export class MessageBox {
         if (box) box.lastMessageId = Math.max(box.lastMessageId ?? 0, update.message.id);
     }
 
-    private duplicate(update: Api.TypeUpdate): boolean {
+    private duplicate(update: DeliveredUpdate): boolean {
         if (!(update instanceof Api.UpdateNewMessage) && !(update instanceof Api.UpdateNewChannelMessage)) return false;
         const message = update.message as { id?: number; peerId?: Api.TypePeer };
         if (message?.id === undefined || message.peerId === undefined) return false;
@@ -691,6 +724,11 @@ export class MessageBox {
         if (this.recentOrder.length > RECENT_MESSAGE_BUFFER_SIZE) this.recent.delete(this.recentOrder.shift()!);
         return false;
     }
+}
+
+function covers(seen: number | undefined, top: number | undefined, messages: { id: number }[]): boolean {
+    if (seen === undefined || top === undefined) return false;
+    return top <= seen || messages.filter((message) => message.id > seen && message.id <= top).length === top - seen;
 }
 
 function earliest(...values: (number | undefined)[]): number | undefined {

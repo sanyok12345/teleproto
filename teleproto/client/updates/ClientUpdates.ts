@@ -10,6 +10,7 @@ import { events } from "../../platform";
 import type { UpdateState, ChannelPollingState } from "./UpdateManager";
 import { UpdateConnectionState } from "../../network";
 import { UpdateContext, type WithUpdateContext } from "./UpdateContext";
+import type { UpdateGap } from "./UpdateGap";
 
 /** Passes the update on. A handler that never calls it consumes the update. */
 export type NextFn = () => Promise<void>;
@@ -42,12 +43,13 @@ export type UpdateByName = {
 
 /**
  * Schema constructor without the `update` prefix: `updateNewChannelMessage` is
- * `"newChannelMessage"`. Plus `"connectionState"` for connection updates.
+ * `"newChannelMessage"`. Plus `"connectionState"` for connection updates and
+ * `"gap"` for {@link UpdateGap}.
  */
-export type UpdateName = (keyof UpdateByName & string) | "connectionState";
+export type UpdateName = (keyof UpdateByName & string) | "connectionState" | "gap";
 
-/** Anything the chain can carry: a raw update or a connection update. */
-export type AnyUpdate = Api.TypeUpdate | UpdateConnectionState;
+/** Anything the chain can carry: a raw update, a connection update or a gap. */
+export type AnyUpdate = Api.TypeUpdate | UpdateConnectionState | UpdateGap;
 
 type UpdateFields = {
     className?: string;
@@ -65,12 +67,13 @@ const fieldsOf = (update: unknown): UpdateFields => (update ?? {}) as UpdateFiel
 
 /** The update a handler subscribed to `Name` receives. */
 export type UpdateOf<Name extends UpdateName> = WithUpdateContext<
-    Name extends keyof UpdateByName ? UpdateByName[Name] : UpdateConnectionState
+    Name extends keyof UpdateByName ? UpdateByName[Name] : Name extends "gap" ? UpdateGap : UpdateConnectionState
 >;
 
 interface WatchEntry {
     chats: EntityLike[];
     channels: Set<string>;
+    backfill: number;
     stopped: boolean;
     arming?: Promise<void>;
     controller: AbortController;
@@ -89,6 +92,11 @@ export interface WatchOptions {
     events?: UpdateName | UpdateName[] | EventBuilder;
     /** Extra predicate; the handler runs only when it returns a truthy value. */
     func?: (update: WithUpdateContext<AnyUpdate>) => unknown | Promise<unknown>;
+    /**
+     * Most messages fetched with `messages.getHistory` to fill a gap of these
+     * chats; overrides a smaller `channelGapBackfill`. Defaults to 0.
+     */
+    backfill?: number;
 }
 
 /** Filters accepted by {@link ClientUpdates.on}, mirroring the event builders. */
@@ -336,7 +344,8 @@ export class ClientUpdates {
      * Flood waits pause the shared budget. Inspect {@link polling} for queue delays.
      * Delayed polling may interrupt passive delivery from channels you have not joined;
      * differences resume while server history is available. No channel-count cap is imposed.
-     * Expired history yields a recent snapshot, not every missed event.
+     * Expired history yields the latest messages and a `"gap"` update; `backfill`
+     * fetches up to that many messages of the gap first.
      * Messages recovered from differences use synthetic updates with `pts = ptsCount = 0`.
      *
      * Read `update.context.chat` or await `update.context.getChat()` for the source chat.
@@ -378,6 +387,10 @@ export class ClientUpdates {
         options: WatchOptions = {},
     ): Unsubscribe {
         if (this.client._destroyed) throw new Error("Cannot subscribe to a destroyed client");
+        const backfill = options.backfill ?? 0;
+        if (!Number.isSafeInteger(backfill) || backfill < 0) {
+            throw new RangeError("backfill must be a non-negative safe integer");
+        }
         const wanted = isArrayLike(chats)
             ? (chats as EntityLike[])
             : [chats as EntityLike];
@@ -401,6 +414,7 @@ export class ClientUpdates {
         const entry: WatchEntry = {
             chats: wanted,
             channels: new Set(),
+            backfill,
             stopped: false,
             controller: watchController(),
             retryDelay: 1000,
@@ -459,6 +473,7 @@ export class ClientUpdates {
                         accessHash: input.accessHash,
                     }),
                     controller.signal,
+                    { backfill: entry.backfill },
                 );
                 pending.push(subscription.then(() => {
                     if (active()) entry.channels.add(channelId);

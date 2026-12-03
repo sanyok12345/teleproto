@@ -26,6 +26,7 @@ export interface PtsWaiterHost {
     onApplied?(pts: number): void;
 }
 
+/** @deprecated Updates are ordered by an internal message box now; kept for compatibility. */
 export class PtsWaiter {
     private good = 0;
     private initialized = false;

@@ -6342,5 +6342,61 @@
     "wallet.unstake": {
         "summary": "",
         "params": {}
+    },
+    "account.confirmSimBind": {
+        "summary": "",
+        "params": {}
+    },
+    "account.reportSimBindDiagnostics": {
+        "summary": "",
+        "params": {}
+    },
+    "account.reportSimState": {
+        "summary": "",
+        "params": {}
+    },
+    "account.getSimBindState": {
+        "summary": "",
+        "params": {}
+    },
+    "account.requestSimBind": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.getHiddenChannels": {
+        "summary": "",
+        "params": {}
+    },
+    "account.confirmSimBindOutbound": {
+        "summary": "",
+        "params": {}
+    },
+    "account.requestSimBindOutbound": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.setChannelHidden": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.getSettings": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.setSelectedTab": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.setExpandedView": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.setForYouSettings": {
+        "summary": "",
+        "params": {}
+    },
+    "feed.translatePosts": {
+        "summary": "",
+        "params": {}
     }
 }

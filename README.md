@@ -450,6 +450,10 @@ paths. TCP transports (MTProxy, SOCKS, HTTP proxy) need raw sockets that
 browsers do not have; go through a proxy with `WebProxyTransport` or your own
 WebSocket relay via [`WebSocketTransport.webSocket`](#custom-transport).
 
+[Telegram Client API Swagger](https://fedorabakumets.github.io/mtproto-swagger/index-en.html)
+is an interactive MTProto reference that uses teleproto to run Telegram
+Client API requests directly in the browser over WebSocket.
+
 ## Extending
 
 Storage, network route, logging and text parsing come from objects you pass

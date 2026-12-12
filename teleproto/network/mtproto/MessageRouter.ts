@@ -82,10 +82,10 @@ export class MessageRouter {
             else this.host.sendService(new Api.MsgResendReq({ msgIds: [body.answerMsgId] }));
         } else if (body instanceof Api.MsgsStateReq || body instanceof Api.MsgResendReq) {
             this.host.sendService(
-                new Api.MsgsStateInfo({ reqMsgId: message.msgId, info: "\x01".repeat(body.msgIds.length) })
+                new Api.MsgsStateInfo({ reqMsgId: message.msgId, info: Buffer.alloc(body.msgIds.length, 1) })
             );
         } else if (body instanceof Api.MsgsStateInfo) {
-            this.host.stateInfo(body.reqMsgId, Buffer.from(body.info, "binary"));
+            this.host.stateInfo(body.reqMsgId, body.info);
         } else if (body instanceof Api.MsgsAllInfo) {
             return;
         } else if (isUpdates(body)) {

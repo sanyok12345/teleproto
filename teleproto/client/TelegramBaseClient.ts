@@ -100,6 +100,28 @@ function jsonValue(value: Api.TypeJSONValue): unknown {
     return (value as { value: unknown }).value;
 }
 
+function toJsonValue(value: InitParamValue, path: string): Api.TypeJSONValue {
+    if (value === null) return new Api.JsonNull();
+    if (typeof value === "string") return new Api.JsonString({ value });
+    if (typeof value === "boolean") return new Api.JsonBool({ value });
+    if (typeof value === "number") {
+        if (!Number.isFinite(value)) throw new TypeError(`initParams.${path} must be a finite number`);
+        return new Api.JsonNumber({ value });
+    }
+    if (Array.isArray(value)) return new Api.JsonArray({ value: value.map((item, index) => toJsonValue(item, `${path}[${index}]`)) });
+    if (typeof value === "object") return new Api.JsonObject({ value: jsonEntries(value, path) });
+    throw new TypeError(`initParams.${path} is not a JSON value`);
+}
+
+function jsonEntries(object: { [key: string]: InitParamValue | undefined }, path?: string): Api.JsonObjectValue[] {
+    return Object.entries(object).flatMap(([key, value]) =>
+        value === undefined ? [] : [new Api.JsonObjectValue({ key, value: toJsonValue(value, path ? `${path}.${key}` : key) })]
+    );
+}
+
+/** A JSON value for {@link TelegramClientParams.initParams}. */
+export type InitParamValue = string | number | boolean | null | InitParamValue[] | { [key: string]: InitParamValue };
+
 export interface DownloadPoolOptions {
     partSize?: number;
     sessions?: number;
@@ -218,6 +240,11 @@ export interface TelegramClientParams {
      */
     systemLangCode?: string;
     /**
+     * Extra keys for `initConnection.params`, merged over the built-in `tz_offset`.
+     * A key set to `undefined` is not sent, e.g. `{ tz_offset: undefined }`.
+     */
+    initParams?: { [key: string]: InitParamValue | undefined };
+    /**
      * Instance of Logger to use. <br />
      * If a `Logger` is given, it'll be used directly. If nothing is given, the default logger will be used. <br />
      * To create your own Logger make sure you extends teleproto logger {@link Logger} and override `log` method.
@@ -294,7 +321,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     __version__ = version;
     /** @hidden */
     _config?: Api.Config;
-    private _tzOffset: number;
+    private readonly initParams: Api.JsonObjectValue[];
     private readonly _pfs: boolean;
     private _configTimer?: ReturnType<typeof setTimeout>;
     /** @hidden */
@@ -520,7 +547,10 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         });
         this._pfs = !!clientParams.pfs;
         const tzOffset = -new Date().getTimezoneOffset() * 60;
-        this._tzOffset = Math.abs(tzOffset) >= 15 * 3600 ? 0 : Math.trunc(tzOffset / 900) * 900 || 0;
+        this.initParams = jsonEntries({
+            tz_offset: Math.abs(tzOffset) >= 15 * 3600 ? 0 : Math.trunc(tzOffset / 900) * 900 || 0,
+            ...clientParams.initParams,
+        });
         this._eventBuilders = [];
 
         this._floodWaitedRequests = {};
@@ -849,14 +879,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             langPack: sendLang ? init.langPack : "",
             langCode: sendLang ? init.langCode || "en" : "",
             proxy: init.proxy,
-            params: new Api.JsonObject({
-                value: [
-                    new Api.JsonObjectValue({
-                        key: "tz_offset",
-                        value: new Api.JsonNumber({ value: this._tzOffset }),
-                    }),
-                ],
-            }),
+            params: this.initParams.length ? new Api.JsonObject({ value: this.initParams }) : undefined,
             query,
         });
     }

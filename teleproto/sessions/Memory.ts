@@ -4,9 +4,14 @@ import { Api } from "../tl";
 import bigInt = require("big-integer");
 
 import { getDisplayName, getInputPeer, getPeerId } from "../Utils";
-import { isArrayLike, returnBigInt, unionId } from "../Helpers";
+import { collectEntities } from "../entityCache";
+import { returnBigInt, unionId } from "../Helpers";
 import * as utils from "../Utils";
 import type { EntityLike } from "../define";
+
+export interface MemorySessionOptions {
+    maxEntities?: number;
+}
 
 /**
  * In-memory session storage that keeps all auth and entity data in RAM.
@@ -21,6 +26,7 @@ export class MemorySession extends Session {
     protected _dcId: number;
     protected _port?: number;
     protected _takeoutId: undefined;
+    private readonly maxEntities: number;
     protected _entities: Map<string, any>;
     protected _updateState?: StoredUpdateState;
     protected _authKey?: AuthKey;
@@ -32,8 +38,12 @@ export class MemorySession extends Session {
      */
     protected _dcAuthKeys: Map<number, AuthKey> = new Map();
 
-    constructor() {
+    constructor(options: MemorySessionOptions = {}) {
         super();
+        this.maxEntities = options.maxEntities ?? 0;
+        if (!Number.isSafeInteger(this.maxEntities) || this.maxEntities < 0) {
+            throw new RangeError("maxEntities must be a non-negative safe integer");
+        }
 
         this._serverAddress = undefined;
         this._dcId = 0;
@@ -142,7 +152,7 @@ export class MemorySession extends Session {
     }
 
     _entityToRow(e: any) {
-        if (!(e.classType === "constructor")) {
+        if (e?.classType !== "constructor") {
             return;
         }
         let p;
@@ -175,31 +185,8 @@ export class MemorySession extends Session {
     }
 
     _entitiesToRows(tlo: any) {
-        let entities: any = [];
-        if (!(tlo.classType === "constructor") && isArrayLike(tlo)) {
-            // This may be a list of users already for instance
-            entities = tlo;
-        } else {
-            if (typeof tlo === "object") {
-                if ("user" in tlo) {
-                    entities.push(tlo.user);
-                }
-                if ("chat" in tlo) {
-                    entities.push(tlo.chat);
-                }
-                if ("channel" in tlo) {
-                    entities.push(tlo.channel);
-                }
-                if ("chats" in tlo && isArrayLike(tlo.chats)) {
-                    entities = entities.concat(tlo.chats);
-                }
-                if ("users" in tlo && isArrayLike(tlo.users)) {
-                    entities = entities.concat(tlo.users);
-                }
-            }
-        }
-        const rows = []; // Rows to add (id, hash, username, phone, name)
-        for (const e of entities) {
+        const rows = [];
+        for (const e of collectEntities(tlo)) {
             const row = this._entityToRow(e);
             if (row) {
                 rows.push(row);
@@ -211,7 +198,12 @@ export class MemorySession extends Session {
     processEntities(tlo: any) {
         const entitiesSet = this._entitiesToRows(tlo);
         for (const e of entitiesSet) {
-            this._entities.set(e[0].toString(), e);
+            const key = e[0].toString();
+            if (this.maxEntities) this._entities.delete(key);
+            this._entities.set(key, e);
+            if (this.maxEntities && this._entities.size > this.maxEntities) {
+                this._entities.delete(this._entities.keys().next().value!);
+            }
         }
     }
 
@@ -243,24 +235,12 @@ export class MemorySession extends Session {
     }
 
     getEntityRowsById(id: string | bigInt.BigInteger, exact = true) {
-        if (exact) {
-            const row = this._entities.get(id.toString());
-            if (row) return [row[0], row[1]];
-        } else {
-            const ids = [
-                utils.getPeerId(new Api.PeerUser({ userId: returnBigInt(id) })),
-                utils.getPeerId(new Api.PeerChat({ chatId: returnBigInt(id) })),
-                utils.getPeerId(
-                    new Api.PeerChannel({ channelId: returnBigInt(id) })
-                ),
-            ];
-            for (const e of this._entities.values()) {
-                // id, hash, username, phone, name
-                if (ids.includes(e[0])) {
-                    return [e[0], e[1]];
-                }
-            }
+        const key = exact ? id.toString() : returnBigInt(id).toString();
+        let row = this._entities.get(key);
+        if (!row && !exact && !key.startsWith("-")) {
+            row = this._entities.get("-" + key) ?? this._entities.get("-100" + key);
         }
+        if (row) return [row[0], row[1]];
     }
 
     getInputEntity(key: EntityLike): Api.TypeInputPeer {

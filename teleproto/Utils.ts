@@ -150,7 +150,7 @@ export function getInputPeer(
         if (entity.self && allowSelf) {
             return new Api.InputPeerSelf();
         } else if (
-            (entity.accessHash !== undefined && !entity.min) ||
+            (entity.accessHash != null && !entity.min) ||
             !checkHash
         ) {
             return new Api.InputPeerUser({
@@ -169,7 +169,7 @@ export function getInputPeer(
         return new Api.InputPeerChat({ chatId: entity.id });
     }
     if (entity instanceof Api.Channel || entity instanceof Api.Community) {
-        if ((entity.accessHash !== undefined && !entity.min) || !checkHash) {
+        if ((entity.accessHash != null && !entity.min) || !checkHash) {
             return new Api.InputPeerChannel({
                 channelId: entity.id,
                 accessHash: entity.accessHash || bigInt(0),

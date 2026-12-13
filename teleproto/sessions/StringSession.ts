@@ -1,4 +1,4 @@
-import { MemorySession } from "./Memory";
+import { MemorySession, type MemorySessionOptions } from "./Memory";
 import { Reader } from "../tl/binary/Reader";
 import { AuthKey } from "../crypto/AuthKey";
 import { Buffer } from "../platform";
@@ -24,8 +24,8 @@ export class StringSession extends MemorySession {
      * `decode` definition must be ``function decode(value: string) -> Buffer:``.
      * @param session {string|null}
      */
-    constructor(session?: string) {
-        super();
+    constructor(session?: string, options?: MemorySessionOptions) {
+        super(options);
         if (session) {
             if (session[0] !== CURRENT_VERSION) {
                 throw new Error("Not a valid string");

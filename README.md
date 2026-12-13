@@ -428,6 +428,16 @@ const client = new TelegramClient(new StoreSession("main"), apiId, apiHash, {});
 `StoreSession` also keeps the update state, so after a restart the client
 fetches the updates it missed while offline.
 
+The client's `entityCache` limit is separate from session storage. By default,
+`MemorySession` and `StringSession` keep every peer they see. To keep only the
+most recently saved peers across users, chats and channels, set `maxEntities`
+on the session. Zero means unlimited. After eviction, resolving a peer by ID
+alone can fail until the client sees its access hash again.
+
+```ts
+const session = new StringSession(savedSession, { maxEntities: 8192 });
+```
+
 ## Browser
 
 The same package runs in the browser through any bundler (Vite, esbuild,

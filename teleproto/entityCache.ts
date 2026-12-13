@@ -1,7 +1,7 @@
 import { getInputPeer, getPeerId } from "./Utils";
-import { isArrayLike, returnBigInt } from "./Helpers";
+import { returnBigInt } from "./Helpers";
 import { Api } from "./tl";
-import bigInt = require("big-integer");
+import type bigInt from "big-integer";
 import type { EntityLike } from "./define";
 
 export interface CachePolicy {
@@ -81,19 +81,18 @@ function assertNever(value: never): never {
     throw new Error(`Unhandled cached peer: ${JSON.stringify(value)}`);
 }
 
-function collectEntities(input: unknown): unknown[] {
-    if (isArrayLike(input)) {
-        return input;
+export function* collectEntities(input: unknown): Generator<unknown> {
+    if (Array.isArray(input)) {
+        yield* input;
+        return;
     }
-    if (input == undefined || typeof input !== "object") {
-        return [];
-    }
-    const { users, chats, user } = input as { users?: unknown; chats?: unknown; user?: unknown };
-    return [
-        ...(isArrayLike(chats) ? chats : []),
-        ...(isArrayLike(users) ? users : []),
-        ...(user != undefined ? [user] : []),
-    ];
+    if (!input || typeof input !== "object") return;
+    const group = input as { user?: unknown; chat?: unknown; channel?: unknown; chats?: unknown; users?: unknown };
+    if (group.user != null) yield group.user;
+    if (group.chat != null) yield group.chat;
+    if (group.channel != null) yield group.channel;
+    if (Array.isArray(group.chats)) yield* group.chats;
+    if (Array.isArray(group.users)) yield* group.users;
 }
 
 export class EntityCache {
@@ -228,18 +227,10 @@ export class EntityCache {
         if (item == undefined) {
             throw new Error("No cached entity for the given key");
         }
-        const id = returnBigInt(item);
-        if (id.lesser(bigInt.zero)) {
-            let marked: string;
-            try {
-                marked = getPeerId(id);
-            } catch {
-                throw new Error("Invalid key will not have entity");
-            }
-            yield marked;
-        }
-        yield getPeerId(new Api.PeerUser({ userId: id }));
-        yield getPeerId(new Api.PeerChat({ chatId: id }));
-        yield getPeerId(new Api.PeerChannel({ channelId: id }));
+        const id = returnBigInt(item).toString();
+        yield id;
+        if (id.startsWith("-")) return;
+        yield "-" + id;
+        yield "-100" + id;
     }
 }

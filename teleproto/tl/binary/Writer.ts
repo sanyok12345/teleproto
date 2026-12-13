@@ -15,9 +15,7 @@ export class Writer {
     private reserve(bytes: number) {
         const needed = this.offset + bytes;
         if (needed <= this.buffer.length) return;
-        let size = this.buffer.length * 2;
-        while (size < needed) size *= 2;
-        const next = Buffer.allocUnsafe(size);
+        const next = Buffer.allocUnsafe(Math.max(needed, this.buffer.length * 2));
         this.buffer.copy(next, 0, 0, this.offset);
         this.buffer = next;
     }
@@ -36,8 +34,8 @@ export class Writer {
 
     long(value: BigInteger) {
         this.reserve(8);
-        const small = (value as unknown as { value: unknown }).value;
-        const native = typeof small === "number" ? BigInt(small) : BigInt(value.toString());
+        const raw = (value as unknown as { value: unknown }).value;
+        const native = typeof raw === "bigint" || typeof raw === "number" ? BigInt(raw) : BigInt(value.toString());
         this.buffer.writeBigInt64LE(BigInt.asIntN(64, native), this.offset);
         this.offset += 8;
     }
@@ -53,8 +51,8 @@ export class Writer {
     }
 
     bytes(value: Buffer | string) {
-        const data = typeof value === "string" ? Buffer.from(value, "utf8") : value;
-        const length = data.length;
+        const length = typeof value === "string" ? Buffer.byteLength(value, "utf8") : value.length;
+        if (length > 0xffffff) throw new RangeError("TL bytes length exceeds 24 bits");
         const header = length < 254 ? 1 : 4;
         const padding = (4 - ((header + length) % 4)) % 4;
         this.reserve(header + length + padding);
@@ -66,7 +64,8 @@ export class Writer {
             this.buffer[this.offset++] = (length >> 8) & 255;
             this.buffer[this.offset++] = (length >> 16) & 255;
         }
-        data.copy(this.buffer, this.offset);
+        if (typeof value === "string") this.buffer.write(value, this.offset, length, "utf8");
+        else value.copy(this.buffer, this.offset);
         this.offset += length;
         this.buffer.fill(0, this.offset, this.offset + padding);
         this.offset += padding;

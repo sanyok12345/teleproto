@@ -8,11 +8,11 @@ import { Buffer } from "../../platform";
 const BOOL_TRUE = 0x997275b5;
 const BOOL_FALSE = 0xbc799737;
 const VECTOR = 0x1cb5c415;
+const LARGE_BUFFER = 64 * 1024;
 
 export class Reader {
     private readonly stream: Buffer;
     offset = 0;
-    private last?: Buffer;
 
     constructor(data: Buffer) {
         this.stream = data;
@@ -21,7 +21,7 @@ export class Reader {
     private ensure(bytes: number) {
         if (this.offset + bytes > this.stream.length) {
             throw new Error(
-                `No more data left to read (need ${bytes}, got ${Math.max(0, this.stream.length - this.offset)}); last read ${this.last}`
+                `No more data left to read (need ${bytes}, got ${Math.max(0, this.stream.length - this.offset)})`
             );
         }
     }
@@ -66,10 +66,10 @@ export class Reader {
 
     read(length = -1, checkLength = true): Buffer {
         if (length === -1) length = this.stream.length - this.offset;
+        if (!Number.isSafeInteger(length) || length < 0) throw new RangeError("Invalid read length");
         if (checkLength) this.ensure(length);
         const result = this.stream.subarray(this.offset, this.offset + length);
-        this.offset += length;
-        this.last = result;
+        this.offset += result.length;
         return result;
     }
 
@@ -77,8 +77,9 @@ export class Reader {
         return this.stream;
     }
 
-    tgReadBytes(): Buffer {
+    private readBytesView(): Buffer {
         const first = this.readByte();
+        if (first === 255) throw new RangeError("Invalid TL bytes header");
         let length: number;
         let header: number;
         if (first === 254) {
@@ -90,14 +91,21 @@ export class Reader {
             length = first;
             header = 1;
         }
-        const data = this.read(length);
         const padding = (4 - ((header + length) % 4)) % 4;
-        if (padding) this.read(padding);
-        return data;
+        this.ensure(length + padding);
+        const start = this.offset;
+        this.offset += length + padding;
+        return this.stream.subarray(start, start + length);
+    }
+
+    tgReadBytes(): Buffer {
+        const data = this.readBytesView();
+        const capacity = data.buffer.byteLength;
+        return capacity > LARGE_BUFFER && data.length * 8 <= capacity ? Buffer.from(data) : data;
     }
 
     tgReadString(): string {
-        return this.tgReadBytes().toString("utf-8");
+        return this.readBytesView().toString("utf-8");
     }
 
     tgReadBool(): boolean {
@@ -142,10 +150,13 @@ export class Reader {
     }
 
     setPosition(position: number) {
+        if (!Number.isSafeInteger(position) || position < 0 || position > this.stream.length) {
+            throw new RangeError("Invalid reader position");
+        }
         this.offset = position;
     }
 
     seek(offset: number) {
-        this.offset += offset;
+        this.setPosition(this.offset + offset);
     }
 }

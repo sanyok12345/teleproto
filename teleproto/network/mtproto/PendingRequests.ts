@@ -1,23 +1,24 @@
+import { toNativeBigInt } from "../../platform/bigInt";
 import type bigInt from "big-integer";
 import type { RequestState } from "./RequestState";
 
 export class PendingRequests {
-    private readonly byId = new Map<string, RequestState>();
+    private readonly byId = new Map<bigint, RequestState>();
 
     get size() {
         return this.byId.size;
     }
 
     add(state: RequestState) {
-        if (state.msgId) this.byId.set(state.msgId.toString(), state);
+        if (state.msgId) this.byId.set(toNativeBigInt(state.msgId), state);
     }
 
     get(msgId: bigInt.BigInteger) {
-        return this.byId.get(msgId.toString());
+        return this.byId.get(toNativeBigInt(msgId));
     }
 
     take(msgId: bigInt.BigInteger) {
-        const key = msgId.toString();
+        const key = toNativeBigInt(msgId);
         const state = this.byId.get(key);
         this.byId.delete(key);
         return state;
@@ -26,13 +27,19 @@ export class PendingRequests {
     takeMessage(msgId: bigInt.BigInteger): RequestState[] {
         const state = this.take(msgId);
         if (state) return [state];
-        const inContainer = this.values().filter((pending) => pending.containerId?.equals(msgId));
-        for (const pending of inContainer) this.take(pending.msgId!);
+        const inContainer: RequestState[] = [];
+        const id = toNativeBigInt(msgId);
+        for (const [key, pending] of this.byId) {
+            if (pending.containerId && toNativeBigInt(pending.containerId) === id) {
+                inContainer.push(pending);
+                this.byId.delete(key);
+            }
+        }
         return inContainer;
     }
 
     delete(msgId: bigInt.BigInteger) {
-        this.byId.delete(msgId.toString());
+        this.byId.delete(toNativeBigInt(msgId));
     }
 
     values(): RequestState[] {

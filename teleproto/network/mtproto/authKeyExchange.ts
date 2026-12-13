@@ -21,6 +21,7 @@ import bigInt = require("big-integer");
 import { Reader } from "../../tl/binary/Reader";
 import { AuthKey } from "../../crypto/AuthKey";
 import { Buffer, crypto } from "../../platform";
+import { toNativeBigInt } from "../../platform/bigInt";
 
 const RETRIES = 20;
 
@@ -275,7 +276,7 @@ export async function doAuthentication(
     do {
         b = readBigIntFromBuffer(generateRandomBytes(256), false, false);
         gb = modExp(bigInt(serverDhInner.g), b, dhPrime);
-    } while (!isDhValueInRange(BigInt(gb.toString()), prime));
+    } while (!isDhValueInRange(toNativeBigInt(gb), prime));
     const gab = modExp(ga, b, dhPrime);
 
     const clientDhInner = new Api.ClientDHInnerData({

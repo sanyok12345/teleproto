@@ -1,23 +1,16 @@
 import bigInt = require("big-integer");
 import { crypto } from "../platform";
-
-function toNative(value: bigInt.BigInteger): bigint {
-    return BigInt(value.toString());
-}
-
-function fromNative(value: bigint): bigInt.BigInteger {
-    return bigInt(value.toString());
-}
+import { toNativeBigInt } from "../platform/bigInt";
 
 export class Factorizator {
     static gcd(a: bigInt.BigInteger, b: bigInt.BigInteger) {
-        return fromNative(crypto.gcd(toNative(a), toNative(b)));
+        return bigInt(crypto.gcd(toNativeBigInt(a), toNativeBigInt(b)));
     }
 
     static factorize(pq: bigInt.BigInteger) {
-        const { p, q } = crypto.factor(toNative(pq));
+        const { p, q } = crypto.factor(toNativeBigInt(pq));
         return p < q
-            ? { p: fromNative(p), q: fromNative(q) }
-            : { p: fromNative(q), q: fromNative(p) };
+            ? { p: bigInt(p), q: bigInt(q) }
+            : { p: bigInt(q), q: bigInt(p) };
     }
 }

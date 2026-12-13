@@ -6,6 +6,7 @@ import type { EntityCache } from "./entityCache";
 import { returnBigInt, unionId } from "./Helpers";
 import { Api } from "./tl/api";
 import { Buffer } from "./platform";
+import { toNativeBigInt } from "./platform/bigInt";
 
 export function getFileInfo(
     fileLocation:
@@ -1738,14 +1739,14 @@ export function resolveBotFileId(
 
         if (actualFileType === BotFileType.Photo || actualFileType === BotFileType.ProfilePhoto) {
             return new Api.InputPhoto({
-                id: bigInt(id.toString()),
-                accessHash: bigInt(accessHash.toString()),
+                id: bigInt(id),
+                accessHash: bigInt(accessHash),
                 fileReference: fileReference,
             });
         } else {
             return new Api.InputDocument({
-                id: bigInt(id.toString()),
-                accessHash: bigInt(accessHash.toString()),
+                id: bigInt(id),
+                accessHash: bigInt(accessHash),
                 fileReference: fileReference,
             });
         }
@@ -1831,10 +1832,10 @@ export function packBotFileId(
             offset += fileReference.length;
         }
 
-        buffer.writeBigInt64LE(BigInt(id.toString()), offset);
+        buffer.writeBigInt64LE(toNativeBigInt(id), offset);
         offset += 8;
 
-        buffer.writeBigInt64LE(BigInt(accessHash.toString()), offset);
+        buffer.writeBigInt64LE(toNativeBigInt(accessHash), offset);
 
         const encoded = _rleEncodeFileId(buffer);
         return encoded

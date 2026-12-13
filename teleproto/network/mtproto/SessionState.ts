@@ -1,3 +1,4 @@
+import { toNativeBigInt } from "../../platform/bigInt";
 import bigInt = require("big-integer");
 import type { AuthKey } from "../../crypto/AuthKey";
 import {
@@ -40,7 +41,7 @@ function paddedSize(size: number, randomPadding: boolean): number {
 }
 
 function msgIdTime(msgId: bigInt.BigInteger): number {
-    return msgId.shiftRight(32).toJSNumber() + msgId.and(0xffffffff).toJSNumber() / 2 ** 32;
+    return Number(toNativeBigInt(msgId)) / 2 ** 32;
 }
 
 export class SessionState {
@@ -48,7 +49,7 @@ export class SessionState {
     salt = bigInt.zero;
     private id = bigInt.zero;
     private sequence = 0;
-    private lastMsgId = bigInt.zero;
+    #lastMsgId = 0n;
     private readonly receivedIds = new ReceivedIdsManager();
 
     constructor(
@@ -70,7 +71,7 @@ export class SessionState {
     reset() {
         this.id = generateRandomLong(true);
         this.sequence = 0;
-        this.lastMsgId = bigInt.zero;
+        this.#lastMsgId = 0n;
         this.receivedIds.clear();
     }
 
@@ -101,11 +102,9 @@ export class SessionState {
         const seqNo = this.nextSeqNo(contentRelated);
         const payload = afterId ? this.invokeAfter(afterId, data) : data;
         const body = await GZIPPacked.gzipIfSmaller(compress, payload);
-        const header = Buffer.allocUnsafe(16);
-        toSignedLittleBuffer(msgId, 8).copy(header, 0);
-        header.writeInt32LE(seqNo, 8);
-        header.writeInt32LE(body.length, 12);
-        buffer.raw(header);
+        buffer.long(msgId);
+        buffer.int(seqNo);
+        buffer.int(body.length);
         buffer.raw(body);
         return msgId;
     }
@@ -200,19 +199,15 @@ export class SessionState {
     }
 
     newMsgId(): bigInt.BigInteger {
-        const now = this.now();
-        const seconds = Math.floor(now);
-        const fraction = Math.floor((now - seconds) * 2 ** 32) & ~3;
-        let msgId = bigInt(seconds).shiftLeft(32).or(bigInt(fraction >>> 0));
-        if (this.lastMsgId.greaterOrEquals(msgId)) msgId = this.lastMsgId.add(4);
-        this.lastMsgId = msgId;
-        return msgId;
+        const candidate = BigInt(Math.floor(this.now() * 2 ** 32)) & ~3n;
+        this.#lastMsgId = candidate > this.#lastMsgId ? candidate : this.#lastMsgId + 4n;
+        return bigInt(this.#lastMsgId);
     }
 
     updateTimeOffset(correctMsgId: bigInt.BigInteger): number {
         const old = this.timeOffset;
         this.timeOffset = msgIdTime(correctMsgId) - Date.now() / 1000;
-        this.lastMsgId = bigInt.zero;
+        this.#lastMsgId = 0n;
         this.log.debug(`Updated time offset from ${old.toFixed(3)}s to ${this.timeOffset.toFixed(3)}s`);
         return this.timeOffset;
     }

@@ -1,3 +1,4 @@
+import { toNativeBigInt } from "../../platform/bigInt";
 import type { BigInteger } from "big-integer";
 import { toSignedLittleBuffer } from "../../Helpers";
 import { Buffer } from "../../platform";
@@ -34,9 +35,7 @@ export class Writer {
 
     long(value: BigInteger) {
         this.reserve(8);
-        const raw = (value as unknown as { value: unknown }).value;
-        const native = typeof raw === "bigint" || typeof raw === "number" ? BigInt(raw) : BigInt(value.toString());
-        this.buffer.writeBigInt64LE(BigInt.asIntN(64, native), this.offset);
+        this.buffer.writeBigInt64LE(BigInt.asIntN(64, toNativeBigInt(value)), this.offset);
         this.offset += 8;
     }
 

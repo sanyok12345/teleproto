@@ -1,3 +1,4 @@
+import { toNativeBigInt } from "./platform/bigInt";
 import bigInt = require("big-integer");
 import type { EntityLike } from "./define";
 import type { Api } from "./tl";
@@ -136,27 +137,6 @@ export function addSurrogate(text: string) {
 }
 
  */
-
-/**
- * Special case signed little ints
- * @param big
- * @param number
- * @returns {Buffer}
- */
-function toNativeBigInt(
-    value: bigInt.BigInteger | string | number | bigint
-): bigint {
-    if (typeof value === "bigint") {
-        return value;
-    }
-    if (typeof value === "number") {
-        return BigInt(value);
-    }
-    const wrapped = returnBigInt(value) as unknown as { value?: unknown };
-    return typeof wrapped.value === "bigint"
-        ? wrapped.value
-        : BigInt(String(wrapped));
-}
 
 function bitLengthOf(value: bigint): number {
     let bits = 0;
@@ -385,7 +365,7 @@ export function modExp(
     if (b.lesserOrEquals(bigInt.zero)) {
         return bigInt.one;
     }
-    return bigInt(crypto.modPow(BigInt(a.toString()), BigInt(b.toString()), BigInt(n.toString())).toString());
+    return bigInt(crypto.modPow(toNativeBigInt(a), toNativeBigInt(b), toNativeBigInt(n)));
 }
 
 /**

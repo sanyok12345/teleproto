@@ -119,16 +119,16 @@ export class Reader {
         return new Date(this.readInt() * 1000);
     }
 
+    readMessageBody(length: number): unknown {
+        if (length < 4 || length % 4) throw new RangeError(`Invalid message length: ${length}`);
+        return new Reader(this.read(length)).tgReadObject();
+    }
+
     tgReadObject(): any {
         const constructorId = this.readInt(false);
         if (constructorId === BOOL_TRUE) return true;
         if (constructorId === BOOL_FALSE) return false;
-        if (constructorId === VECTOR) {
-            const length = this.readInt();
-            const items = new Array(length);
-            for (let i = 0; i < length; i++) items[i] = this.tgReadObject();
-            return items;
-        }
+        if (constructorId === VECTOR) return this.tgReadVector(false);
         const type = registry.readerFor(constructorId);
         if (!type) {
             this.offset -= 4;
@@ -137,9 +137,17 @@ export class Reader {
         return type.fromReader(this);
     }
 
-    tgReadVector(): unknown[] {
-        if (this.readInt(false) !== VECTOR) throw new Error("Invalid constructor code, vector was expected");
+    readVectorLength(boxed = true, minItemSize = 4): number {
+        if (boxed && this.readInt(false) !== VECTOR) throw new Error("Invalid constructor code, vector was expected");
         const length = this.readInt();
+        if (length < 0 || length * minItemSize > this.stream.length - this.offset) {
+            throw new RangeError(`Invalid vector length: ${length}`);
+        }
+        return length;
+    }
+
+    tgReadVector(boxed = true): unknown[] {
+        const length = this.readVectorLength(boxed);
         const items = new Array(length);
         for (let i = 0; i < length; i++) items[i] = this.tgReadObject();
         return items;

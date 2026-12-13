@@ -31,6 +31,6 @@ export class PlainSender {
         if (reader.readLong().isZero()) throw new SecurityError("Plain answer has a zero msg_id");
         const length = reader.readInt();
         if (length <= 0 || length > packet.length - 20) throw new SecurityError("Plain answer has an invalid length");
-        return reader.tgReadObject();
+        return reader.readMessageBody(length);
     }
 }

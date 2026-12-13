@@ -80,8 +80,8 @@ function readValue(context: CodecContext, reader: Reader, field: FieldDef): unkn
 export function readField(context: CodecContext, reader: Reader, field: FieldDef): unknown {
     if (field.isFlagsIndicator) return reader.readInt();
     if (!field.isVector) return readValue(context, reader, field);
-    if (field.useVectorId) reader.readInt();
-    const length = reader.readInt();
+    const minSize = field.type === "long" || field.type === "double" ? 8 : 4;
+    const length = reader.readVectorLength(field.useVectorId, minSize);
     const items = new Array(length);
     for (let i = 0; i < length; i++) items[i] = readValue(context, reader, field);
     return items;

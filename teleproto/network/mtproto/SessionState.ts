@@ -187,7 +187,7 @@ export class SessionState {
             if (age > MAX_MESSAGE_AGE_S) throw new SecurityError(`Message ${msgId} is too old`);
             if (age < -MAX_MESSAGE_LEAD_S) throw new SecurityError(`Message ${msgId} is too far in the future`);
         }
-        return new TLMessage(msgId, seqNo, reader.tgReadObject());
+        return new TLMessage(msgId, seqNo, reader.readMessageBody(length));
     }
 
     private now(): number {

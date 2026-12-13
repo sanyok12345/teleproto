@@ -161,8 +161,7 @@ export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseC
                 return query.readResult(reader);
             }
             if (resultVector) {
-                reader.readInt();
-                const length = reader.readInt();
+                const length = reader.readVectorLength(true, resultVector === "int" ? 4 : 8);
                 const values = new Array(length);
                 for (let i = 0; i < length; i++) values[i] = resultVector === "int" ? reader.readInt() : reader.readLong();
                 return values;

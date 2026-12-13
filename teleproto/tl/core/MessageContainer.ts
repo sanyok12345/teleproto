@@ -12,15 +12,13 @@ export class MessageContainer {
     constructor(readonly messages: TLMessage[]) {}
 
     static fromReader(reader: Reader): MessageContainer {
-        const count = reader.readInt();
+        const count = reader.readVectorLength(false, 20);
         const messages = new Array<TLMessage>(count);
         for (let i = 0; i < count; i++) {
             const msgId = reader.readLong();
             const seqNo = reader.readInt();
             const length = reader.readInt();
-            const start = reader.tellPosition();
-            const obj = reader.tgReadObject();
-            reader.setPosition(start + length);
+            const obj = reader.readMessageBody(length);
             messages[i] = new TLMessage(msgId, seqNo, obj);
         }
         return new MessageContainer(messages);

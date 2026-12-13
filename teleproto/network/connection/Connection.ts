@@ -2,6 +2,8 @@ import type { Logger } from "../../extensions/Logger";
 import type { PacketReader, SocketFactory, SocketInterface } from "../transport/socket/types";
 import { Buffer } from "../../platform";
 
+export const MAX_PACKET_LENGTH = (1 << 24) + 1024;
+
 export interface ConnectionInterfaceParams {
     ip: string;
     port: number;

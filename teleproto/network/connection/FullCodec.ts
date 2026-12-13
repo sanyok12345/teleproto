@@ -1,4 +1,4 @@
-import { Connection, PacketCodec } from "./Connection";
+import { Connection, MAX_PACKET_LENGTH, PacketCodec } from "./Connection";
 import { crc32 } from "../../Helpers";
 import { InvalidBufferError, InvalidChecksumError } from "../../errors";
 import type { PacketReader } from "../transport/socket/types";
@@ -21,7 +21,7 @@ export class FullPacketCodec extends PacketCodec {
         const head = await reader.readExactly(4);
         const length = head.readInt32LE(0);
         if (length < 0) throw new InvalidBufferError(head);
-        if (length < 12) throw new Error(`Invalid full packet length: ${length}`);
+        if (length < 12 || length > MAX_PACKET_LENGTH + 12) throw new Error(`Invalid full packet length: ${length}`);
         const rest = await reader.readExactly(length - 4);
         const checksum = rest.readUInt32LE(rest.length - 4);
         const expected = crc32(rest.subarray(0, rest.length - 4), crc32(head));

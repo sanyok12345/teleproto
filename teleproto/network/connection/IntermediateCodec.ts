@@ -1,11 +1,10 @@
 import { generateRandomBytes } from "../../Helpers";
 import { Buffer, crypto } from "../../platform";
-import { Connection, PacketCodec } from "./Connection";
+import { Connection, MAX_PACKET_LENGTH, PacketCodec } from "./Connection";
 import { InvalidBufferError } from "../../errors";
 import type { PacketReader } from "../transport/socket/types";
 
 const TRANSPORT_ERRORS = new Set([-404, -429, -444]);
-const MAX_PACKET_LENGTH = (1 << 24) + 1024;
 
 export async function readIntermediateLength(reader: PacketReader): Promise<number> {
     const header = await reader.readExactly(4);

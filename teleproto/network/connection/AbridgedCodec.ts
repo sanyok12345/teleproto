@@ -1,4 +1,4 @@
-import { Connection, PacketCodec } from "./Connection";
+import { Connection, MAX_PACKET_LENGTH, PacketCodec } from "./Connection";
 import { InvalidBufferError } from "../../errors";
 import type { PacketReader } from "../transport/socket/types";
 import { Buffer } from "../../platform";
@@ -11,18 +11,25 @@ export class AbridgedPacketCodec extends PacketCodec {
     static readonly obfuscateTag = Buffer.from("efefefef", "hex");
 
     encodePacket(data: Buffer): Buffer {
+        if (!data.length || data.length % 4 || data.length > MAX_PACKET_LENGTH) {
+            throw new RangeError(`Invalid abridged packet length: ${data.length}`);
+        }
         const words = data.length >> 2;
-        if (words < 127) return Buffer.concat([Buffer.from([words]), data]);
-        const head = Buffer.allocUnsafe(4);
-        head.writeUInt32LE(((words << 8) | 0x7f) >>> 0, 0);
-        return Buffer.concat([head, data]);
+        const header = words < 127 ? 1 : 4;
+        const packet = Buffer.allocUnsafe(header + data.length);
+        if (header === 1) packet[0] = words;
+        else packet.writeUInt32LE(((words << 8) | 0x7f) >>> 0, 0);
+        data.copy(packet, header);
+        return packet;
     }
 
     async readPacket(reader: PacketReader): Promise<Buffer> {
         const first = (await reader.readExactly(1))[0];
-        if (first >= 0x7f) {
-            const length = (await reader.readExactly(3)).readUIntLE(0, 3);
-            return reader.readExactly(length << 2);
+        if (!first || first > 0x7f) throw new Error(`Invalid abridged packet length prefix: ${first}`);
+        if (first === 0x7f) {
+            const length = (await reader.readExactly(3)).readUIntLE(0, 3) * 4;
+            if (!length || length > MAX_PACKET_LENGTH) throw new Error(`Invalid abridged packet length: ${length}`);
+            return reader.readExactly(length);
         }
         if (TRANSPORT_ERROR_HEADS.has(first)) {
             const tail = await reader.readExactly(3);

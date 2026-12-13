@@ -40,6 +40,17 @@ interface InvokeAttempt {
 
 type InvokeErrorPolicy = (e: any, ctx: InvokeAttempt) => Promise<boolean>;
 
+function acquireSender(ctx: InvokeAttempt, dcId: number) {
+    return ctx.control.wait(ctx.client._leaseSender(dcId).then((lease) => {
+        if (ctx.control.aborted) {
+            lease.release();
+            return;
+        }
+        ctx.lease = lease;
+        ctx.sender = lease.sender;
+    }));
+}
+
 const telegramInternalErrors: InvokeErrorPolicy = async (e, ctx) => {
     if (
         !(
@@ -115,11 +126,7 @@ const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
     if (ctx.dcId === undefined) {
         ctx.sender = ctx.client._sender!;
     } else {
-        ctx.lease = await ctx.control.wait<SessionLease>(ctx.client._leaseSender(ctx.dcId).then((lease) => {
-            if (ctx.control.signal.aborted) lease.release();
-            return lease;
-        }));
-        ctx.sender = ctx.lease.sender;
+        await acquireSender(ctx, ctx.dcId);
     }
     return true;
 };
@@ -209,11 +216,8 @@ export async function invoke<R extends Api.AnyRequest>(
     try {
         control.check();
         if (dcId) {
-            ctx.lease = await control.wait<SessionLease>(client._leaseSender(dcId).then((lease) => {
-                if (control.signal.aborted) lease.release();
-                return lease;
-            }));
-            ctx.sender = ctx.lease.sender;
+            await acquireSender(ctx, dcId);
+            control.check();
         }
         if (otherSender !== undefined) {
             ctx.sender = otherSender instanceof MTProtoSender ? otherSender : otherSender.sender;
@@ -310,7 +314,7 @@ export async function invoke<R extends Api.AnyRequest>(
         throw new Error(`Request was unsuccessful ${attempt} time(s)`);
     } finally {
         if (ctx.state) {
-            if (control.signal.aborted) ctx.sender.cancelRequest(ctx.state, control.signal.reason);
+            if (control.aborted) ctx.sender.cancelRequest(ctx.state, control.signal.reason);
             ctx.state.finished.resolve();
         }
         ctx.lease?.release();

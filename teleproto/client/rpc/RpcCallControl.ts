@@ -1,11 +1,11 @@
 import type { Api } from "../../tl";
 
 export class RpcCallControl {
-    private readonly controller = new AbortController();
+    private controller?: AbortController;
     private timer?: ReturnType<typeof setTimeout>;
-    private readonly onAbort = () => this.controller.abort(this.options.abortSignal?.reason);
+    private readonly detach?: () => void;
 
-    constructor(private readonly options: Api.ApiCallOptions) {
+    constructor(options: Api.ApiCallOptions) {
         for (const key of ["dcId", "maxRetryCount", "timeout", "floodSleepThreshold"] as const) {
             const value = options[key];
             if (value === undefined) continue;
@@ -14,33 +14,57 @@ export class RpcCallControl {
                 throw new RangeError(`Invalid RPC option ${key}: ${value}`);
             }
         }
-        if (options.abortSignal?.aborted) this.onAbort();
-        else options.abortSignal?.addEventListener("abort", this.onAbort, { once: true });
-        if (options.timeout !== undefined) {
+        const { abortSignal, timeout } = options;
+        if (!abortSignal && timeout === undefined) return;
+        const controller = new AbortController();
+        this.controller = controller;
+        if (abortSignal) {
+            if (abortSignal.aborted) {
+                controller.abort(abortSignal.reason);
+                return;
+            }
+            const onAbort = () => controller.abort(abortSignal.reason);
+            abortSignal.addEventListener("abort", onAbort, { once: true });
+            this.detach = () => abortSignal.removeEventListener("abort", onAbort);
+        }
+        if (timeout !== undefined) {
             this.timer = setTimeout(() => {
-                const error = new Error(`RPC timed out after ${options.timeout}ms`);
+                const error = new Error(`RPC timed out after ${timeout}ms`);
                 error.name = "TimeoutError";
-                this.controller.abort(error);
-            }, options.timeout);
+                controller.abort(error);
+            }, timeout);
         }
     }
 
     get signal(): AbortSignal {
-        return this.controller.signal;
+        return (this.controller ??= new AbortController()).signal;
+    }
+
+    get aborted(): boolean {
+        return this.controller?.signal.aborted ?? false;
     }
 
     check(): void {
-        this.signal.throwIfAborted();
+        this.controller?.signal.throwIfAborted();
     }
 
     wait<T>(promise: PromiseLike<T> | T): Promise<T> {
+        const signal = this.controller?.signal;
+        if (!signal) return Promise.resolve(promise);
         return new Promise<T>((resolve, reject) => {
-            const aborted = () => reject(this.signal.reason);
-            if (this.signal.aborted) aborted();
-            else this.signal.addEventListener("abort", aborted, { once: true });
-            Promise.resolve(promise).then(resolve, reject).finally(() => {
-                this.signal.removeEventListener("abort", aborted);
-            });
+            const aborted = () => reject(signal.reason);
+            if (signal.aborted) aborted();
+            else signal.addEventListener("abort", aborted, { once: true });
+            Promise.resolve(promise).then(
+                (value) => {
+                    signal.removeEventListener("abort", aborted);
+                    resolve(value);
+                },
+                (error) => {
+                    signal.removeEventListener("abort", aborted);
+                    reject(error);
+                }
+            );
         });
     }
 
@@ -49,12 +73,12 @@ export class RpcCallControl {
         try {
             await this.wait(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); }));
         } finally {
-            if (timer) clearTimeout(timer);
+            if (timer !== undefined) clearTimeout(timer);
         }
     }
 
     dispose(): void {
-        if (this.timer) clearTimeout(this.timer);
-        this.options.abortSignal?.removeEventListener("abort", this.onAbort);
+        if (this.timer !== undefined) clearTimeout(this.timer);
+        this.detach?.();
     }
 }

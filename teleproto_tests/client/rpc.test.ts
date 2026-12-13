@@ -1,0 +1,137 @@
+import { getEventListeners } from "node:events";
+import { afterEach, expect, test, vi } from "vitest";
+import { Api, TelegramClient } from "../../teleproto";
+import { MemorySession } from "../../teleproto/sessions";
+import { RpcCallControl } from "../../teleproto/client/rpc/RpcCallControl";
+import { invoke } from "../../teleproto/client/rpc/invoke";
+import Deferred from "../../teleproto/extensions/Deferred";
+import type { MTProtoSender, RequestState } from "../../teleproto/network";
+import type { SessionLease } from "../../teleproto/network/dc/SessionPool";
+
+function connected() {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    const send = vi.fn<(state: RequestState) => void>();
+    const cancel = vi.fn((state: RequestState, reason: unknown) => state.reject(reason));
+    client._sender = { addStateToQueue: send, cancelRequest: cancel } as unknown as MTProtoSender;
+    client._connectedDeferred.resolve();
+    return { client, send, cancel };
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+test("ordinary RPC waits reuse the promise and expose a stable per-call signal", async () => {
+    const call = new RpcCallControl({});
+    const result = Promise.resolve(42);
+    call.check();
+    expect(call.wait(result)).toBe(result);
+    expect(call.signal).toBe(call.signal);
+    expect(call.signal).not.toBe(new RpcCallControl({}).signal);
+    await expect(call.wait(42)).resolves.toBe(42);
+    expect(getEventListeners(call.signal, "abort")).toHaveLength(0);
+});
+
+test.each([
+    { dcId: 0 }, { maxRetryCount: -1 }, { timeout: 0 }, { timeout: 2147483648 }, { floodSleepThreshold: 1.5 },
+])("invalid options %j do not install cancellation handlers", (options) => {
+    const { signal } = new AbortController();
+    expect(() => new RpcCallControl({ ...options, abortSignal: signal })).toThrow(RangeError);
+    expect(getEventListeners(signal, "abort")).toHaveLength(0);
+});
+
+test("successful and failed waits remove abort handlers before resuming the caller", async () => {
+    vi.useFakeTimers();
+    const parent = new AbortController();
+    const call = new RpcCallControl({ abortSignal: parent.signal, timeout: 100 });
+    await expect(call.wait(Promise.resolve(7))).resolves.toBe(7);
+    expect(getEventListeners(call.signal, "abort")).toHaveLength(0);
+    const error = new Error("offline");
+    await expect(call.wait(Promise.reject(error))).rejects.toBe(error);
+    expect(getEventListeners(call.signal, "abort")).toHaveLength(0);
+    call.dispose();
+    expect(getEventListeners(parent.signal, "abort")).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test("an already aborted request never reaches the queue", async () => {
+    vi.useFakeTimers();
+    const { client, send } = connected();
+    const reason = new Error("cancelled");
+    const options = { abortSignal: AbortSignal.abort(reason), timeout: 100 };
+    await expect(invoke(client, new Api.help.GetConfig(), undefined, undefined, options)).rejects.toBe(reason);
+    expect(send).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a transient failure can retry once with a fresh response promise", async () => {
+    vi.useFakeTimers();
+    const { client, send, cancel } = connected();
+    vi.spyOn(client._log, "warn").mockImplementation(() => {});
+    const response = new Api.NearestDc({ country: "US", thisDc: 1, nearestDc: 2 });
+    send.mockImplementationOnce((state) => state.reject({ errorMessage: "RPC_CALL_FAIL" }));
+    send.mockImplementationOnce((state) => state.resolve(response));
+    const result = invoke(client, new Api.help.GetNearestDc(), undefined, undefined, { maxRetryCount: 1 });
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toBe(response);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(cancel).not.toHaveBeenCalled();
+});
+
+test("an RPC deadline cancels the pending request once and releases dependent requests", async () => {
+    vi.useFakeTimers();
+    const { client, send, cancel } = connected();
+    const result = invoke(client, new Api.help.GetConfig(), undefined, undefined, { timeout: 100 });
+    const failed = expect(result).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(99);
+    expect(cancel).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    const state = send.mock.calls[0][0];
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(state, expect.objectContaining({ name: "TimeoutError" }));
+    await expect(state.finished.promise).resolves.toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test("cancelling during retry sleep clears both timers and prevents resending", async () => {
+    vi.useFakeTimers();
+    const { client, send } = connected();
+    vi.spyOn(client._log, "warn").mockImplementation(() => {});
+    send.mockImplementation((state) => state.reject({ errorMessage: "RPC_CALL_FAIL" }));
+    const parent = new AbortController();
+    const options = { abortSignal: parent.signal, timeout: 5000, maxRetryCount: 1 };
+    const result = invoke(client, new Api.help.GetConfig(), undefined, undefined, options);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(vi.getTimerCount()).toBe(2);
+    const reason = new Error("stop");
+    parent.abort(reason);
+    await expect(result).rejects.toBe(reason);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+});
+
+test.each(["before", "during"])("cancelling %s sender acquisition releases the lease once", async (when) => {
+    const { client, send } = connected();
+    const lease = new Deferred<SessionLease>();
+    const release = vi.fn();
+    vi.spyOn(client, "_leaseSender").mockReturnValue(lease.promise);
+    const parent = new AbortController();
+    const result = invoke(client, new Api.help.GetConfig(), 2, undefined, { abortSignal: parent.signal });
+    const sender = client._sender!;
+    if (when === "before") {
+        parent.abort();
+        await expect(result).rejects.toBe(parent.signal.reason);
+        lease.resolve({ sender, release });
+        await lease.promise;
+    } else {
+        lease.resolve({ sender, release });
+        await lease.promise;
+        parent.abort();
+        await expect(result).rejects.toBe(parent.signal.reason);
+    }
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+});

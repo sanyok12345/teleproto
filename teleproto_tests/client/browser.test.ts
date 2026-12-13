@@ -1,0 +1,75 @@
+import { afterEach, expect, test, vi } from "vitest";
+import bigInt from "big-integer";
+import { Api, TelegramClient } from "../../teleproto";
+import { StoreSession, StringSession } from "../../teleproto/sessions";
+import { Reader } from "../../teleproto/tl/binary/Reader";
+import { Writer } from "../../teleproto/tl/binary/Writer";
+import { Buffer as BrowserBuffer } from "../../teleproto/platform";
+
+vi.mock("#platform/events", () => import("../../teleproto/platform/events/browser.js"));
+vi.mock("#platform/fs", () => import("../../teleproto/platform/fs/browser.js"));
+vi.mock("#platform/net", () => import("../../teleproto/platform/net/browser.js"));
+vi.mock("#platform/storage", () => import("../../teleproto/platform/storage/browser.js"));
+vi.mock("#platform/system", () => import("../../teleproto/platform/system/browser.js"));
+vi.mock("../../teleproto/platform/buffer", () => import("buffer/index.js"));
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+test("the browser client reads complete TL messages across WebSocket frames", async () => {
+    const ws = { onopen: vi.fn(), onmessage: vi.fn(), close: vi.fn() };
+    vi.stubGlobal("WebSocket", class { constructor() { return ws; } });
+    const client = new TelegramClient(new StringSession(""), 1, "hash", {});
+    expect(client._transport.webSocket).toBe(true);
+    const socket = new client._transport.socket();
+    const ready = socket.connect(443, "example.test");
+    ws.onopen();
+    await ready;
+    const id = bigInt("7000000000000000001");
+    const bytes = new Api.MsgsAck({ msgIds: [id, id.next()] }).getBytes();
+    const data = socket.readExactly(bytes.length);
+    const tail = socket.readExactly(1);
+    ws.onmessage({ data: Uint8Array.from(bytes.subarray(0, 3)).buffer });
+    ws.onmessage({ data: Uint8Array.of(...bytes.subarray(3), 42).buffer });
+    const packet = await data;
+    expect(BrowserBuffer).not.toBe(Buffer);
+    expect(BrowserBuffer.isBuffer(packet)).toBe(true);
+    const result = new Reader(packet).tgReadObject();
+    expect(result.msgIds[1].minus(id).eq(1)).toBe(true);
+    expect(JSON.parse(JSON.stringify(result)).msgIds).toEqual([id.toString(), id.next().toString()]);
+    expect((await tail)[0]).toBe(42);
+    await socket.close();
+});
+
+test("the browser buffer preserves UTF-8 byte lengths and signed longs", () => {
+    const writer = new Writer();
+    const text = "ไทย🙂 мир".repeat(40);
+    writer.bytes(text);
+    writer.long(bigInt("-9223372036854775808"));
+    const reader = new Reader(writer.finish());
+    expect(reader.tgReadString()).toBe(text);
+    expect(reader.readLong().toString()).toBe("-9223372036854775808");
+});
+
+test("browser sessions restore exact access hashes and only clear their own keys", async () => {
+    const entries = new Map([["other", "value"]]);
+    vi.stubGlobal("localStorage", {
+        get length() { return entries.size; },
+        key: (index: number) => Array.from(entries.keys())[index],
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => entries.set(key, value),
+        removeItem: (key: string) => entries.delete(key),
+    });
+    const session = new StoreSession("main");
+    session.setDC(4, "example.test", 443);
+    const hash = bigInt("-3555555555555555555");
+    session.processEntities([new Api.User({ id: bigInt(42), accessHash: hash })]);
+    const restored = new StoreSession("main");
+    await restored.load();
+    expect(restored.dcId).toBe(4);
+    const peer = restored.getInputEntity(42) as Api.InputPeerUser;
+    expect(peer.accessHash.eq(hash)).toBe(true);
+    restored.delete();
+    expect([...entries]).toEqual([["other", "value"]]);
+});

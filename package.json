@@ -482,7 +482,7 @@
         "clean": "rm -rf dist",
         "build": "tsdown && tsc -p tsconfig.json",
         "typecheck": "tsc --noEmit",
-        "test": "node -r ts-node/register/transpile-only --test \"teleproto_tests/**/*.test.ts\"",
+        "test": "vitest run",
         "generate:tl": "ts-node --transpile-only teleproto_generator/generate.ts",
         "generate:errors": "ts-node --transpile-only teleproto_generator/generate-errors.ts",
         "generate:docs": "ts-node --transpile-only teleproto_generator/harvest-docs.ts",
@@ -528,7 +528,8 @@
         "ts-node": "^9.1.1",
         "tsdown": "^0.23.4",
         "typedoc": "^0.28.7",
-        "typescript": "^5.8.3"
+        "typescript": "^5.8.3",
+        "vitest": "^5.1.2"
     },
     "dependencies": {
         "big-integer": "^1.6.48",

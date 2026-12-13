@@ -1,4 +1,4 @@
-import { test, type TestContext } from "node:test";
+import { afterEach, test, vi } from "vitest";
 import assert from "node:assert/strict";
 import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
@@ -78,23 +78,21 @@ const ids = (updates: unknown[]) =>
     updates.filter((update) => !(update instanceof UpdateGap)).map((update) => (update as { message?: { id: number } }).message?.id);
 const differences = (requests: Api.AnyRequest[]) => requests.filter((request) => request instanceof Api.updates.GetChannelDifference) as Api.updates.GetChannelDifference[];
 
-async function settle(t: TestContext, ms = 0) {
-    for (let index = 0; index < 20; index++) await new Promise<void>((resolve) => setImmediate(resolve));
-    if (ms) t.mock.timers.tick(ms);
-    for (let index = 0; index < 20; index++) await new Promise<void>((resolve) => setImmediate(resolve));
-}
+afterEach(() => {
+    vi.useRealTimers();
+});
 
-async function running(t: TestContext, handler: Handler, stored?: StoredUpdateState, backfill = 0) {
-    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+async function running(handler: Handler, stored?: StoredUpdateState, backfill = 0) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_000_000 });
     const fake = fakeClient(handler, stored, backfill);
     fake.manager.start();
     await fake.manager.ensureState();
-    await settle(t);
+    await vi.advanceTimersByTimeAsync(0);
     return fake;
 }
 
-test("recovers a channel gap through getChannelDifference and keeps the order", async (t) => {
-    const fake = await running(t, (request) => {
+test("recovers a channel gap through getChannelDifference and keeps the order", async () => {
+    const fake = await running((request) => {
         if (request instanceof Api.updates.GetChannelDifference) {
             assert.equal(request.pts, 50);
             return new Api.updates.ChannelDifference({
@@ -109,14 +107,14 @@ test("recovers a channel gap through getChannelDifference and keeps the order", 
     });
     fake.manager.onUpdates(short(channelMessage(7, 50, 50)));
     fake.manager.onUpdates(short(channelMessage(7, 52, 52)));
-    await settle(t);
+    await vi.advanceTimersByTimeAsync(0);
     assert.deepEqual(ids(fake.delivered), [50, 51, 52]);
     assert.equal(differences(fake.requests).length, 1);
     assert.equal((fake.delivered[1] as { missed?: boolean }).missed, true);
 });
 
-test("fetches the common difference after a gap stays open for 700 ms", async (t) => {
-    const fake = await running(t, (request) => {
+test("fetches the common difference after a gap stays open for 700 ms", async () => {
+    const fake = await running((request) => {
         if (request instanceof Api.updates.GetDifference && request.ptsLimit === undefined) {
             return new Api.updates.Difference({
                 newMessages: [message(1, new Api.PeerUser({ userId: bigInt(1) }))],
@@ -130,15 +128,15 @@ test("fetches the common difference after a gap stays open for 700 ms", async (t
         throw new Error("no repair");
     });
     fake.manager.onUpdates(short(new Api.UpdateNewMessage({ message: message(3, new Api.PeerUser({ userId: bigInt(1) })), pts: 103, ptsCount: 1 })));
-    await settle(t, 699);
+    await vi.advanceTimersByTimeAsync(699);
     assert.equal(fake.requests.filter((request) => request instanceof Api.updates.GetDifference).length, 0);
-    await settle(t, 1);
+    await vi.advanceTimersByTimeAsync(1);
     assert.deepEqual(ids(fake.delivered), [1, 3]);
     assert.equal(fake.manager.state?.pts, 103);
 });
 
-test("polls a watched channel at the server timeout", async (t) => {
-    const fake = await running(t, (request) => {
+test("polls a watched channel at the server timeout", async () => {
+    const fake = await running((request) => {
         if (request instanceof Api.messages.GetPeerDialogs) {
             return new Api.messages.PeerDialogs({ dialogs: [dialog(7, 50, 9)], messages: [], chats: [], users: [], state: serverState() });
         }
@@ -147,18 +145,18 @@ test("polls a watched channel at the server timeout", async (t) => {
         }
     });
     await fake.manager.watchChannel("7", new Api.InputChannel({ channelId: bigInt(7), accessHash: bigInt(1) }));
-    await settle(t);
+    await vi.advanceTimersByTimeAsync(0);
     assert.equal(differences(fake.requests).length, 1);
-    await settle(t, 29_999);
+    await vi.advanceTimersByTimeAsync(29_999);
     assert.equal(differences(fake.requests).length, 1);
-    await settle(t, 1);
+    await vi.advanceTimersByTimeAsync(1);
     assert.equal(differences(fake.requests).length, 2);
     assert.equal(fake.saved()?.channelMessageIds?.["7"], 9);
     fake.manager.stop();
 });
 
-test("skips a too long channel difference delivering only newer messages", async (t) => {
-    const fake = await running(t, (request) => {
+test("skips a too long channel difference delivering only newer messages", async () => {
+    const fake = await running((request) => {
         if (request instanceof Api.updates.GetChannelDifference) {
             return new Api.updates.ChannelDifferenceTooLong({
                 final: true,
@@ -171,7 +169,7 @@ test("skips a too long channel difference delivering only newer messages", async
     });
     fake.manager.onUpdates(short(channelMessage(7, 10, 50)));
     fake.manager.onUpdates(short(new Api.UpdateChannelTooLong({ channelId: bigInt(7), pts: 300 })));
-    await settle(t, 50);
+    await vi.advanceTimersByTimeAsync(50);
     assert.deepEqual(ids(fake.delivered), [10, 30]);
     const gap = fake.delivered[fake.delivered.length - 1];
     assert.ok(gap instanceof UpdateGap);
@@ -180,9 +178,9 @@ test("skips a too long channel difference delivering only newer messages", async
     assert.equal(fake.saved()?.channelMessageIds?.["7"], 30);
 });
 
-test("backfills a too long channel difference from the history", async (t) => {
+test("backfills a too long channel difference from the history", async () => {
     const history: Api.messages.GetHistory[] = [];
-    const fake = await running(t, (request) => {
+    const fake = await running((request) => {
         if (request instanceof Api.updates.GetChannelDifference) {
             return new Api.updates.ChannelDifferenceTooLong({
                 final: true,
@@ -203,7 +201,7 @@ test("backfills a too long channel difference from the history", async (t) => {
     }, undefined, 500);
     fake.manager.onUpdates(short(channelMessage(7, 10, 50)));
     fake.manager.onUpdates(short(new Api.UpdateChannelTooLong({ channelId: bigInt(7), pts: 300 })));
-    await settle(t);
+    await vi.advanceTimersByTimeAsync(0);
     const expected = [10];
     for (let id = 11; id <= 160; id++) expected.push(id);
     assert.deepEqual(ids(fake.delivered), expected);
@@ -214,9 +212,9 @@ test("backfills a too long channel difference from the history", async (t) => {
     assert.equal(gap.complete, true);
 });
 
-test("backs off a failing channel difference instead of retrying at once", async (t) => {
+test("backs off a failing channel difference instead of retrying at once", async () => {
     let calls = 0;
-    const fake = await running(t, (request) => {
+    const fake = await running((request) => {
         if (request instanceof Api.updates.GetChannelDifference) {
             calls++;
             if (calls === 1) throw new Error("INTERNAL");
@@ -232,24 +230,24 @@ test("backs off a failing channel difference instead of retrying at once", async
     });
     fake.manager.onUpdates(short(channelMessage(7, 50, 50)));
     fake.manager.onUpdates(short(channelMessage(7, 52, 52)));
-    await settle(t);
+    await vi.advanceTimersByTimeAsync(0);
     assert.equal(calls, 1);
-    await settle(t, 700);
+    await vi.advanceTimersByTimeAsync(700);
     assert.equal(calls, 1);
-    await settle(t, 600);
+    await vi.advanceTimersByTimeAsync(600);
     assert.equal(calls, 2);
     assert.deepEqual(ids(fake.delivered), [50, 51, 52]);
 });
 
-test("resumes from the saved state and fetches what was missed", async (t) => {
+test("resumes from the saved state and fetches what was missed", async () => {
     const stored: StoredUpdateState = { pts: 90, qts: 10, date: 1, seq: 5, channels: { 7: 40 }, channelMessageIds: { 7: 5 } };
-    const fake = await running(t, (request) => {
+    const fake = await running((request) => {
         if (request instanceof Api.updates.GetDifference) {
             assert.equal(request.pts, 90);
             return new Api.updates.DifferenceEmpty({ date: 2, seq: 6 });
         }
     }, stored);
     assert.deepEqual(fake.manager.state, { pts: 90, qts: 10, date: 2, seq: 6 });
-    await settle(t, 100);
+    await vi.advanceTimersByTimeAsync(100);
     assert.deepEqual(fake.saved(), { pts: 90, qts: 10, date: 2, seq: 6, channels: { 7: 40 }, channelMessageIds: { 7: 5 } });
 });

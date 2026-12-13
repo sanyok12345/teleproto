@@ -4,7 +4,7 @@ import type { EntityLike } from "../../define";
 import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
 import { _EntityType, _entityType, isArrayLike } from "../../Helpers";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 
 export interface ParseInterface {
     parse: (message: string) => [string, Api.TypeMessageEntity[]];

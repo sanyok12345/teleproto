@@ -17,7 +17,7 @@ import { SecurityError } from "../../errors";
 import { Factorizator } from "../../crypto/Factorizator";
 import { _serverKeys } from "../../crypto/RSA";
 import { IGE } from "../../crypto/IGE";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Reader } from "../../tl/binary/Reader";
 import { AuthKey } from "../../crypto/AuthKey";
 import { Buffer, crypto } from "../../platform";

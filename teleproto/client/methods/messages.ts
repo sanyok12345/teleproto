@@ -21,7 +21,8 @@ import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
 import { _parseMessageText } from "./messageParse";
 import { _getPeer } from "./users";
-import bigInt, { BigInteger } from "big-integer";
+import bigInt = require("big-integer");
+import type { BigInteger } from "big-integer";
 import {
     _fileToMedia,
     _toQuickReplyShortcut,

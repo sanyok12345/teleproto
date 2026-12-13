@@ -7,7 +7,7 @@ import {
     readBufferFromBigInt,
     sha256,
 } from "./Helpers";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Buffer, crypto } from "./platform";
 
 const SIZE_FOR_HASH = 256;

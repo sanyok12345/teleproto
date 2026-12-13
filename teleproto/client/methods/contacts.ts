@@ -2,7 +2,7 @@ import type { TelegramClient } from "../TelegramClient";
 import type { EntityLike } from "../../define";
 import { TotalList, returnBigInt } from "../../Helpers";
 import { Api } from "../../tl";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 
 /** @hidden */
 export async function getContacts(

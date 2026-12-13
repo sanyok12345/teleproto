@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { AuthKey } from "../../crypto/AuthKey";
 import { SaltPool } from "../mtproto/SaltPool";
 import { ConnectThrottle } from "../session/ConnectThrottle";

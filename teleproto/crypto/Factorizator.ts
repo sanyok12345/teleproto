@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { crypto } from "../platform";
 
 function toNative(value: bigInt.BigInteger): bigint {

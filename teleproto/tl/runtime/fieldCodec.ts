@@ -1,4 +1,5 @@
-import bigInt, { type BigInteger } from "big-integer";
+import bigInt = require("big-integer");
+import type { BigInteger } from "big-integer";
 import { returnBigInt } from "../../Helpers";
 import type { Reader } from "../binary/Reader";
 import type { Writer } from "../binary/Writer";

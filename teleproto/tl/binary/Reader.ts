@@ -1,4 +1,5 @@
-import bigInt, { type BigInteger } from "big-integer";
+import bigInt = require("big-integer");
+import type { BigInteger } from "big-integer";
 import { TypeNotFoundError } from "../../errors/Common";
 import { readBigIntFromBuffer } from "../../Helpers";
 import { registry } from "../runtime/Registry";

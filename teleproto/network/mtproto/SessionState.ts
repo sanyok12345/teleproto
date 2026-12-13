@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import type { AuthKey } from "../../crypto/AuthKey";
 import {
     generateRandomLong,

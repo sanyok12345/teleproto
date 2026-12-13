@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Api } from "../../tl";
 import { returnBigInt } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";

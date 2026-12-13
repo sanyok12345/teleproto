@@ -18,7 +18,8 @@ import { RequestIter } from "../../requestIter";
 import * as helpers from "../../Helpers";
 import * as utils from "../../Utils";
 import { Api } from "../../tl";
-import bigInt, { BigInteger, isInstance } from "big-integer";
+import bigInt = require("big-integer");
+import type { BigInteger } from "big-integer";
 import { getPeerId } from "../../Utils";
 
 const _MAX_PARTICIPANTS_CHUNK_SIZE = 200;

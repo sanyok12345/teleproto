@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Api } from "../tl";
 import { stripText } from "../Helpers";
 

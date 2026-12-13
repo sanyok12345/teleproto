@@ -2,7 +2,7 @@ import type { TelegramClient } from "../TelegramClient";
 import type { Entity } from "../../define";
 import { EventCommon } from "../../events/common";
 import { getPeer } from "../../Utils";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 
 /** Chat access for raw updates; entity fetching is deferred until `getChat()`. */
 export class UpdateContext extends EventCommon {

@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Api } from "../../tl";
 import { GZIPPacked, MessageContainer, RPCResult, TLMessage } from "../../tl/core";
 import { Reader } from "../../tl/binary/Reader";

@@ -5,7 +5,7 @@ import * as utils from "../../Utils";
 import { Dialog } from "../../tl/custom/dialog";
 import { DateLike, EntityLike } from "../../define";
 import { TotalList } from "../../Helpers";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 
 const _MAX_CHUNK_SIZE = 100;
 

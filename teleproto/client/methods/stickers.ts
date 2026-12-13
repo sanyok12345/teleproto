@@ -1,6 +1,6 @@
 import type { TelegramClient } from "../TelegramClient";
 import type { BigInteger } from "big-integer";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import * as utils from "../../Utils";
 import { Api } from "../../tl";
 

@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Api } from "../../tl";
 import * as utils from "../../Utils";
 import type { StoredUpdateState } from "../../sessions/Abstract";

@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Buffer, timers } from "../../platform";
 import { AuthKey } from "../../crypto/AuthKey";
 import { Api } from "../../tl";

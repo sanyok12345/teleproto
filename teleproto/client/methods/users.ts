@@ -12,7 +12,7 @@ import {
 import * as errors from "../../errors";
 import * as utils from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 
 export { invoke } from "../rpc/invoke";
 

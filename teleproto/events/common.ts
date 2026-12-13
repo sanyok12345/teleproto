@@ -6,7 +6,7 @@ import type { TelegramClient } from "../client/TelegramClient";
 import { isArrayLike, returnBigInt, unionId } from "../Helpers";
 import { _getEntityPair, getPeerId } from "../Utils";
 import { SenderGetter } from "../tl/custom/senderGetter";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { parseID } from "../Utils";
 
 /** @hidden */

@@ -1,7 +1,7 @@
 import { getInputPeer, getPeerId } from "./Utils";
 import { isArrayLike, returnBigInt } from "./Helpers";
 import { Api } from "./tl";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import type { EntityLike } from "./define";
 
 export interface CachePolicy {

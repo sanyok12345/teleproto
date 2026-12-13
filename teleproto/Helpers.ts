@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import type { EntityLike } from "./define";
 import type { Api } from "./tl";
 import { Buffer, compression, crypto, timers } from "./platform";

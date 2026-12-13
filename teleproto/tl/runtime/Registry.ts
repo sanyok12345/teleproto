@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import * as compiledSchema from "../generated/schema";
 import { coreObjects } from "../core";
 import type { BareReader } from "./fieldCodec";

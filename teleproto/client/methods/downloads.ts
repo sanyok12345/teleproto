@@ -3,7 +3,7 @@ import type { TelegramClient } from "../TelegramClient";
 import { strippedPhotoToJpg } from "../../Utils";
 import { EntityLike, OutFile, ProgressCallback } from "../../define";
 import * as utils from "../../Utils";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { MediaAbortError } from "../../errors";
 import { FileDownloader } from "../files/FileDownloader";
 import { transferKindFor } from "../files/FileTransfers";

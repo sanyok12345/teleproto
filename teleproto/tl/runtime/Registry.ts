@@ -4,6 +4,7 @@ import { coreObjects } from "../core";
 import type { BareReader } from "./fieldCodec";
 import { defineClass, type ClassContext, type Fields, type TlBaseClass, type TlClass } from "./defineClass";
 import { tlBases } from "./bases";
+import { apiTree } from "./apiTree";
 import { decodeDefinition, definitionName, type CompactSchema } from "./schema";
 import { Buffer } from "../../platform";
 
@@ -14,7 +15,6 @@ function lowerFirst(value: string): string {
 }
 
 export class Registry implements ClassContext {
-    readonly api: ApiTree = {};
     private readonly classes: (TlClass | undefined)[];
     private readonly byId = new Map<number, number>();
     private readonly byName = new Map<string, number>();
@@ -23,7 +23,8 @@ export class Registry implements ClassContext {
 
     constructor(
         private readonly schema: CompactSchema,
-        private readonly bases: Record<string, () => TlBaseClass> = {}
+        private readonly bases: Record<string, () => TlBaseClass> = {},
+        readonly api: ApiTree = {}
     ) {
         this.classes = new Array(schema.definitions.length);
         schema.definitions.forEach(([, constructorId, , result], index) => {
@@ -125,7 +126,7 @@ export class Registry implements ClassContext {
     }
 }
 
-export const registry = new Registry(compiledSchema as CompactSchema, tlBases);
+export const registry = new Registry(compiledSchema as CompactSchema, tlBases, apiTree);
 
 export const LAYER = registry.layer;
 

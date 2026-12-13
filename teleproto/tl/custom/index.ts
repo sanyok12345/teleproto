@@ -1,3 +1,4 @@
+import "../api";
 export { ChatGetter } from "./chatGetter";
 export {
     InlineKeyboard,

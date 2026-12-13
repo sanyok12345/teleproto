@@ -1,3 +1,2 @@
-import { registry } from "../runtime/Registry";
-
-export const Api = registry.api;
+export { apiTree as Api } from "../runtime/apiTree";
+import "../runtime/Registry";

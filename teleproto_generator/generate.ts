@@ -239,7 +239,7 @@ function main(): void {
 
     fs.writeFileSync(
         path.resolve(root, "../teleproto/tl/generated/api.js"),
-        'import { registry } from "../runtime/Registry";\n\nexport const Api = registry.api;\n'
+        'export { apiTree as Api } from "../runtime/apiTree";\nimport "../runtime/Registry";\n'
     );
 
     fs.writeFileSync(path.resolve(root, "../teleproto/tl/generated/api.d.ts"), dts);

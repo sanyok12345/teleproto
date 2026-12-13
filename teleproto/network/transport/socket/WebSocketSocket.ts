@@ -47,7 +47,7 @@ export class WebSocketSocket implements SocketInterface {
         socket.binaryType = "arraybuffer";
         this.socket = socket;
         socket.onmessage = (ev: { data: ArrayBuffer | string }) =>
-            stream.push(typeof ev.data === "string" ? Buffer.from(ev.data) : Buffer.from(new Uint8Array(ev.data)));
+            stream.push(typeof ev.data === "string" ? Buffer.from(ev.data, "utf8") : Buffer.from(ev.data));
         await new Promise<void>((resolve, reject) => {
             socket.onopen = () => resolve();
             socket.onerror = () => {

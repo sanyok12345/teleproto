@@ -1,6 +1,8 @@
 import type { PacketReader } from "./types";
 import { Buffer } from "../../../platform";
 
+const EMPTY = Buffer.alloc(0);
+
 export class ByteQueue {
     private chunks: Buffer[] = [];
     private head = 0;
@@ -18,14 +20,16 @@ export class ByteQueue {
     }
 
     take(count: number): Buffer {
+        if (!Number.isSafeInteger(count) || count < 0) throw new RangeError("Invalid byte count");
         count = Math.min(count, this.bytes);
+        if (!count) return EMPTY;
         const first = this.chunks[this.head];
         let out: Buffer;
-        if (first && first.length - this.offset >= count) {
-            out = first.subarray(this.offset, this.offset + count);
+        if (first.length - this.offset >= count) {
+            out = count === first.length ? first : first.subarray(this.offset, this.offset + count);
             this.offset += count;
             if (this.offset === first.length) {
-                this.chunks[this.head++] = Buffer.alloc(0);
+                this.chunks[this.head++] = EMPTY;
                 this.offset = 0;
             }
         } else {
@@ -38,13 +42,16 @@ export class ByteQueue {
                 written += n;
                 this.offset += n;
                 if (this.offset === chunk.length) {
-                    this.chunks[this.head++] = Buffer.alloc(0);
+                    this.chunks[this.head++] = EMPTY;
                     this.offset = 0;
                 }
             }
         }
         this.bytes -= count;
-        if (this.head >= 128 || !this.bytes) {
+        if (!this.bytes) {
+            this.chunks.length = 0;
+            this.head = 0;
+        } else if (this.head >= 128 && this.head * 2 >= this.chunks.length) {
             this.chunks = this.chunks.slice(this.head);
             this.head = 0;
         }
@@ -66,9 +73,16 @@ export class SocketClosedError extends Error {
     }
 }
 
+interface PendingRead {
+    min: number;
+    max: number;
+    resolve(data: Buffer): void;
+    reject(error: Error): void;
+}
+
 export class ByteStream implements PacketReader {
     private readonly queue = new ByteQueue();
-    private wake?: () => void;
+    private readonly readers: PendingRead[] = [];
     private error?: Error;
     lastDataAt = 0;
 
@@ -80,36 +94,39 @@ export class ByteStream implements PacketReader {
         if (this.error) return;
         this.lastDataAt = Date.now();
         this.queue.push(data);
-        this.notify();
+        this.drain();
     }
 
     end(error: Error = new SocketClosedError()) {
         this.error ??= error;
-        this.notify();
+        this.drain();
     }
 
-    async read(n: number): Promise<Buffer> {
-        await this.waitFor(1);
-        return this.queue.take(n);
+    read(n: number): Promise<Buffer> {
+        return this.request(1, n);
     }
 
-    async readExactly(n: number): Promise<Buffer> {
-        await this.waitFor(n);
-        return this.queue.take(n);
+    readExactly(n: number): Promise<Buffer> {
+        return this.request(n, n);
     }
 
-    private async waitFor(n: number) {
-        while (this.queue.bytes < n) {
-            if (this.error) throw this.error;
-            await new Promise<void>((resolve) => {
-                this.wake = resolve;
-            });
+    private request(min: number, max: number): Promise<Buffer> {
+        if (!Number.isSafeInteger(max) || max < 0) return Promise.reject(new RangeError("Invalid read size"));
+        if (!max) return Promise.resolve(EMPTY);
+        if (!this.readers.length && this.queue.bytes >= min) return Promise.resolve(this.queue.take(max));
+        if (this.error) return Promise.reject(this.error);
+        return new Promise((resolve, reject) => this.readers.push({ min, max, resolve, reject }));
+    }
+
+    private drain() {
+        let completed = 0;
+        for (const reader of this.readers) {
+            if (this.queue.bytes >= reader.min) reader.resolve(this.queue.take(reader.max));
+            else if (this.error) reader.reject(this.error);
+            else break;
+            completed++;
         }
-    }
-
-    private notify() {
-        const wake = this.wake;
-        this.wake = undefined;
-        wake?.();
+        if (completed === this.readers.length) this.readers.length = 0;
+        else if (completed) this.readers.splice(0, completed);
     }
 }

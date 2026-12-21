@@ -5,6 +5,8 @@ import { Buffer, webauthn } from "../../platform";
 import type {
     PasskeyAssertionJSON,
     PasskeyAuthenticator,
+    PasskeyCreationOptionsJSON,
+    PasskeyRegistrationJSON,
     PasskeyRequestOptionsJSON,
 } from "../../platform/webauthn";
 import type { UserPasswordAuthParams } from "./auth";
@@ -123,4 +125,47 @@ export async function signInWithPasskey(
     const passkeys = authenticator(client);
     const options = await initPasskeyLogin(client);
     return finishPasskeyLogin(client, await passkeys.getAssertion(options), authParams);
+}
+
+/** @hidden */
+export async function initPasskeyRegistration(client: TelegramClient): Promise<PasskeyCreationOptionsJSON> {
+    const { options } = await client.invoke(new Api.account.InitPasskeyRegistration());
+    return parseOptions(options);
+}
+
+/** @hidden */
+export async function registerPasskey(
+    client: TelegramClient,
+    registration: PasskeyRegistrationJSON
+): Promise<Api.Passkey> {
+    return client.invoke(
+        new Api.account.RegisterPasskey({
+            credential: new Api.InputPasskeyCredentialPublicKey({
+                id: registration.id,
+                rawId: registration.rawId,
+                response: new Api.InputPasskeyResponseRegister({
+                    clientData: clientData(registration.response.clientDataJSON),
+                    attestationData: bytes(registration.response.attestationObject),
+                }),
+            }),
+        })
+    );
+}
+
+/** @hidden */
+export async function addPasskey(client: TelegramClient): Promise<Api.Passkey> {
+    const passkeys = authenticator(client);
+    const options = await initPasskeyRegistration(client);
+    return registerPasskey(client, await passkeys.createCredential(options));
+}
+
+/** @hidden */
+export async function getPasskeys(client: TelegramClient): Promise<Api.Passkey[]> {
+    const { passkeys } = await client.invoke(new Api.account.GetPasskeys());
+    return passkeys;
+}
+
+/** @hidden */
+export async function deletePasskey(client: TelegramClient, id: string): Promise<boolean> {
+    return client.invoke(new Api.account.DeletePasskey({ id }));
 }

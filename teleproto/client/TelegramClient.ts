@@ -52,7 +52,7 @@ import { CallbackQuery, CallbackQueryEvent } from "../events/CallbackQuery";
 import { EditedMessage, EditedMessageEvent } from "../events/EditedMessage";
 import { DeletedMessage, DeletedMessageEvent } from "../events/DeletedMessage";
 import { Buffer } from "../platform";
-import type { PasskeyAssertionJSON } from "../platform/webauthn";
+import type { PasskeyAssertionJSON, PasskeyRegistrationJSON } from "../platform/webauthn";
 
 /**
  * The TelegramClient uses several methods in different files to provide all the common functionality in a nice interface.</br>
@@ -2266,6 +2266,31 @@ export class TelegramClient<
     /** Sets global privacy settings (`account.setGlobalPrivacySettings`). */
     setGlobalPrivacySettings(settings: Api.TypeGlobalPrivacySettings) {
         return accountMethods.setGlobalPrivacySettings(this, settings);
+    }
+
+    /** Creates a passkey with the `passkeyAuthenticator` client option and adds it to the account. */
+    addPasskey() {
+        return passkeyMethods.addPasskey(this);
+    }
+
+    /** Starts adding a passkey and returns the options for the authenticator (`account.initPasskeyRegistration`). */
+    initPasskeyRegistration() {
+        return passkeyMethods.initPasskeyRegistration(this);
+    }
+
+    /** Adds a passkey created for `initPasskeyRegistration` to the account (`account.registerPasskey`). */
+    registerPasskey(registration: PasskeyRegistrationJSON) {
+        return passkeyMethods.registerPasskey(this, registration);
+    }
+
+    /** Gets the passkeys that can sign in to the account (`account.getPasskeys`). */
+    getPasskeys() {
+        return passkeyMethods.getPasskeys(this);
+    }
+
+    /** Removes a passkey from the account (`account.deletePasskey`). */
+    deletePasskey(id: string) {
+        return passkeyMethods.deletePasskey(this, id);
     }
 
     //endregion

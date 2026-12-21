@@ -268,7 +268,7 @@ export interface TelegramClientParams {
      * It should return the token obtained after solving the CAPTCHA.
      */
     reCaptchaCallback?: (siteKey: string) => Promise<string>;
-    /** Signs passkey assertions for `signInWithPasskey`. Defaults to the WebAuthn of the environment. */
+    /** Creates and uses passkeys for `signInWithPasskey` and `addPasskey`. Defaults to the WebAuthn of the environment. */
     passkeyAuthenticator?: PasskeyAuthenticator;
     downloadPool?: DownloadPoolOptions;
     /** Channel polling fallback in milliseconds when Telegram omits timeout. Defaults to 1000. */

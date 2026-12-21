@@ -133,11 +133,53 @@ test("browser clients sign in with passkeys through WebAuthn by default", async 
     expect([...(response.userHandle as unknown as Uint8Array)]).toEqual([0x80]);
 });
 
-test("browser clients without WebAuthn fail only when a passkey is needed", async () => {
-    vi.stubGlobal("navigator", {});
+test("browser clients add passkeys through WebAuthn by default", async () => {
+    const create = vi.fn(async (_options: { publicKey: any }) => ({
+        id: "BAU",
+        rawId: credentialBytes(4, 5),
+        type: "public-key",
+        authenticatorAttachment: "platform",
+        response: {
+            clientDataJSON: credentialText('{"type":"webauthn.create"}'),
+            attestationObject: credentialBytes(0xa3),
+            getTransports: () => ["internal"],
+        },
+    }));
+    vi.stubGlobal("PublicKeyCredential", class {});
+    vi.stubGlobal("navigator", { credentials: { create } });
     const { client, requests } = passkeyClient((request) => {
+        if (request instanceof Api.account.InitPasskeyRegistration) {
+            const data = JSON.stringify({
+                challenge: "AA",
+                rp: { id: "telegram.org", name: "Telegram" },
+                user: { id: "_w", name: "user", displayName: "User" },
+                pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+                excludeCredentials: [{ id: "AQID", type: "public-key" }],
+            });
+            return new Api.account.PasskeyRegistrationOptions({ options: new Api.DataJSON({ data }) });
+        }
+        if (request instanceof Api.account.RegisterPasskey) return new Api.Passkey({ id: "BAU", name: "Passkey", date: 1 });
         throw new Error(request.className);
     });
+
+    await client.addPasskey();
+
+    const options = create.mock.calls[0][0].publicKey;
+    expect([...new Uint8Array(options.challenge)]).toEqual([0]);
+    expect([...new Uint8Array(options.user.id)]).toEqual([0xff]);
+    expect([...new Uint8Array(options.excludeCredentials[0].id)]).toEqual([1, 2, 3]);
+    const credential = (requests[1] as Api.account.RegisterPasskey).credential as Api.InputPasskeyCredentialPublicKey;
+    const response = credential.response as Api.InputPasskeyResponseRegister;
+    expect([credential.id, credential.rawId]).toEqual(["BAU", "BAU"]);
+    expect(response.clientData.data).toBe('{"type":"webauthn.create"}');
+    expect([...response.attestationData]).toEqual([0xa3]);
+});
+
+test("browser clients without WebAuthn fail only when a passkey is needed", async () => {
+    vi.stubGlobal("navigator", {});
+    const { client, requests } = passkeyClient(() => new Api.account.Passkeys({ passkeys: [] }));
     await expect(client.signInWithPasskey()).rejects.toThrow("passkeyAuthenticator");
+    await expect(client.addPasskey()).rejects.toThrow("passkeyAuthenticator");
     expect(requests).toHaveLength(0);
+    await expect(client.getPasskeys()).resolves.toEqual([]);
 });

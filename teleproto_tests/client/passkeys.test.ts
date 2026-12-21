@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
-import type { PasskeyAssertionJSON, PasskeyAuthenticator } from "../../teleproto";
+import type { PasskeyAssertionJSON, PasskeyAuthenticator, PasskeyRegistrationJSON } from "../../teleproto";
 import { MemorySession } from "../../teleproto/sessions";
 import { AuthKey } from "../../teleproto/crypto/AuthKey";
 import { SessionPasswordNeededError } from "../../teleproto/errors/RPCErrorList";
@@ -146,6 +146,7 @@ test("without an authenticator only the high-level methods fail, before any requ
     responses.set("auth.InitPasskeyLogin", () => new Api.auth.PasskeyLoginOptions({ options: options({ challenge: "AAEC" }) }));
 
     await expect(client.signInWithPasskey()).rejects.toThrow("passkeyAuthenticator");
+    await expect(client.addPasskey()).rejects.toThrow("passkeyAuthenticator");
     expect(requests).toHaveLength(0);
     await expect(client.initPasskeyLogin()).resolves.toEqual({ challenge: "AAEC" });
 });
@@ -159,4 +160,48 @@ test("an authenticator set after construction is used", async () => {
 
     await expect(client.signInWithPasskey()).resolves.toBe(user);
     expect(getAssertion).toHaveBeenCalledWith({ challenge: "AAEC" });
+});
+
+test("addPasskey registers the credential created by the client authenticator", async () => {
+    const registration: PasskeyRegistrationJSON = {
+        id: "bmV3",
+        rawId: "bmV3",
+        type: "public-key",
+        response: {
+            clientDataJSON: base64url('{"type":"webauthn.create"}'),
+            attestationObject: base64url(Uint8Array.of(0xa3, 0x63, 0x66)),
+            transports: ["internal"],
+        },
+    };
+    const createCredential = vi.fn(async () => registration);
+    const { client, requests, responses } = await connected({ getAssertion: vi.fn(), createCredential });
+    const creation = {
+        challenge: "AAEC",
+        rp: { id: "telegram.org", name: "Telegram" },
+        user: { id: "Mjo0Mg", name: "user", displayName: "User" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    };
+    const passkey = new Api.Passkey({ id: "bmV3", name: "Passkey", date: 1700000000 });
+    responses.set("account.InitPasskeyRegistration", () => new Api.account.PasskeyRegistrationOptions({ options: options({ publicKey: creation }) }));
+    responses.set("account.RegisterPasskey", () => passkey);
+
+    await expect(client.addPasskey()).resolves.toBe(passkey);
+
+    expect(createCredential).toHaveBeenCalledWith(creation);
+    const credential = (requests[1] as Api.account.RegisterPasskey).credential as Api.InputPasskeyCredentialPublicKey;
+    const response = credential.response as Api.InputPasskeyResponseRegister;
+    expect([credential.id, credential.rawId]).toEqual(["bmV3", "bmV3"]);
+    expect(response.clientData.data).toBe('{"type":"webauthn.create"}');
+    expect([...response.attestationData]).toEqual([0xa3, 0x63, 0x66]);
+});
+
+test("getPasskeys lists and deletePasskey removes passkeys by id", async () => {
+    const { client, requests, responses } = await connected();
+    const passkey = new Api.Passkey({ id: "bmV3", name: "Passkey", date: 1700000000, lastUsageDate: 1700000100 });
+    responses.set("account.GetPasskeys", () => new Api.account.Passkeys({ passkeys: [passkey] }));
+    responses.set("account.DeletePasskey", () => true);
+
+    await expect(client.getPasskeys()).resolves.toEqual([passkey]);
+    await expect(client.deletePasskey("bmV3")).resolves.toBe(true);
+    expect((requests[1] as Api.account.DeletePasskey).id).toBe("bmV3");
 });

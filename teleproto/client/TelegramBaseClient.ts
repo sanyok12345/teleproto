@@ -4,7 +4,7 @@ import type { SocketFactory as LegacySocketFactory } from "../compat/extensions/
 import { isLegacyProxyConnection } from "../compat/network/connection/TCPMTProxy";
 import type { TelegramClient } from "./TelegramClient";
 import { version } from "../Version";
-import { net, system } from "../platform";
+import { net, system, type PasskeyAuthenticator } from "../platform";
 import { Session, StoreSession } from "../sessions";
 import { Logger } from "../extensions";
 import { Api } from "../tl";
@@ -268,6 +268,8 @@ export interface TelegramClientParams {
      * It should return the token obtained after solving the CAPTCHA.
      */
     reCaptchaCallback?: (siteKey: string) => Promise<string>;
+    /** Signs passkey assertions for `signInWithPasskey`. Defaults to the WebAuthn of the environment. */
+    passkeyAuthenticator?: PasskeyAuthenticator;
     downloadPool?: DownloadPoolOptions;
     /** Channel polling fallback in milliseconds when Telegram omits timeout. Defaults to 1000. */
     channelPollInterval?: number;
@@ -336,6 +338,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     public session: S;
     public apiHash: string;
     public apiId: number;
+    public passkeyAuthenticator?: PasskeyAuthenticator;
 
     /** @hidden */
     public _requestRetries: number;
@@ -502,6 +505,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         this._maxConcurrentDownloads = clientParams.maxConcurrentDownloads || 1;
         this._keepAliveInterval = clientParams.keepAliveInterval;
         this._reCaptchaCallback = clientParams.reCaptchaCallback;
+        this.passkeyAuthenticator = clientParams.passkeyAuthenticator;
         if (clientParams.connection && !(clientParams.connection instanceof Function)) {
             throw new Error("Connection should be a class not an instance");
         }

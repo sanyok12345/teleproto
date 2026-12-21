@@ -49,6 +49,14 @@ export type {
     WebProxyWebSocket,
 } from "./network/transport";
 export type { ProxyInterface, WebProxyType } from "./client/TelegramBaseClient";
+export type {
+    PasskeyAuthenticator,
+    PasskeyRequestOptionsJSON,
+    PasskeyCreationOptionsJSON,
+    PasskeyCredentialDescriptorJSON,
+    PasskeyAssertionJSON,
+    PasskeyRegistrationJSON,
+} from "./platform/webauthn";
 export { version } from "./Version";
 export { Logger } from "./extensions/Logger";
 import * as utils from "./Utils";

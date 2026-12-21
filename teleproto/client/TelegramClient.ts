@@ -24,6 +24,7 @@ import * as storyMethods from "./methods/stories";
 import * as folderMethods from "./methods/folders";
 import * as stickerMethods from "./methods/stickers";
 import * as walletMethods from "./methods/wallet";
+import * as passkeyMethods from "./methods/passkeys";
 import type { BigInteger } from "big-integer";
 import type {
     MarkupLike,
@@ -51,6 +52,7 @@ import { CallbackQuery, CallbackQueryEvent } from "../events/CallbackQuery";
 import { EditedMessage, EditedMessageEvent } from "../events/EditedMessage";
 import { DeletedMessage, DeletedMessageEvent } from "../events/DeletedMessage";
 import { Buffer } from "../platform";
+import type { PasskeyAssertionJSON } from "../platform/webauthn";
 
 /**
  * The TelegramClient uses several methods in different files to provide all the common functionality in a nice interface.</br>
@@ -454,6 +456,24 @@ export class TelegramClient<
             apiCredentials,
             webAuthToken
         );
+    }
+
+    /** Signs in with a passkey from the `passkeyAuthenticator` client option. */
+    signInWithPasskey(authParams?: passkeyMethods.PasskeyAuthParams) {
+        return passkeyMethods.signInWithPasskey(this, authParams);
+    }
+
+    /** Starts a passkey login and returns the options for the authenticator (`auth.initPasskeyLogin`). */
+    initPasskeyLogin() {
+        return passkeyMethods.initPasskeyLogin(this);
+    }
+
+    /** Signs in with a passkey assertion made for `initPasskeyLogin` (`auth.finishPasskeyLogin`). */
+    finishPasskeyLogin(
+        assertion: PasskeyAssertionJSON,
+        authParams?: passkeyMethods.PasskeyAuthParams
+    ) {
+        return passkeyMethods.finishPasskeyLogin(this, assertion, authParams);
     }
 
     /**

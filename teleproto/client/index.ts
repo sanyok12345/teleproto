@@ -12,6 +12,7 @@ import * as folders from "./methods/folders";
 import * as forums from "./methods/forums";
 import * as inviteLinks from "./methods/inviteLinks";
 import * as messageParse from "./methods/messageParse";
+import * as passkeys from "./methods/passkeys";
 import * as message from "./methods/messages";
 import * as stickers from "./methods/stickers";
 import * as stories from "./methods/stories";
@@ -37,6 +38,7 @@ export {
     forums,
     inviteLinks,
     messageParse,
+    passkeys,
     message,
     stickers,
     stories,

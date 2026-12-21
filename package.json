@@ -128,6 +128,11 @@
             "default": "./dist/client/methods/messages.js"
         },
         "./client/messages.js": "./dist/client/methods/messages.js",
+        "./client/passkeys": {
+            "types": "./dist/client/methods/passkeys.d.ts",
+            "default": "./dist/client/methods/passkeys.js"
+        },
+        "./client/passkeys.js": "./dist/client/methods/passkeys.js",
         "./client/rpcControl": {
             "types": "./dist/client/rpc/RpcCallControl.d.ts",
             "default": "./dist/client/rpc/RpcCallControl.js"
@@ -379,6 +384,9 @@
             ],
             "client/messages": [
                 "dist/client/methods/messages.d.ts"
+            ],
+            "client/passkeys": [
+                "dist/client/methods/passkeys.d.ts"
             ],
             "client/rpcControl": [
                 "dist/client/rpc/RpcCallControl.d.ts"

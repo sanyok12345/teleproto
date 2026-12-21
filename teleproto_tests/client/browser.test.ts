@@ -11,6 +11,7 @@ vi.mock("#platform/fs", () => import("../../teleproto/platform/fs/browser.js"));
 vi.mock("#platform/net", () => import("../../teleproto/platform/net/browser.js"));
 vi.mock("#platform/storage", () => import("../../teleproto/platform/storage/browser.js"));
 vi.mock("#platform/system", () => import("../../teleproto/platform/system/browser.js"));
+vi.mock("#platform/webauthn", () => import("../../teleproto/platform/webauthn/browser.js"));
 vi.mock("../../teleproto/platform/buffer", () => import("buffer/index.js"));
 
 afterEach(() => {
@@ -72,4 +73,71 @@ test("browser sessions restore exact access hashes and only clear their own keys
     expect(peer.accessHash.eq(hash)).toBe(true);
     restored.delete();
     expect([...entries]).toEqual([["other", "value"]]);
+});
+
+function passkeyClient(respond: (request: Api.AnyRequest) => unknown) {
+    const client = new TelegramClient(new StringSession(""), 1, "hash", {});
+    const requests: Api.AnyRequest[] = [];
+    client.invoke = (async (request: Api.AnyRequest) => {
+        requests.push(request);
+        return respond(request);
+    }) as unknown as TelegramClient["invoke"];
+    return { client, requests };
+}
+
+const credentialBytes = (...values: number[]) => Uint8Array.from(values).buffer;
+const credentialText = (value: string) => new TextEncoder().encode(value).buffer;
+
+test("browser clients sign in with passkeys through WebAuthn by default", async () => {
+    const get = vi.fn(async (_options: { publicKey: any }) => ({
+        id: "AQID",
+        rawId: credentialBytes(1, 2, 3),
+        type: "public-key",
+        authenticatorAttachment: "platform",
+        response: {
+            clientDataJSON: credentialText('{"type":"webauthn.get"}'),
+            authenticatorData: credentialBytes(9, 8),
+            signature: credentialBytes(0xfb, 0xff),
+            userHandle: credentialBytes(0x80),
+        },
+    }));
+    vi.stubGlobal("PublicKeyCredential", class {});
+    vi.stubGlobal("navigator", { credentials: { get } });
+    const { client, requests } = passkeyClient((request) => {
+        if (request instanceof Api.auth.InitPasskeyLogin) {
+            const data = JSON.stringify({
+                challenge: "-_8",
+                rpId: "telegram.org",
+                allowCredentials: [{ id: "AQID", type: "public-key" }],
+            });
+            return new Api.auth.PasskeyLoginOptions({ options: new Api.DataJSON({ data }) });
+        }
+        if (request instanceof Api.auth.FinishPasskeyLogin) {
+            return new Api.auth.Authorization({ user: new Api.User({ id: bigInt(1), accessHash: bigInt(2) }) });
+        }
+        throw new Error(request.className);
+    });
+
+    await client.signInWithPasskey();
+
+    const options = get.mock.calls[0][0].publicKey;
+    expect([...new Uint8Array(options.challenge)]).toEqual([0xfb, 0xff]);
+    expect(options.rpId).toBe("telegram.org");
+    expect([...new Uint8Array(options.allowCredentials[0].id)]).toEqual([1, 2, 3]);
+    const credential = (requests[1] as Api.auth.FinishPasskeyLogin).credential as Api.InputPasskeyCredentialPublicKey;
+    const response = credential.response as Api.InputPasskeyResponseLogin;
+    expect([credential.id, credential.rawId]).toEqual(["AQID", "AQID"]);
+    expect(response.clientData.data).toBe('{"type":"webauthn.get"}');
+    expect([...response.authenticatorData]).toEqual([9, 8]);
+    expect([...response.signature]).toEqual([0xfb, 0xff]);
+    expect([...(response.userHandle as unknown as Uint8Array)]).toEqual([0x80]);
+});
+
+test("browser clients without WebAuthn fail only when a passkey is needed", async () => {
+    vi.stubGlobal("navigator", {});
+    const { client, requests } = passkeyClient((request) => {
+        throw new Error(request.className);
+    });
+    await expect(client.signInWithPasskey()).rejects.toThrow("passkeyAuthenticator");
+    expect(requests).toHaveLength(0);
 });

@@ -259,39 +259,18 @@ export function stripText(text: string, entities: Api.TypeMessageEntity[]) {
     if (!entities || !entities.length) {
         return text.trim();
     }
-    while (text && text[text.length - 1].trim() === "") {
-        const e = entities[entities.length - 1];
-        if (e.offset + e.length == text.length) {
-            if (e.length == 1) {
-                entities.pop();
-                if (!entities.length) {
-                    return text.trim();
-                }
-            } else {
-                e.length -= 1;
-            }
-        }
-        text = text.slice(0, -1);
-    }
-    while (text && text[0].trim() === "") {
-        for (let i = 0; i < entities.length; i++) {
-            const e = entities[i];
-            if (e.offset != 0) {
-                e.offset--;
-                continue;
-            }
-            if (e.length == 1) {
-                entities.shift();
-                if (!entities.length) {
-                    return text.trimLeft();
-                }
-            } else {
-                e.length -= 1;
-            }
-        }
-        text = text.slice(1);
-    }
-    return text;
+    const start = text.length - text.trimStart().length;
+    const end = Math.max(start, text.trimEnd().length);
+    const kept = entities.filter((entity) => {
+        const from = Math.max(entity.offset, start);
+        const to = Math.min(entity.offset + entity.length, end);
+        if (to <= from) return false;
+        entity.offset = from - start;
+        entity.length = to - from;
+        return true;
+    });
+    entities.splice(0, entities.length, ...kept);
+    return text.slice(start, end);
 }
 
 /**

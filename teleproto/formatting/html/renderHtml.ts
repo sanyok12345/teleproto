@@ -3,17 +3,17 @@ import { entityEnd } from "../rules";
 import { formatDateFormat } from "../links/dateFormat";
 import { fixEntities, removeEmptyEntities } from "../normalize/nesting";
 
-const TEXT_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+export const HTML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 function escapeText(text: string): string {
-    return text.replace(/[&<>]/g, (char) => TEXT_ESCAPES[char]);
+    return text.replace(/[&<>]/g, (char) => HTML_ESCAPES[char]);
 }
 
-function escapeAttribute(text: string): string {
-    return text.replace(/[&<>"]/g, (char) => TEXT_ESCAPES[char]);
+export function escapeHtml(text: string): string {
+    return text.replace(/[&<>"]/g, (char) => HTML_ESCAPES[char]);
 }
 
-function markup(entity: TextEntity): [string, string] | undefined {
+export function htmlTags(entity: TextEntity): [string, string] | undefined {
     switch (entity.type) {
         case "bold":
             return ["<strong>", "</strong>"];
@@ -29,10 +29,10 @@ function markup(entity: TextEntity): [string, string] | undefined {
             return ["<code>", "</code>"];
         case "pre":
             return entity.language
-                ? [`<pre><code class="language-${escapeAttribute(entity.language)}">`, "</code></pre>"]
+                ? [`<pre><code class="language-${escapeHtml(entity.language)}">`, "</code></pre>"]
                 : ["<pre>", "</pre>"];
         case "textUrl":
-            return [`<a href="${escapeAttribute(entity.url)}">`, "</a>"];
+            return [`<a href="${escapeHtml(entity.url)}">`, "</a>"];
         case "mentionName":
             return [`<a href="tg://user?id=${entity.userId}">`, "</a>"];
         case "customEmoji":
@@ -51,7 +51,7 @@ function markup(entity: TextEntity): [string, string] | undefined {
 export function renderHtml(formatted: FormattedText): string {
     const { text } = formatted;
     const renderable = formatted.entities.filter(
-        (entity) => entity.offset >= 0 && entityEnd(entity) <= text.length && markup(entity) !== undefined
+        (entity) => entity.offset >= 0 && entityEnd(entity) <= text.length && htmlTags(entity) !== undefined
     );
     const stack: { end: number; close: string }[] = [];
     let html = "";
@@ -64,7 +64,7 @@ export function renderHtml(formatted: FormattedText): string {
         }
     };
     for (const entity of fixEntities(removeEmptyEntities(renderable))) {
-        const tags = markup(entity);
+        const tags = htmlTags(entity);
         if (!tags) continue;
         closeUntil(entity.offset);
         html += escapeText(text.slice(pos, entity.offset)) + tags[0];

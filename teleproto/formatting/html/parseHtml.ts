@@ -358,49 +358,18 @@ class HtmlParser {
 
     private lenientStartTag(begin: number): void {
         let i = begin + 1;
-        const nameBegin = i;
         while (i < this.source.length && !/[\s/>]/.test(this.source[i])) i++;
-        const name = toLowerAscii(this.source.slice(nameBegin, i));
+        const name = toLowerAscii(this.source.slice(begin + 1, i));
         if (!/^[a-z][a-z0-9-]*$/.test(name)) return this.literal(begin);
-        const attributes = new Map<string, string>();
-        let selfClosing = false;
-        for (;;) {
-            while (i < this.source.length && /[\s/]/.test(this.source[i])) {
-                selfClosing = this.source[i] === "/";
-                i++;
-            }
-            if (i >= this.source.length || this.source[i] === "<") return this.literal(begin);
-            if (this.source[i] === ">") break;
-            selfClosing = false;
-            const attributeBegin = i;
-            i++;
-            while (i < this.source.length && !/[\s/>=<]/.test(this.source[i])) i++;
-            const attribute = toLowerAscii(this.source.slice(attributeBegin, i));
-            while (i < this.source.length && /\s/.test(this.source[i])) i++;
-            if (this.source[i] !== "=") {
-                attributes.set(attribute, "");
-                continue;
-            }
-            i++;
-            while (i < this.source.length && /\s/.test(this.source[i])) i++;
-            const quote = this.source[i];
-            if (quote === '"' || quote === "'") {
-                const end = this.source.indexOf(quote, i + 1);
-                if (end < 0) return this.literal(begin);
-                attributes.set(attribute, this.decodeValue(this.source.slice(i + 1, end)));
-                i = end + 1;
-            } else {
-                const valueBegin = i;
-                while (i < this.source.length && !/[\s><]/.test(this.source[i])) i++;
-                attributes.set(attribute, this.decodeValue(this.source.slice(valueBegin, i)));
-            }
-        }
-        this.pos = i + 1;
+        const tag = readAttributes(this.source, i);
+        if (!tag) return this.literal(begin);
+        this.pos = tag.end + 1;
         if (name === "br") {
             this.result += "\n";
             return;
         }
-        if (selfClosing) return;
+        if (tag.selfClosing) return;
+        const { attributes } = tag;
         if (name === "tg-date") {
             this.open.push({
                 name,
@@ -430,19 +399,60 @@ class HtmlParser {
         if (name === "span" && values.argument !== "spoiler") return;
         this.open.push({ name, ...values, offset: this.result.length });
     }
+}
 
-    private decodeValue(raw: string): string {
-        let value = "";
-        for (let i = 0; i < raw.length; ) {
-            const reference = raw[i] === "&" ? decodeReference(raw, i) : undefined;
-            if (reference) {
-                value += this.decoded(reference.code);
-                i = reference.end;
-            } else {
-                value += raw[i++];
-            }
+export function decodeReferences(raw: string): string {
+    let value = "";
+    for (let i = 0; i < raw.length; ) {
+        const reference = raw[i] === "&" ? decodeReference(raw, i) : undefined;
+        if (reference) {
+            value += isSurrogate(reference.code) ? "\ufffd" : String.fromCodePoint(reference.code);
+            i = reference.end;
+        } else {
+            value += raw[i++];
         }
-        return value;
+    }
+    return value;
+}
+
+export interface TagAttributes {
+    readonly attributes: Map<string, string>;
+    readonly end: number;
+    readonly selfClosing: boolean;
+}
+
+export function readAttributes(source: string, start: number): TagAttributes | undefined {
+    const attributes = new Map<string, string>();
+    let selfClosing = false;
+    for (let i = start; ; ) {
+        while (i < source.length && /[\s/]/.test(source[i])) {
+            selfClosing = source[i] === "/";
+            i++;
+        }
+        if (i >= source.length || source[i] === "<") return undefined;
+        if (source[i] === ">") return { attributes, end: i, selfClosing };
+        selfClosing = false;
+        const attributeBegin = i++;
+        while (i < source.length && !/[\s/>=<]/.test(source[i])) i++;
+        const name = toLowerAscii(source.slice(attributeBegin, i));
+        while (i < source.length && /\s/.test(source[i])) i++;
+        if (source[i] !== "=") {
+            attributes.set(name, "");
+            continue;
+        }
+        i++;
+        while (i < source.length && /\s/.test(source[i])) i++;
+        const quote = source[i];
+        if (quote === '"' || quote === "'") {
+            const end = source.indexOf(quote, i + 1);
+            if (end < 0) return undefined;
+            attributes.set(name, decodeReferences(source.slice(i + 1, end)));
+            i = end + 1;
+        } else {
+            const valueBegin = i;
+            while (i < source.length && !/[\s><]/.test(source[i])) i++;
+            attributes.set(name, decodeReferences(source.slice(valueBegin, i)));
+        }
     }
 }
 

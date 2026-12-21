@@ -3,24 +3,30 @@ import * as https from "https";
 import * as path from "path";
 
 const COMMIT = "ba53e6aefe05047ca11c476bfad519c5d580e7d5";
-const SOURCE = `https://raw.githubusercontent.com/tdlib/td/${COMMIT}/test/message_entities.cpp`;
 const OUT = path.resolve(__dirname, "../teleproto_tests/formatting/fixtures/entities.json");
-const TESTS: Record<string, string> = {
-    mention: "mentions",
-    bot_command: "botCommands",
-    hashtag: "hashtags",
-    cashtag: "cashtags",
-    media_timestamp: "mediaTimestamps",
-    bank_card_number: "bankCardNumbers",
-    ton_address: "tonAddresses",
-    tg_url: "tgUrls",
-    is_email_address: "emailAddresses",
-    url: "urls",
-    parse_html: "parseHtml",
-    parse_markdown: "parseMarkdownV2",
-    parse_markdown_v3: "parseMarkdownV3",
-    get_markdown_v3: "getMarkdownV3",
-};
+const SOURCES: { path: string; tests: Record<string, string> }[] = [
+    {
+        path: "test/message_entities.cpp",
+        tests: {
+            mention: "mentions",
+            bot_command: "botCommands",
+            hashtag: "hashtags",
+            cashtag: "cashtags",
+            media_timestamp: "mediaTimestamps",
+            bank_card_number: "bankCardNumbers",
+            ton_address: "tonAddresses",
+            tg_url: "tgUrls",
+            is_email_address: "emailAddresses",
+            url: "urls",
+            parse_html: "parseHtml",
+            parse_markdown: "parseMarkdownV2",
+            parse_markdown_v3: "parseMarkdownV3",
+            get_markdown_v3: "getMarkdownV3",
+        },
+    },
+    { path: "test/link.cpp", tests: { check_link: "checkLinks" } },
+    { path: "tdutils/test/HttpUrl.cpp", tests: { parse_url: "parseUrls" } },
+];
 
 type Token =
     | { kind: "string" | "char"; value: string; line: number }
@@ -298,7 +304,7 @@ function testBody(tokens: Token[], name: string): [number, number] {
             }
         }
     }
-    throw new Error(`TEST(MessageEntities, ${name}) not found`);
+    throw new Error(`TEST(*, ${name}) not found`);
 }
 
 function str(value: Value | undefined, line: number): string {
@@ -379,6 +385,22 @@ function convert(call: string, args: Value[], line: number): Case {
                 ...(bool(fix, line) ? { fix: true } : {}),
             };
         }
+        case "check_link":
+            return { line, url: str(args[0], line), expected: str(args[1], line) };
+        case "test_parse_url": {
+            if (args.length === 2) return { line, url: str(args[0], line), error: str(args[1], line) };
+            const [, userinfo, host, ipv6, specifiedPort, port] = args;
+            if (specifiedPort?.t !== "num" || port?.t !== "num") throw new Unsupported(`Bad test_parse_url at line ${line}`);
+            return {
+                line,
+                url: str(args[0], line),
+                userinfo: str(userinfo, line),
+                host: str(host, line),
+                ipv6: bool(ipv6, line),
+                specifiedPort: specifiedPort.v,
+                port: port.v,
+            };
+        }
         case "check_get_markdown_v3":
             return {
                 line,
@@ -432,7 +454,7 @@ function harvest(tokens: Token[], name: string, skipped: string[]): { cases: Cas
             continue;
         }
         const after = tokens[i + 1];
-        if (t.kind !== "name" || !t.value.startsWith("check_") || after?.kind !== "punct" || after.value !== "(") continue;
+        if (t.kind !== "name" || !/^(check|test)_/.test(t.value) || after?.kind !== "punct" || after.value !== "(") continue;
         const reader = new Reader(tokens, i + 2, vars);
         try {
             const args: Value[] = [];
@@ -471,16 +493,23 @@ function serialize(data: Record<string, unknown>): string {
 }
 
 async function main() {
-    const source = process.argv[2] ? fs.readFileSync(process.argv[2], "utf8") : await fetchText(SOURCE);
-    const tokens = tokenize(source);
+    const localDir = process.argv[2];
     const skipped: string[] = [];
-    const data: Record<string, unknown> = { source: `https://github.com/tdlib/td/blob/${COMMIT}/test/message_entities.cpp` };
+    const data: Record<string, unknown> = {
+        sources: SOURCES.map((source) => `https://github.com/tdlib/td/blob/${COMMIT}/${source.path}`),
+    };
     const counts: string[] = [];
-    for (const [name, key] of Object.entries(TESTS)) {
-        const { cases, lists } = harvest(tokens, name, skipped);
-        data[key] = cases;
-        if (Object.keys(lists).length) data[`${key}Lists`] = lists;
-        counts.push(`${name} ${cases.length}`);
+    for (const source of SOURCES) {
+        const text = localDir
+            ? fs.readFileSync(path.join(localDir, source.path.replace(/\//g, "_")), "utf8")
+            : await fetchText(`https://raw.githubusercontent.com/tdlib/td/${COMMIT}/${source.path}`);
+        const tokens = tokenize(text);
+        for (const [name, key] of Object.entries(source.tests)) {
+            const { cases, lists } = harvest(tokens, name, skipped);
+            data[key] = cases;
+            if (Object.keys(lists).length) data[`${key}Lists`] = lists;
+            counts.push(`${name} ${cases.length}`);
+        }
     }
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, serialize(data));

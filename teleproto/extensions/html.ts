@@ -9,7 +9,14 @@ interface OpenTag {
 }
 
 export class HTMLParser {
-    static readonly _tag = /<(\/?)([a-z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+    // As in the HTML tokenizer, a comment runs to "-->" or "--!>", or to the end of input
+    // if unclosed, so "<" or ">" inside it cannot end it early.
+    // Other "<!" and "<?" constructs end at the first ">", without quote handling.
+    // Only try a tag after "<" followed by an ASCII letter or "/".
+    // Inside a tag, quotes only count around an attribute value after "=",
+    // and an unquoted "<" ends the attributes, so "x<y isn't" cannot swallow the next tag.
+    static readonly _tag =
+        /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<[!?][^>]*>|<(?=[a-z\/])(\/?)([a-z0-9-]*)((?:[^<>=]|=(?!\s*["'])|=\s*(?:"[^"]*"|'[^']*'))*)>/gi;
     static readonly _ref = /&(#x?[0-9a-f]+;?|[a-z][a-z0-9]*;?)/gi;
     static readonly _attr = /([a-z0-9-]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s/>]+))?/gi;
     static readonly _esc: Record<string, string> = {
@@ -44,6 +51,10 @@ export class HTMLParser {
             cursor = at + match[0].length;
 
             const [, slash, rawName, rawAttrs] = match;
+            // Comments and declarations add neither text nor tags
+            if (rawName === undefined) {
+                continue;
+            }
             const name = rawName.toLowerCase();
 
             if (slash) {

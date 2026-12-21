@@ -166,7 +166,8 @@ if (button instanceof Api.KeyboardInlineButton) {
 - Typed error handling with `errors.handle` and `errors.match`.
 - `client.api`: every method as a typed call.
 - Sign-in flows Telegram added later: login email (`emailAddress`,
-  `emailVerification`) and reCAPTCHA (`reCaptchaCallback`).
+  `emailVerification`), reCAPTCHA (`reCaptchaCallback`) and
+  [passkeys](#passkeys).
 - MTProxy with fake-TLS secrets, SOCKS, HTTP and WebSocket transports, and
   [your own](#custom-transport).
 - Keyboard builders with button styles.
@@ -546,6 +547,36 @@ class ProxiedWebSocketTransport extends WebSocketTransport {
   }
 }
 ```
+
+### Passkeys
+
+`signInWithPasskey` and `addPasskey` sign with the `passkeyAuthenticator`
+client option. Browsers default to WebAuthn; elsewhere pass your own. It gets
+the options as WebAuthn JSON and returns the credential as WebAuthn JSON, like
+`credential.toJSON()`, with binary fields in base64url.
+
+```ts
+import type { PasskeyAuthenticator } from "teleproto";
+
+const passkeyAuthenticator: PasskeyAuthenticator = {
+  getAssertion: (options) => vault.sign(accountId, options),
+  createCredential: (options) => vault.create(accountId, options),
+};
+
+const client = new TelegramClient(session, apiId, apiHash, { passkeyAuthenticator });
+await client.connect();
+await client.signInWithPasskey({ password: askPassword });
+```
+
+When something else signs, run the steps yourself:
+
+```ts
+const options = await client.initPasskeyLogin();
+await client.finishPasskeyLogin(await signer.sign(options));
+```
+
+`initPasskeyRegistration` and `registerPasskey` add a passkey the same way;
+`getPasskeys` and `deletePasskey` manage them.
 
 ### Logging
 

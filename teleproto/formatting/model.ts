@@ -45,3 +45,12 @@ export interface FormattedText {
     readonly text: string;
     readonly entities: readonly TextEntity[];
 }
+
+export interface ParseOptions {
+    strict?: boolean;
+}
+
+export interface Syntax {
+    parse(source: string, options?: ParseOptions): FormattedText;
+    render(text: FormattedText): string;
+}

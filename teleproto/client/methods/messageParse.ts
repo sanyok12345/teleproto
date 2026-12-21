@@ -11,8 +11,8 @@ export interface ParseInterface {
     unparse: (text: string, entities: Api.TypeMessageEntity[]) => string;
 }
 
-export { DEFAULT_DELIMITERS } from "../../extensions/markdown";
-export type { messageEntities } from "../../extensions/markdown";
+export { DEFAULT_DELIMITERS } from "../../compat/extensions/markdown";
+export type { messageEntities } from "../../compat/extensions/markdown";
 
 /** @hidden */
 export async function _replaceWithMention(

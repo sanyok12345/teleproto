@@ -16,7 +16,7 @@ import { EntityCache } from "../entityCache";
 import type { EntityCacheOptions } from "../entityCache";
 import type { ParseInterface } from "./methods/messageParse";
 import type { EventBuilder } from "../events/common";
-import { MarkdownParser } from "../extensions/markdown";
+import { MarkdownParser } from "../compat/extensions/markdown";
 import { Session as MTProtoSender, type ConnectionBreakReason, type SenderTempBinding } from "../network/session/Session";
 import { DcStateRegistry } from "../network/dc/DcState";
 import { SessionPool } from "../network/dc/SessionPool";

@@ -218,6 +218,25 @@
             "default": "./dist/compat/extensions/SocketInterface.js"
         },
         "./extensions/SocketInterface.js": "./dist/compat/extensions/SocketInterface.js",
+        "./extensions/html": {
+            "types": "./dist/compat/extensions/html.d.ts",
+            "default": "./dist/compat/extensions/html.js"
+        },
+        "./extensions/html.js": "./dist/compat/extensions/html.js",
+        "./extensions/markdown": {
+            "types": "./dist/compat/extensions/markdown.d.ts",
+            "default": "./dist/compat/extensions/markdown.js"
+        },
+        "./extensions/markdown.js": "./dist/compat/extensions/markdown.js",
+        "./extensions/markdownv2": {
+            "types": "./dist/compat/extensions/markdownv2.d.ts",
+            "default": "./dist/compat/extensions/markdownv2.js"
+        },
+        "./extensions/markdownv2.js": "./dist/compat/extensions/markdownv2.js",
+        "./formatting": {
+            "types": "./dist/formatting/index.d.ts",
+            "default": "./dist/formatting/index.js"
+        },
         "./network/Authenticator": {
             "types": "./dist/network/mtproto/authKeyExchange.d.ts",
             "default": "./dist/network/mtproto/authKeyExchange.js"
@@ -414,6 +433,18 @@
             ],
             "extensions/SocketInterface": [
                 "dist/compat/extensions/SocketInterface.d.ts"
+            ],
+            "extensions/html": [
+                "dist/compat/extensions/html.d.ts"
+            ],
+            "extensions/markdown": [
+                "dist/compat/extensions/markdown.d.ts"
+            ],
+            "extensions/markdownv2": [
+                "dist/compat/extensions/markdownv2.d.ts"
+            ],
+            "formatting": [
+                "dist/formatting/index.d.ts"
             ],
             "network/Authenticator": [
                 "dist/network/mtproto/authKeyExchange.d.ts"

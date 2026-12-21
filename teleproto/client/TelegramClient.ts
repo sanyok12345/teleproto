@@ -34,9 +34,9 @@ import type {
 } from "../define";
 import { Api } from "../tl";
 import { createApiProxy } from "./rpc/apiProxy";
-import { HTMLParser } from "../extensions/html";
-import { MarkdownParser } from "../extensions/markdown";
-import { MarkdownV2Parser } from "../extensions/markdownv2";
+import { HTMLParser } from "../compat/extensions/html";
+import { MarkdownParser } from "../compat/extensions/markdown";
+import { MarkdownV2Parser } from "../compat/extensions/markdownv2";
 import type { EventBuilder } from "../events/common";
 import { MTProtoSender } from "../network";
 import type { SessionLease } from "../network/dc/SessionPool";

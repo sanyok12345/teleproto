@@ -81,6 +81,16 @@ describe("lenient html", () => {
         assert.deepEqual(parsed("&#xD83D;&#xDE00;"), { text: "\ufffd\ufffd", entities: [] });
     });
 
+    test("the tg-date tag of earlier versions still works", () => {
+        assert.deepEqual(parsed('<tg-date timestamp="1700000000" short-time day-of-week>t</tg-date>'), {
+            text: "t",
+            entities: [["FormattedDate", 0, 1, 1700000000, 2 | 32]],
+        });
+        assert.throws(() => parseHtml("<tg-date timestamp=1>t</tg-date>", { strict: true }), {
+            message: 'Unsupported start tag "tg-date" at byte offset 0',
+        });
+    });
+
     test("only the four named references Telegram knows are decoded", () => {
         assert.deepEqual(parsed("&lt;&gt;&amp;&quot;&nbsp;&mdash;&#8212;&#x2014;"), { text: '<>&"&nbsp;&mdash;——', entities: [] });
     });

@@ -34,6 +34,7 @@ interface OpenTag {
     readonly argument: string;
     readonly date: number;
     readonly offset: number;
+    readonly format?: DateFormat;
 }
 
 interface Attributes {
@@ -305,6 +306,9 @@ class HtmlParser {
             }
             case "blockquote":
                 this.entities.push({ type: "blockquote", offset, length, collapsed: tag.argument !== "" });
+                return;
+            case "tg-date":
+                if (tag.format && tag.date > 0) this.entities.push({ type: "formattedDate", offset, length, date: tag.date, format: tag.format });
         }
     }
 
@@ -358,7 +362,7 @@ class HtmlParser {
         while (i < this.source.length && !/[\s/>]/.test(this.source[i])) i++;
         const name = toLowerAscii(this.source.slice(nameBegin, i));
         if (!/^[a-z][a-z0-9-]*$/.test(name)) return this.literal(begin);
-        const attributes: Attributes = { argument: "", date: 0 };
+        const attributes = new Map<string, string>();
         let selfClosing = false;
         for (;;) {
             while (i < this.source.length && /[\s/]/.test(this.source[i])) {
@@ -374,27 +378,21 @@ class HtmlParser {
             const attribute = toLowerAscii(this.source.slice(attributeBegin, i));
             while (i < this.source.length && /\s/.test(this.source[i])) i++;
             if (this.source[i] !== "=") {
-                if (name === "blockquote" && attribute === "expandable") attributes.argument = "1";
+                attributes.set(attribute, "");
                 continue;
             }
             i++;
             while (i < this.source.length && /\s/.test(this.source[i])) i++;
             const quote = this.source[i];
-            let value = "";
             if (quote === '"' || quote === "'") {
                 const end = this.source.indexOf(quote, i + 1);
                 if (end < 0) return this.literal(begin);
-                value = this.decodeValue(this.source.slice(i + 1, end));
+                attributes.set(attribute, this.decodeValue(this.source.slice(i + 1, end)));
                 i = end + 1;
             } else {
                 const valueBegin = i;
                 while (i < this.source.length && !/[\s><]/.test(this.source[i])) i++;
-                value = this.decodeValue(this.source.slice(valueBegin, i));
-            }
-            if (name === "span" && attribute === "class") {
-                if (value.split(/\s+/).includes("tg-spoiler")) attributes.argument = "spoiler";
-            } else {
-                applyAttribute(name, attribute, value, attributes);
+                attributes.set(attribute, this.decodeValue(this.source.slice(valueBegin, i)));
             }
         }
         this.pos = i + 1;
@@ -402,8 +400,35 @@ class HtmlParser {
             this.result += "\n";
             return;
         }
-        if (selfClosing || !TAGS.has(name) || (name === "span" && attributes.argument !== "spoiler")) return;
-        this.open.push({ name, ...attributes, offset: this.result.length });
+        if (selfClosing) return;
+        if (name === "tg-date") {
+            this.open.push({
+                name,
+                argument: "",
+                date: toInt32(attributes.get("timestamp") ?? ""),
+                offset: this.result.length,
+                format: {
+                    relative: attributes.has("relative"),
+                    shortTime: attributes.has("short-time"),
+                    longTime: attributes.has("long-time"),
+                    shortDate: attributes.has("short-date"),
+                    longDate: attributes.has("long-date"),
+                    dayOfWeek: attributes.has("day-of-week"),
+                },
+            });
+            return;
+        }
+        if (!TAGS.has(name)) return;
+        const values: Attributes = { argument: "", date: 0 };
+        for (const [attribute, value] of attributes) {
+            if (name === "span" && attribute === "class") {
+                if (value.split(/\s+/).includes("tg-spoiler")) values.argument = "spoiler";
+            } else {
+                applyAttribute(name, attribute, value, values);
+            }
+        }
+        if (name === "span" && values.argument !== "spoiler") return;
+        this.open.push({ name, ...values, offset: this.result.length });
     }
 
     private decodeValue(raw: string): string {

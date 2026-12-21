@@ -2,7 +2,8 @@ import { FormattingError } from "../FormattingError";
 import type { FormattedText, TextEntity } from "../model";
 import { MAX_ENTITY_RANGE, MAX_TEXT_BYTES, entityEnd, sortEntities, withRange } from "../rules";
 import { isWellFormed, utf8Length } from "../unicode";
-import { fixEntities, removeEmptyEntities } from "./nesting";
+import { findEntities, findMediaTimestampEntities } from "../detect";
+import { fixEntities, mergeFoundEntities, removeEmptyEntities } from "./nesting";
 import { cleanText, cleanTextWithEntities } from "./sanitize";
 import { isEmptyString, lastVisibleIndex, leadingWhitespace, truncateUtf8 } from "./trim";
 
@@ -10,6 +11,9 @@ export interface NormalizeOptions {
     allowEmpty?: boolean;
     allowEmptyString?: boolean;
     trim?: boolean;
+    findEntities?: boolean;
+    findBotCommands?: boolean;
+    findMediaTimestamps?: boolean;
 }
 
 function checkRanges(entities: readonly TextEntity[]): void {
@@ -67,6 +71,12 @@ export function normalize(input: FormattedText, options: NormalizeOptions = {}):
         text = truncateUtf8(text, MAX_TEXT_BYTES);
         const length = text.length;
         entities = entities.filter((entity) => entityEnd(entity) <= length);
+    }
+    const { findBotCommands = true, findMediaTimestamps = false } = options;
+    if (options.findEntities) {
+        entities = mergeFoundEntities(entities, findEntities(text, { botCommands: findBotCommands, mediaTimestamps: findMediaTimestamps }));
+    } else if (findMediaTimestamps) {
+        entities = mergeFoundEntities(entities, findMediaTimestampEntities(text));
     }
     return { text, entities };
 }

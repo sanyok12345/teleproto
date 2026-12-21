@@ -50,7 +50,7 @@ function areEntitiesValid(entities: readonly TextEntity[]): boolean {
     return true;
 }
 
-function removeIntersectingEntities(entities: readonly TextEntity[]): TextEntity[] {
+export function removeIntersectingEntities(entities: readonly TextEntity[]): TextEntity[] {
     let lastEnd = 0;
     return entities.filter((entity) => {
         if (entity.offset < lastEnd) return false;

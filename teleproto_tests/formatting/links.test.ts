@@ -4,6 +4,7 @@ import { FormattingError } from "../../teleproto/formatting/FormattingError";
 import { checkLink, checkedLink, parseUrl } from "../../teleproto/formatting/links/url";
 import { linkCustomEmojiId, linkFormattedDate, linkUserId } from "../../teleproto/formatting/links/tgLinks";
 import { formatDateFormat, parseDateFormat } from "../../teleproto/formatting/links/dateFormat";
+import { findTgUrls, findUrls } from "../../teleproto/formatting/detect";
 import { fixtures } from "./fixtures";
 
 const QUERIES = ["", "/.com", "#", "?t=1"];
@@ -66,7 +67,26 @@ describe("check_link", () => {
         });
     }
 
-    test.todo("found URLs match checked links");
+    test("#17 found URLs match checked links", () => {
+        for (const c of fixtures.checkLinks as { url: string; expected: string }[]) {
+            const valid = c.expected !== "";
+            const lower = c.url.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+            const tgUrls = findTgUrls(c.url).map(({ offset, length }) => c.url.slice(offset, offset + length));
+            if (valid && (lower.startsWith("tg://") || lower.startsWith("ton://"))) assert.deepEqual(tgUrls, [c.url], c.url);
+            else assert.ok(!tgUrls.length || tgUrls[0] !== c.url, c.url);
+            const plainUrl =
+                (lower.startsWith("http") || lower.startsWith("t.me")) &&
+                c.url.includes(".") &&
+                !c.url.includes(" ") &&
+                c.url !== "http://.." &&
+                !c.url.includes("ra.ph") &&
+                !c.url.includes("Aph");
+            if (valid && plainUrl) {
+                const urls = findUrls(c.url).map(({ range }) => c.url.slice(range.offset, range.offset + range.length));
+                assert.deepEqual(urls, [c.url], c.url);
+            }
+        }
+    });
 });
 
 test("checkLink reports the link and the reason", () => {

@@ -2,10 +2,13 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { normalize } from "../../teleproto/formatting/normalize/normalize";
 import { FormattingError } from "../../teleproto/formatting/FormattingError";
-import { fromEntity, toEntity, type EntityTuple } from "./fixtures";
+import { ENTITY_TYPES, fromEntity, seededRandom, toEntity, type EntityTuple } from "./fixtures";
 
-function run(text: string, entities: EntityTuple[], allowEmpty: boolean, skipTrim: boolean) {
-    return normalize({ text, entities: entities.map(toEntity) }, { allowEmpty, allowEmptyString: false, trim: !skipTrim });
+function run(text: string, entities: EntityTuple[], allowEmpty: boolean, skipNewEntities: boolean, skipBotCommands: boolean, skipTrim: boolean) {
+    return normalize(
+        { text, entities: entities.map(toEntity) },
+        { allowEmpty, allowEmptyString: false, trim: !skipTrim, findEntities: !skipNewEntities, findBotCommands: !skipBotCommands }
+    );
 }
 
 function check(
@@ -14,11 +17,11 @@ function check(
     expectedText: string,
     expectedEntities: EntityTuple[],
     allowEmpty = true,
-    _skipNewEntities = false,
-    _skipBotCommands = false,
+    skipNewEntities = false,
+    skipBotCommands = false,
     skipTrim = true
 ) {
-    const result = run(text, entities, allowEmpty, skipTrim);
+    const result = run(text, entities, allowEmpty, skipNewEntities, skipBotCommands, skipTrim);
     assert.deepEqual(
         { text: result.text, entities: result.entities.map(fromEntity) },
         { text: expectedText, entities: expectedEntities },
@@ -26,8 +29,8 @@ function check(
     );
 }
 
-function checkError(text: string, entities: EntityTuple[], allowEmpty: boolean, _skipNewEntities: boolean, _skipBotCommands: boolean, skipTrim: boolean) {
-    assert.throws(() => run(text, entities, allowEmpty, skipTrim), FormattingError, JSON.stringify({ text, entities }));
+function checkError(text: string, entities: EntityTuple[], allowEmpty: boolean, skipNewEntities: boolean, skipBotCommands: boolean, skipTrim: boolean) {
+    assert.throws(() => run(text, entities, allowEmpty, skipNewEntities, skipBotCommands, skipTrim), FormattingError, JSON.stringify({ text, entities }));
 }
 
 test("control characters become spaces and \\r is removed", () => {
@@ -77,7 +80,24 @@ test("entity boundaries can't split a surrogate pair or leave the text", () => {
     }
 });
 
-test.todo("found entities are added to the text: /test @abaca #ORD $ABC telegram.org");
+test("found entities are added to the text", () => {
+    const str = "  /test @abaca #ORD $ABC  telegram.org ";
+    for (const skipTrim of [false, true]) {
+        const shift = skipTrim ? 2 : 0;
+        const expected = skipTrim ? str : str.slice(2, str.length - 1);
+        for (const skipNewEntities of [false, true]) {
+            for (const skipBotCommands of [false, true]) {
+                const entities: EntityTuple[] = [];
+                if (!skipNewEntities) {
+                    if (!skipBotCommands) entities.push(["BotCommand", shift, 5]);
+                    entities.push(["Mention", shift + 6, 6], ["Hashtag", shift + 13, 4], ["Cashtag", shift + 18, 4], ["Url", shift + 24, 12]);
+                }
+                check(str, [], expected, entities, true, skipNewEntities, skipBotCommands, skipTrim);
+                check(str, [], expected, entities, false, skipNewEntities, skipBotCommands, skipTrim);
+            }
+        }
+    }
+});
 
 test("removed \\r shifts and shortens entities", () => {
     const str = "aba \r\n caba ";
@@ -180,7 +200,15 @@ test("splittable entities are merged and split", () => {
     check("abc", [["Italic", 0, 1], ["Bold", 2, 1]], "abc", [["Italic", 0, 1], ["Bold", 2, 1]]);
 });
 
-test.todo("found mentions split an italic entity: @tests @tests");
+test("found mentions split an italic entity", () => {
+    check("@tests @tests", [["Italic", 0, 13]], "@tests @tests", [
+        ["Mention", 0, 6],
+        ["Italic", 0, 6],
+        ["Italic", 6, 1],
+        ["Mention", 7, 6],
+        ["Italic", 7, 6],
+    ]);
+});
 
 test("overlapping underline, strikethrough and spoiler", () => {
     check("ab", [["Underline", 0, 2], ["Strikethrough", 1, 1]], "ab", [["Underline", 0, 1], ["Underline", 1, 1], ["Strikethrough", 1, 1]]);
@@ -219,9 +247,86 @@ test("pre contains nothing and can be nested only in a blockquote", () => {
     check("abc", [["BlockQuote", 0, 3], ["Pre", 1, 1]], "abc", [["BlockQuote", 0, 3], ["Pre", 1, 1]]);
 });
 
-test.todo("found URLs respect user entities: example.com");
+test("found URLs respect user entities", () => {
+    check("example.com", [], "example.com", [["Url", 0, 11]]);
+    check("example.com", [["Pre", 0, 3]], "example.com", [["Pre", 0, 3]]);
+    check("example.com", [["BlockQuote", 0, 3]], "example.com", [["BlockQuote", 0, 3]]);
+    check("example.com", [["BlockQuote", 0, 11]], "example.com", [["BlockQuote", 0, 11], ["Url", 0, 11]]);
+    check("example.com", [["Italic", 0, 11]], "example.com", [["Url", 0, 11], ["Italic", 0, 11]]);
+    check("example.com", [["Italic", 0, 3]], "example.com", [["Url", 0, 11], ["Italic", 0, 3]]);
+    check("example.com a", [["Italic", 0, 13]], "example.com a", [["Url", 0, 11], ["Italic", 0, 11], ["Italic", 11, 2]]);
+    check("a example.com", [["Italic", 0, 13]], "a example.com", [["Italic", 0, 2], ["Url", 2, 11], ["Italic", 2, 11]]);
+});
 
-test.todo("randomized entities keep nesting invariants");
+test("randomized entities keep nesting invariants", () => {
+    const random = seededRandom(1158);
+    const splittableMask = (1 << 5) | (1 << 6) | (1 << 14) | (1 << 15) | (1 << 19);
+    const preMask = (1 << 7) | (1 << 8) | (1 << 9);
+    const bit = (entity: EntityTuple) => ENTITY_TYPES.indexOf(entity[0] as (typeof ENTITY_TYPES)[number]);
+    const typeMask = (length: number, entities: EntityTuple[]) => {
+        const result = new Array<number>(length).fill(0);
+        for (const entity of entities) {
+            for (let pos = 0; pos < entity[2]; pos++) result[entity[1] + pos] |= 1 << bit(entity);
+        }
+        return result;
+    };
+    for (let n = 0; n < 100000; n++) {
+        const isUrl = random(0, 1) === 1;
+        let urlOffset = 0;
+        let urlEnd = 0;
+        let str: string;
+        if (isUrl) {
+            str = "a".repeat(random(1, 5)) + ":example.com:" + "a".repeat(random(1, 5));
+            urlOffset = str.indexOf("e");
+            urlEnd = urlOffset + 11;
+        } else {
+            str = "a".repeat(random(1, 20));
+        }
+        const entities: EntityTuple[] = Array.from({ length: random(1, 20) }, () => {
+            const type = ENTITY_TYPES[random(4, ENTITY_TYPES.length - 1)];
+            const offset = random(0, str.length - 1);
+            let maxLength = str.length - offset;
+            if (n & 1 && maxLength > 4) maxLength = 4;
+            return [type, offset, random(0, maxLength)];
+        });
+        const oldMask = typeMask(str.length, entities);
+        const result = normalize(
+            { text: str, entities: entities.map(toEntity) },
+            { allowEmpty: false, allowEmptyString: false, trim: true, findEntities: true, findBotCommands: false }
+        );
+        const fixed = result.entities.map(fromEntity);
+        const newMask = typeMask(str.length, fixed);
+        for (let pos = 0; pos < str.length; pos++) {
+            if (newMask[pos] & preMask) assert.equal(newMask[pos] & splittableMask, 0);
+            else assert.equal(oldMask[pos] & splittableMask, newMask[pos] & splittableMask);
+        }
+        let keepUrl = isUrl;
+        const isUrlEntity = (entity: EntityTuple) => entity[0] === "Url" && entity[1] === urlOffset && entity[2] === urlEnd - urlOffset;
+        for (const entity of fixed) {
+            if (isUrlEntity(entity)) continue;
+            const offset = entity[1];
+            const end = offset + entity[2];
+            if (keepUrl && ((1 << bit(entity)) & splittableMask) === 0 && !(end <= urlOffset || urlEnd <= offset)) {
+                keepUrl = (entity[0] === "BlockQuote" || entity[0] === "ExpandableBlockQuote") && offset <= urlOffset && urlEnd <= end;
+            }
+        }
+        assert.equal(fixed.filter(isUrlEntity).length === 1, keepUrl);
+        for (let i = 0; i < fixed.length; i++) {
+            const mask = 1 << bit(fixed[i]);
+            for (let j = i + 1; j < fixed.length; j++) {
+                assert.ok(fixed[j][1] > fixed[i][1] || (fixed[j][1] === fixed[i][1] && fixed[j][2] <= fixed[i][2]));
+                assert.ok(fixed[j][1] >= fixed[i][1] + fixed[i][2] || fixed[j][1] + fixed[j][2] <= fixed[i][1] + fixed[i][2]);
+                if (fixed[j][1] < fixed[i][1] + fixed[i][2]) {
+                    assert.notEqual(fixed[j][0], fixed[i][0]);
+                    assert.equal(mask & preMask, 0);
+                    if ((mask & splittableMask) === 0 && fixed[i][0] !== "BlockQuote" && fixed[i][0] !== "ExpandableBlockQuote") {
+                        assert.notEqual((1 << bit(fixed[j])) & splittableMask, 0);
+                    }
+                }
+            }
+        }
+    }
+}, 120000);
 
 test("runs of direction marks keep only the last one", () => {
     check(

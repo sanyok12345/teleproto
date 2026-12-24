@@ -3,6 +3,7 @@ import { html } from "../../formatting/html";
 import { decodeReferences, parseHtml, readAttributes } from "../../formatting/html/parseHtml";
 import { HTML_ESCAPES, escapeHtml, htmlTags } from "../../formatting/html/renderHtml";
 import { fromApiEntities, toApiEntities } from "../../formatting/api";
+import { linkFoundUrls } from "./foundLinks";
 
 interface OpenTag {
     readonly name: string;
@@ -27,7 +28,7 @@ export class HTMLParser {
 
     static unparse(text: string, entities?: Api.TypeMessageEntity[], _offset?: number, _length?: number): string {
         if (!text) return text;
-        return html.render({ text, entities: fromApiEntities(entities ?? []) });
+        return html.render({ text, entities: linkFoundUrls(text, fromApiEntities(entities ?? [])) });
     }
 
     /** @deprecated Will be removed in a future release. */
@@ -63,8 +64,8 @@ export class HTMLParser {
     }
 
     /** @deprecated Will be removed in a future release. */
-    static _markupFor(entity: Api.TypeMessageEntity, _text: string): readonly [string, string] | null {
-        const [converted] = fromApiEntities([entity]);
+    static _markupFor(entity: Api.TypeMessageEntity, text: string): readonly [string, string] | null {
+        const [converted] = linkFoundUrls(text, fromApiEntities([entity]));
         return (converted && htmlTags(converted)) ?? null;
     }
 }

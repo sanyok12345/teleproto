@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { Api } from "../../teleproto/tl";
 import { HTMLParser } from "../../teleproto/compat/extensions/html";
+import { MarkdownV2Parser } from "../../teleproto/compat/extensions/markdownv2";
 
 test("deprecated HTMLParser helpers go through the formatting layer", () => {
     assert.equal(HTMLParser._escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;'&amp;'&lt;/a&gt;");
@@ -31,4 +32,12 @@ test("HTMLParser parses and renders through the formatting layer", () => {
     assert.equal(text, "bold 2 < 3");
     assert.deepEqual(entities.map((entity) => [entity.className, entity.offset, entity.length]), [["MessageEntityBold", 0, 4]]);
     assert.equal(HTMLParser.unparse(text, entities), "<strong>bold</strong> 2 &lt; 3");
+});
+
+test("links and addresses in a message are rendered as links", () => {
+    const text = "t.me/a?b=1&c a@b.co";
+    const entities = [new Api.MessageEntityUrl({ offset: 0, length: 12 }), new Api.MessageEntityEmail({ offset: 13, length: 6 })];
+    assert.equal(HTMLParser.unparse(text, entities), '<a href="t.me/a?b=1&amp;c">t.me/a?b=1&amp;c</a> <a href="mailto:a@b.co">a@b.co</a>');
+    assert.deepEqual(HTMLParser._markupFor(entities[1], text), ['<a href="mailto:a@b.co">', "</a>"]);
+    assert.equal(MarkdownV2Parser.unparse(text, entities), "[t\\.me/a?b\\=1&c](t.me/a?b=1&c) [a@b\\.co](mailto:a@b.co)");
 });

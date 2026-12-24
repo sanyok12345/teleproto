@@ -93,4 +93,23 @@ describe("markdown syntax", () => {
         const entities: EntityTuple[] = [["Bold", 0, 4], ["Italic", 5, 6], ["TextUrl", 12, 4, "https://t.me/"], ["Underline", 17, 5], ["Url", 12, 4]];
         assert.equal(markdown.render({ text, entities: entities.map(toEntity) }), "**bold** __italic__ [link](https://t.me/) plain");
     });
+
+    test("keeps nested and overlapping styles", () => {
+        const cases: [string, EntityTuple[], string][] = [
+            ["hello big world", [["Bold", 0, 15], ["Italic", 6, 3]], "**hello __big__ world**"],
+            ["hello big world", [["Bold", 0, 9], ["Italic", 6, 9]], "**hello **__**big** world__"],
+            ["big word", [["Bold", 0, 3], ["Italic", 0, 3], ["Strikethrough", 4, 4]], "**__big__** ~~word~~"],
+            ["see the link", [["Bold", 0, 12], ["TextUrl", 8, 4, "https://t.me/"]], "**see the **[**link**](https://t.me/)"],
+        ];
+        for (const [text, tuples, expected] of cases) {
+            const entities = tuples.map(toEntity);
+            const rendered = markdown.render({ text, entities });
+            assert.equal(rendered, expected);
+            assert.deepEqual(plain(markdown.parse(rendered)), plain(normalize({ text, entities })));
+        }
+    });
+
+    test("keeps the formatting of a text that looks like Markdown", () => {
+        assert.equal(markdown.render({ text: "Title\na || b || c", entities: [toEntity(["Bold", 0, 5])] }), "**Title**\na || b || c");
+    });
 });

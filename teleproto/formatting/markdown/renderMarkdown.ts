@@ -1,5 +1,5 @@
 import type { FormattedText, TextEntity } from "../model";
-import { entityEnd, isUserEntity, sortEntities, withRange } from "../rules";
+import { entityEnd, isSplittable, isUserEntity, sortEntities, withRange } from "../rules";
 import { isHighSurrogate, isLowSurrogate } from "../unicode";
 import { fixEntities, removeEmptyEntities } from "../normalize/nesting";
 import { parseMarkdown } from "./parseMarkdown";
@@ -38,20 +38,19 @@ function closing(entity: TextEntity): string | undefined {
     return MARKERS[entity.type];
 }
 
-export function getMarkdown(input: FormattedText): FormattedText {
-    const entities = input.entities;
-    if (!entities.length || !entities.every(isUserEntity)) return input;
-    const source = input.text;
+function insertMarkers(source: string, entities: readonly TextEntity[]): FormattedText {
     let text = "";
     const kept: TextEntity[] = [];
-    const stack: { entity: TextEntity; addedBefore: number }[] = [];
+    const open: { entity: TextEntity; addedBefore: number }[] = [];
     let current = 0;
     let added = 0;
     for (let pos = 0; pos <= source.length; pos++) {
         const continuation = pos > 0 && isLowSurrogate(source.charCodeAt(pos)) && isHighSurrogate(source.charCodeAt(pos - 1));
         if (!continuation) {
-            while (stack.length && entityEnd(stack[stack.length - 1].entity) <= pos) {
-                const { entity, addedBefore } = stack.pop()!;
+            for (let i = open.length - 1; i >= 0; i--) {
+                const { entity, addedBefore } = open[i];
+                if (entityEnd(entity) > pos) continue;
+                open.splice(i, 1);
                 const marker = closing(entity);
                 if (marker === undefined) {
                     kept.push(withRange(entity, entity.offset + addedBefore, entity.length + added - addedBefore));
@@ -67,13 +66,34 @@ export function getMarkdown(input: FormattedText): FormattedText {
                     text += marker;
                     added += marker.length;
                 }
-                stack.push({ entity, addedBefore: added });
+                open.push({ entity, addedBefore: added });
             }
         }
         if (pos === source.length) break;
         text += source[pos];
     }
-    const markdown = { text, entities: sortEntities(kept) };
+    return { text, entities: sortEntities(kept) };
+}
+
+function joinSplitEntities(entities: readonly TextEntity[]): TextEntity[] {
+    const joined: TextEntity[] = [];
+    const last = new Map<TextEntity["type"], number>();
+    for (const entity of entities) {
+        const index = last.get(entity.type);
+        if (index !== undefined && entity.offset <= entityEnd(joined[index])) {
+            const start = joined[index].offset;
+            joined[index] = withRange(joined[index], start, Math.max(entityEnd(joined[index]), entityEnd(entity)) - start);
+            continue;
+        }
+        if (isSplittable(entity)) last.set(entity.type, joined.length);
+        joined.push(entity);
+    }
+    return joined;
+}
+
+export function getMarkdown(input: FormattedText): FormattedText {
+    if (!input.entities.length || !input.entities.every(isUserEntity)) return input;
+    const markdown = insertMarkers(input.text, input.entities);
     return sameText(parseMarkdown(markdown), input) ? markdown : input;
 }
 
@@ -84,5 +104,7 @@ export function renderMarkdown(formatted: FormattedText): string {
             formatted.entities.filter((entity) => entity.offset >= 0 && entityEnd(entity) <= text.length && isUserEntity(entity))
         )
     );
-    return getMarkdown({ text, entities }).text;
+    const normalized = { text, entities };
+    const markdown = getMarkdown(normalized);
+    return markdown === normalized ? insertMarkers(text, joinSplitEntities(entities)).text : markdown.text;
 }

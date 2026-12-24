@@ -42,7 +42,16 @@ interface Attributes {
     date: number;
 }
 
-class TagError extends Error {}
+const RESCAN_LIMIT = 64;
+
+class TagError extends Error {
+    constructor(
+        message: string,
+        readonly end = 0
+    ) {
+        super(message);
+    }
+}
 
 function isSpace(char: string): boolean {
     return char === " " || char === "\t" || char === "\r" || char === "\n" || char === "\0" || char === "\v";
@@ -98,11 +107,16 @@ class HtmlParser {
     private readonly entities: TextEntity[] = [];
     private readonly codeLanguages = new Map<TextEntity, string>();
     private readonly open: OpenTag[] = [];
+    private readonly lastBracket: number;
+    private budget: number;
 
     constructor(
         private readonly source: string,
         private readonly strict: boolean
-    ) {}
+    ) {
+        this.lastBracket = source.lastIndexOf(">");
+        this.budget = RESCAN_LIMIT * source.length;
+    }
 
     parse(): FormattedText {
         while (this.pos < this.source.length) {
@@ -132,7 +146,7 @@ class HtmlParser {
     }
 
     private bytes(index: number): number {
-        return utf8Offset(this.source, index);
+        return this.strict ? utf8Offset(this.source, index) : index;
     }
 
     private decoded(code: number): string {
@@ -148,14 +162,23 @@ class HtmlParser {
         return true;
     }
 
+    private mayStartTag(begin: number): boolean {
+        let i = begin + 1;
+        if (this.at(i) === "/") return this.lastBracket > i;
+        while (/[A-Za-z0-9-]/.test(this.at(i))) i++;
+        return i > begin + 1 && /[\s\0/>]/.test(this.at(i));
+    }
+
     private tag(): void {
         const begin = this.pos;
+        if (!this.strict && (this.budget < 0 || !this.mayStartTag(begin))) return this.lenientTag(begin);
         try {
             if (this.at(begin + 1) === "/") this.endTag(begin);
             else this.startTag(begin);
         } catch (error) {
             if (!(error instanceof TagError)) throw error;
             if (this.strict) throw new FormattingError(error.message);
+            this.budget -= Math.max(0, error.end - begin);
             this.lenientTag(begin);
         }
     }
@@ -163,9 +186,9 @@ class HtmlParser {
     private startTag(begin: number): void {
         let i = begin + 1;
         while (!isSpace(this.at(i)) && this.at(i) !== ">") i++;
-        if (this.at(i) === "\0") throw new TagError(`Unclosed start tag at byte offset ${this.bytes(begin)}`);
+        if (this.at(i) === "\0") throw new TagError(`Unclosed start tag at byte offset ${this.bytes(begin)}`, i);
         const name = toLowerAscii(this.source.slice(begin + 1, i));
-        if (!TAGS.has(name)) throw new TagError(`Unsupported start tag "${name}" at byte offset ${this.bytes(begin)}`);
+        if (!TAGS.has(name)) throw new TagError(`Unsupported start tag "${name}" at byte offset ${this.bytes(begin)}`, i);
         const attributes: Attributes = { argument: "", date: 0 };
         while (this.at(i) !== ">") {
             while (this.at(i) !== "\0" && isSpace(this.at(i))) i++;
@@ -173,16 +196,16 @@ class HtmlParser {
             const attributeBegin = i;
             while (!isSpace(this.at(i)) && !"=>/\"'".includes(this.at(i))) i++;
             const attribute = this.source.slice(attributeBegin, i);
-            if (!attribute) throw new TagError(`Empty attribute name in the tag "${name}" at byte offset ${this.bytes(begin)}`);
+            if (!attribute) throw new TagError(`Empty attribute name in the tag "${name}" at byte offset ${this.bytes(begin)}`, i);
             while (this.at(i) !== "\0" && isSpace(this.at(i))) i++;
             if (this.at(i) !== "=") {
-                if (this.at(i) === "\0") throw new TagError(`Unclosed start tag "${name}" at byte offset ${this.bytes(begin)}`);
+                if (this.at(i) === "\0") throw new TagError(`Unclosed start tag "${name}" at byte offset ${this.bytes(begin)}`, i);
                 if (name === "blockquote" && attribute === "expandable") attributes.argument = "1";
                 continue;
             }
             i++;
             while (this.at(i) !== "\0" && isSpace(this.at(i))) i++;
-            if (this.at(i) === "\0") throw new TagError(`Unclosed start tag "${name}" at byte offset ${this.bytes(begin)}`);
+            if (this.at(i) === "\0") throw new TagError(`Unclosed start tag "${name}" at byte offset ${this.bytes(begin)}`, i);
             let value = "";
             const quote = this.at(i);
             if (quote !== "'" && quote !== '"') {
@@ -190,7 +213,7 @@ class HtmlParser {
                 while (isAlnum(this.at(i)) || this.at(i) === "." || this.at(i) === "-") i++;
                 value = toLowerAscii(this.source.slice(tokenBegin, i));
                 if (!isSpace(this.at(i)) && this.at(i) !== ">") {
-                    throw new TagError(`Unexpected end of name token at byte offset ${this.bytes(tokenBegin)}`);
+                    throw new TagError(`Unexpected end of name token at byte offset ${this.bytes(tokenBegin)}`, i);
                 }
             } else {
                 i++;
@@ -205,11 +228,11 @@ class HtmlParser {
                 }
                 if (this.at(i) === quote) i++;
             }
-            if (this.at(i) === "\0") throw new TagError(`Unclosed start tag at byte offset ${this.bytes(begin)}`);
+            if (this.at(i) === "\0") throw new TagError(`Unclosed start tag at byte offset ${this.bytes(begin)}`, i);
             applyAttribute(name, attribute, value, attributes);
         }
         if (name === "span" && attributes.argument !== "spoiler") {
-            throw new TagError(`Tag "span" must have class "tg-spoiler" at byte offset ${this.bytes(begin)}`);
+            throw new TagError(`Tag "span" must have class "tg-spoiler" at byte offset ${this.bytes(begin)}`, i);
         }
         this.open.push({ name, ...attributes, offset: this.result.length });
         this.pos = i + 1;
@@ -351,7 +374,7 @@ class HtmlParser {
     }
 
     private lenientEndTag(begin: number): void {
-        const match = /^<\/([^\s>]*)\s*>/.exec(this.source.slice(begin));
+        const match = begin < this.lastBracket ? /^<\/([^\s>]*)\s*>/.exec(this.source.slice(begin)) : null;
         if (!match) return this.literal(begin);
         this.pos = begin + match[0].length;
         const name = lenientName(match[1]);
@@ -363,9 +386,9 @@ class HtmlParser {
 
     private lenientStartTag(begin: number): void {
         let i = begin + 1;
-        while (i < this.source.length && !/[\s/>]/.test(this.source[i])) i++;
+        while (/[A-Za-z0-9-]/.test(this.at(i))) i++;
+        if (!/[\s/>]/.test(this.at(i))) return this.literal(begin);
         const name = lenientName(this.source.slice(begin + 1, i));
-        if (!/^[a-z][a-z0-9-]*$/.test(name)) return this.literal(begin);
         const tag = readAttributes(this.source, i);
         if (!tag) return this.literal(begin);
         this.pos = tag.end + 1;

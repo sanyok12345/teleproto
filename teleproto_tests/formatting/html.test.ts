@@ -46,6 +46,15 @@ describe("lenient html", () => {
         });
     });
 
+    test("long texts full of unclosed tags are read quickly", () => {
+        for (const piece of ["<", "<b", "</", '<a href="']) {
+            const source = piece.repeat(Math.floor(65536 / piece.length));
+            const started = performance.now();
+            assert.equal(parseHtml(source).text, source);
+            assert.ok(performance.now() - started < 2000, JSON.stringify(piece));
+        }
+    });
+
     test("comments, declarations and unknown tags are dropped", () => {
         assert.deepEqual(parsed("<b>Report</b><!-- draft <br> --> 2 < 3"), { text: "Report 2 < 3", entities: [["Bold", 0, 6]] });
         assert.deepEqual(parsed("a<!-->b<!--->c<!-- x --!>d"), { text: "abcd", entities: [] });

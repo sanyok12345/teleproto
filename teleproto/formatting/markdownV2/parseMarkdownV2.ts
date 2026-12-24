@@ -48,19 +48,24 @@ const WIDTHS: Record<Kind, number> = {
     blockquote: 1,
 };
 
+const REPARSE_LIMIT = 64;
+
 interface Open {
     readonly kind: Kind;
     readonly argument: string;
     readonly offset: number;
     readonly marker: number;
+    readonly entities: number;
+    readonly haveBlockquote: boolean;
+    readonly canStartBlockquote: boolean;
 }
 
 class MarkdownError extends Error {
-    readonly literals: number[];
-
-    constructor(message: string, marker: number, width = 1) {
+    constructor(
+        message: string,
+        readonly open: Open
+    ) {
         super(message);
-        this.literals = Array.from({ length: width }, (_, index) => marker + index);
     }
 }
 
@@ -78,29 +83,50 @@ class MarkdownV2Parser {
     private canStartBlockquote = true;
     private readonly entities: TextEntity[] = [];
     private readonly nested: Open[] = [];
+    private readonly literals = new Set<number>();
+    private pos = 0;
+    private plainFrom = Infinity;
+    private budget: number;
 
     constructor(
         private readonly source: string,
-        private readonly literals: ReadonlySet<number>
-    ) {}
+        private readonly strict: boolean
+    ) {
+        this.budget = REPARSE_LIMIT * source.length;
+    }
 
     private at(index: number): string {
         return index < this.source.length ? this.source[index] : "\0";
     }
 
-    private reserved(index: number): MarkdownError {
-        return new MarkdownError(
-            `Character '${this.source[index]}' is reserved and must be escaped with the preceding '\\'`,
-            index
-        );
+    private bytes(index: number): number {
+        return this.strict ? utf8Offset(this.source, index) : index;
     }
 
     private unclosed(open: Open): MarkdownError {
-        return new MarkdownError(
-            `Can't find end of ${NAMES[open.kind]} entity at byte offset ${utf8Offset(this.source, open.marker)}`,
-            open.marker,
-            WIDTHS[open.kind]
-        );
+        return new MarkdownError(`Can't find end of ${NAMES[open.kind]} entity at byte offset ${this.bytes(open.marker)}`, open);
+    }
+
+    private isLiteral(index: number): boolean {
+        return index >= this.plainFrom || this.literals.has(index);
+    }
+
+    private addLiteral(char: string): void {
+        this.result += char;
+        if (char !== "\r") this.canStartBlockquote = false;
+    }
+
+    private rewind(failed: Open): number {
+        this.budget -= this.pos - failed.marker;
+        const open = this.budget < 0 ? this.nested[0] : failed;
+        if (this.budget < 0) this.plainFrom = open.marker;
+        for (let i = 0; i < WIDTHS[open.kind]; i++) this.literals.add(open.marker + i);
+        this.nested.length = this.nested.indexOf(open);
+        this.entities.length = open.entities;
+        this.result = this.result.slice(0, open.offset);
+        this.haveBlockquote = open.haveBlockquote;
+        this.canStartBlockquote = open.canStartBlockquote;
+        return open.marker;
     }
 
     private isEnd(i: number, top: Open | undefined): boolean {
@@ -131,7 +157,8 @@ class MarkdownV2Parser {
         }
     }
 
-    private begin(start: number): number {
+    private begin(start: number): number | undefined {
+        const { haveBlockquote } = this;
         let i = start;
         let kind: Kind | undefined;
         let argument = "";
@@ -151,7 +178,7 @@ class MarkdownV2Parser {
                 kind = "strike";
                 break;
             case "|":
-                if (this.at(i + 1) !== "|") throw this.reserved(i);
+                if (this.at(i + 1) !== "|") return undefined;
                 i++;
                 kind = "spoiler";
                 break;
@@ -179,7 +206,7 @@ class MarkdownV2Parser {
                 }
                 break;
             case "!":
-                if (this.at(i + 1) !== "[") throw this.reserved(i);
+                if (this.at(i + 1) !== "[") return undefined;
                 i++;
                 kind = "customEmoji";
                 break;
@@ -188,20 +215,32 @@ class MarkdownV2Parser {
                 this.canStartBlockquote = true;
                 break;
             case ">":
-                if (!this.canStartBlockquote) throw this.reserved(i);
+                if (!this.canStartBlockquote) return undefined;
                 if (!this.haveBlockquote) {
                     kind = "blockquote";
                     this.haveBlockquote = true;
                 }
                 break;
             default:
-                throw this.reserved(i);
+                return undefined;
         }
-        if (kind) this.nested.push({ kind, argument, offset: this.result.length, marker: start });
+        if (kind) {
+            this.nested.push({
+                kind,
+                argument,
+                offset: this.result.length,
+                marker: start,
+                entities: this.entities.length,
+                haveBlockquote,
+                canStartBlockquote: this.canStartBlockquote,
+            });
+        }
         return i;
     }
 
     private readUrl(start: number, open: Open): { url: string; end: number } {
+        const unclosed = () => new MarkdownError(`Can't find end of a URL at byte offset ${this.bytes(start)}`, open);
+        if (this.source.indexOf(")", start) < 0) throw unclosed();
         let i = start;
         let url = "";
         while (i < this.source.length && this.source[i] !== ")") {
@@ -213,11 +252,8 @@ class MarkdownV2Parser {
             url += this.source[i++];
         }
         if (this.at(i) !== ")") {
-            throw new MarkdownError(
-                `Can't find end of a URL at byte offset ${utf8Offset(this.source, start)}`,
-                open.marker,
-                WIDTHS[open.kind]
-            );
+            this.pos = i;
+            throw unclosed();
         }
         return { url, end: i };
     }
@@ -275,7 +311,7 @@ class MarkdownV2Parser {
             }
             case "customEmoji": {
                 if (this.at(i + 1) !== "(") {
-                    throw new MarkdownError("The entity must contain a tg://emoji or tg://time URL", open.marker, 2);
+                    throw new MarkdownError("The entity must contain a tg://emoji or tg://time URL", open);
                 }
                 const read = this.readUrl(i + 2, open);
                 i = read.end;
@@ -305,12 +341,25 @@ class MarkdownV2Parser {
             return { type: "formattedDate", offset, length: 0, ...linkFormattedDate(url) };
         } catch (error) {
             if (!(error instanceof FormattingError)) throw error;
-            throw new MarkdownError("Invalid tg://emoji or tg://time URL specified", open.marker, 2);
+            throw new MarkdownError("Invalid tg://emoji or tg://time URL specified", open);
         }
     }
 
     parse(): FormattedText {
-        for (let i = 0; i < this.source.length; i++) {
+        for (let start = 0; ; ) {
+            try {
+                return this.run(start);
+            } catch (error) {
+                if (!(error instanceof MarkdownError)) throw error;
+                if (this.strict) throw new FormattingError(error.message);
+                start = this.rewind(error.open);
+            }
+        }
+    }
+
+    private run(start: number): FormattedText {
+        for (let i = start; i < this.source.length; i++) {
+            this.pos = i;
             const c = this.source[i];
             if (c === "\\" && isEscapable(this.source.charCodeAt(i + 1))) {
                 i++;
@@ -320,13 +369,20 @@ class MarkdownV2Parser {
             }
             const top = this.nested[this.nested.length - 1];
             const inCode = top?.kind === "code" || top?.kind === "pre" || top?.kind === "preCode";
-            if (!(inCode ? "`" : RESERVED).includes(c) || this.literals.has(i)) {
-                this.result += c;
-                if (c !== "\r") this.canStartBlockquote = false;
+            if (!(inCode ? "`" : RESERVED).includes(c) || this.isLiteral(i)) {
+                this.addLiteral(c);
                 continue;
             }
-            i = this.isEnd(i, top) ? this.end(i) : this.begin(i);
+            const next = this.isEnd(i, top) ? this.end(i) : this.begin(i);
+            if (next !== undefined) {
+                i = next;
+                continue;
+            }
+            if (this.strict) throw new FormattingError(`Character '${c}' is reserved and must be escaped with the preceding '\\'`);
+            this.literals.add(i);
+            this.addLiteral(c);
         }
+        this.pos = this.source.length;
         if (this.haveBlockquote) {
             let open = this.nested[this.nested.length - 1];
             let collapsed = false;
@@ -348,16 +404,5 @@ class MarkdownV2Parser {
 }
 
 export function parseMarkdownV2(source: string, options: ParseOptions = {}): FormattedText {
-    const literals = new Set<number>();
-    for (;;) {
-        try {
-            return new MarkdownV2Parser(source, literals).parse();
-        } catch (error) {
-            if (!(error instanceof MarkdownError)) throw error;
-            if (options.strict || error.literals.every((index) => literals.has(index))) {
-                throw new FormattingError(error.message);
-            }
-            for (const index of error.literals) literals.add(index);
-        }
-    }
+    return new MarkdownV2Parser(source, options.strict ?? false).parse();
 }

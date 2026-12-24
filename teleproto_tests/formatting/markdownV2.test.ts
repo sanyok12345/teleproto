@@ -50,6 +50,15 @@ describe("parse_markdown_v2", () => {
 });
 
 describe("lenient markdownV2", () => {
+    test("long texts full of unescaped characters are read quickly", () => {
+        for (const piece of [".", "[", "[a](", "a. b! "]) {
+            const source = piece.repeat(Math.floor(65536 / piece.length));
+            const started = performance.now();
+            assert.equal(parseMarkdownV2(source).text, source);
+            assert.ok(performance.now() - started < 2000, JSON.stringify(piece));
+        }
+    });
+
     test("unescaped reserved characters stay in the text", () => {
         assert.deepEqual(parsed("1 + 1 = 2. Done!"), { text: "1 + 1 = 2. Done!", entities: [] });
         assert.deepEqual(parsed("*a* (b) {c} #d -e |f|"), { text: "a (b) {c} #d -e |f|", entities: [["Bold", 0, 1]] });

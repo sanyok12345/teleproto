@@ -6,6 +6,7 @@ import { parseDateFormat } from "../links/dateFormat";
 import { parseInteger, toInt32, toLowerAscii } from "../links/strings";
 import { linkUserId } from "../links/tgLinks";
 import { checkedLink } from "../links/url";
+import { NAMED_REFERENCES } from "./namedReferences";
 
 const TAGS = new Set([
     "a",
@@ -28,6 +29,7 @@ const TAGS = new Set([
 ]);
 
 const REFERENCES: Record<string, number> = { lt: 0x3c, gt: 0x3e, amp: 0x26, quot: 0x22 };
+const NAMED_REFERENCE = /&([A-Za-z][A-Za-z0-9]*;?)/y;
 
 interface OpenTag {
     readonly name: string;
@@ -83,6 +85,14 @@ function decodeReference(text: string, pos: number): { code: number; end: number
         if (!code) return undefined;
     }
     return { code, end: text[end] === ";" ? end + 1 : end };
+}
+
+function decodeNamedReference(text: string, pos: number, inAttribute: boolean): { value: string; end: number } | undefined {
+    NAMED_REFERENCE.lastIndex = pos;
+    const name = NAMED_REFERENCE.exec(text)?.[1];
+    if (!name || (inAttribute && !name.endsWith(";"))) return undefined;
+    const value = NAMED_REFERENCES.get(name);
+    return value === undefined ? undefined : { value, end: pos + 1 + name.length };
 }
 
 function lenientName(source: string): string {
@@ -155,11 +165,23 @@ class HtmlParser {
 
     private reference(): boolean {
         const reference = decodeReference(this.source, this.pos);
-        if (!reference) return false;
+        if (!reference) {
+            const named = this.strict ? undefined : decodeNamedReference(this.source, this.pos, false);
+            if (!named) return false;
+            this.result += named.value;
+            this.pos = named.end;
+            return true;
+        }
         if (isSurrogate(reference.code)) this.hasSurrogates = true;
         this.result += this.decoded(reference.code);
         this.pos = reference.end;
         return true;
+    }
+
+    private attributeReference(index: number): { value: string; end: number } | undefined {
+        const reference = decodeReference(this.source, index);
+        if (reference) return { value: this.decoded(reference.code), end: reference.end };
+        return this.strict ? undefined : decodeNamedReference(this.source, index, true);
     }
 
     private mayStartTag(begin: number): boolean {
@@ -218,9 +240,9 @@ class HtmlParser {
             } else {
                 i++;
                 while (this.at(i) !== quote && this.at(i) !== "\0") {
-                    const reference = this.source[i] === "&" ? decodeReference(this.source, i) : undefined;
+                    const reference = this.source[i] === "&" ? this.attributeReference(i) : undefined;
                     if (reference) {
-                        value += this.decoded(reference.code);
+                        value += reference.value;
                         i = reference.end;
                     } else {
                         value += this.source[i++];
@@ -429,13 +451,17 @@ class HtmlParser {
     }
 }
 
-export function decodeReferences(raw: string): string {
+export function decodeReferences(raw: string, inAttribute = false): string {
     let value = "";
     for (let i = 0; i < raw.length; ) {
         const reference = raw[i] === "&" ? decodeReference(raw, i) : undefined;
+        const named = raw[i] === "&" && !reference ? decodeNamedReference(raw, i, inAttribute) : undefined;
         if (reference) {
             value += isSurrogate(reference.code) ? "\ufffd" : String.fromCodePoint(reference.code);
             i = reference.end;
+        } else if (named) {
+            value += named.value;
+            i = named.end;
         } else {
             value += raw[i++];
         }
@@ -474,12 +500,12 @@ export function readAttributes(source: string, start: number): TagAttributes | u
         if (quote === '"' || quote === "'") {
             const end = source.indexOf(quote, i + 1);
             if (end < 0) return undefined;
-            attributes.set(name, decodeReferences(source.slice(i + 1, end)));
+            attributes.set(name, decodeReferences(source.slice(i + 1, end), true));
             i = end + 1;
         } else {
             const valueBegin = i;
             while (i < source.length && !/[\s><]/.test(source[i])) i++;
-            attributes.set(name, decodeReferences(source.slice(valueBegin, i)));
+            attributes.set(name, decodeReferences(source.slice(valueBegin, i), true));
         }
     }
 }

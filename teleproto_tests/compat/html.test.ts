@@ -5,7 +5,7 @@ import { HTMLParser } from "../../teleproto/compat/extensions/html";
 
 test("deprecated HTMLParser helpers go through the formatting layer", () => {
     assert.equal(HTMLParser._escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;'&amp;'&lt;/a&gt;");
-    assert.equal(HTMLParser._decode("&lt;&quot;&#x2014;&nbsp;&unknown;"), '<"—&nbsp;&unknown;');
+    assert.equal(HTMLParser._decode("&lt;&quot;&#x2014;&nbsp;&unknown;"), '<"—\u00a0&unknown;');
     assert.deepEqual(HTMLParser._readAttributes(` href="https://t.me/?a=1&amp;b=2" class=x expandable`), {
         href: "https://t.me/?a=1&b=2",
         class: "x",

@@ -13,6 +13,8 @@ function parsed(html: string, strict = false) {
     return { text: result.text, entities: result.entities.map(fromEntity) };
 }
 
+const OTHER_NAMED_REFERENCE = /&(?!(?:lt|gt|amp|quot)\b)[A-Za-z]+;/;
+
 describe("parse_html", () => {
     for (const c of fixtures.parseHtml as HtmlCase[]) {
         test(`#${c.line} ${JSON.stringify(c.html)}`, () => {
@@ -27,7 +29,7 @@ describe("parse_html", () => {
             }
             const expected = { text: c.text, entities: c.entities };
             assert.deepEqual(parsed(c.html, true), expected);
-            assert.deepEqual(parsed(c.html), expected);
+            if (!OTHER_NAMED_REFERENCE.test(c.html)) assert.deepEqual(parsed(c.html), expected);
         });
     }
 });
@@ -107,8 +109,16 @@ describe("lenient html", () => {
         });
     });
 
-    test("only the four named references Telegram knows are decoded", () => {
-        assert.deepEqual(parsed("&lt;&gt;&amp;&quot;&nbsp;&mdash;&#8212;&#x2014;"), { text: '<>&"&nbsp;&mdash;——', entities: [] });
+    test("all HTML named references are decoded", () => {
+        assert.deepEqual(parsed("&lt;&gt;&amp;&quot;|&nbsp;|&mdash;|&laquo;x&raquo;|&copy 1|&hellip;|&#8212;&#x2014;"), {
+            text: '<>&"|\u00a0|—|«x»|© 1|…|——', entities: [],
+        });
+        assert.deepEqual(parsed("&amp;nbsp; &nosuch; &mdashx &"), { text: "&nbsp; &nosuch; &mdashx &", entities: [] });
+        assert.deepEqual(parsed('<a href="t.me/?a=1&copy=2&amp;q=caf&eacute;">x</a>').entities, [["TextUrl", 0, 1, "http://t.me/?a=1&copy=2&q=café"]]);
+    });
+
+    test("strict HTML decodes only the four named references Telegram knows", () => {
+        assert.deepEqual(parsed("&lt;&gt;&amp;&quot;&nbsp;&mdash;&#8212;", true), { text: '<>&"&nbsp;&mdash;—', entities: [] });
     });
 });
 

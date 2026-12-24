@@ -121,9 +121,9 @@ test("whitespace alone is not a message, and drafts keep their spaces", async ()
     expect(requests.at(-1).message).toBe("draft  ");
 });
 
-test("parse modes decode exactly the named characters Telegram supports", async () => {
+test("HTML messages may use any named character", async () => {
     const { send } = sender();
-    await expect(send({ message: "<b>&lt;&gt;&amp;&quot;</b> &#8212; &mdash; &nbsp;", parseMode: "html" })).resolves.toEqual([
-        '<>&" — &mdash; &nbsp;', [["Bold", 0, 4]],
+    await expect(send({ message: "<b>&lt;&gt;&amp;&quot;</b> &#8212; &mdash; a&nbsp;b", parseMode: "html" })).resolves.toEqual([
+        '<>&" — — a\u00a0b', [["Bold", 0, 4]],
     ]);
 });

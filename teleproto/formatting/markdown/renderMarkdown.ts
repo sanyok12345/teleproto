@@ -94,7 +94,7 @@ function joinSplitEntities(entities: readonly TextEntity[]): TextEntity[] {
 export function getMarkdown(input: FormattedText): FormattedText {
     if (!input.entities.length || !input.entities.every(isUserEntity)) return input;
     const markdown = insertMarkers(input.text, input.entities);
-    return sameText(parseMarkdown(markdown), input) ? markdown : input;
+    return sameText(parseMarkdown(markdown, { strict: true }), input) ? markdown : input;
 }
 
 export function renderMarkdown(formatted: FormattedText): string {

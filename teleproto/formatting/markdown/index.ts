@@ -9,6 +9,6 @@ export { parseMarkdown, getMarkdown, renderMarkdown };
 const KEEP_AS_IS: NormalizeOptions = { allowEmpty: true, allowEmptyString: true, trim: false };
 
 export const markdown: Syntax = {
-    parse: (source) => normalize(parseMarkdown(normalize({ text: source, entities: [] }, KEEP_AS_IS))),
+    parse: (source, options) => normalize(parseMarkdown(normalize({ text: source, entities: [] }, KEEP_AS_IS), options)),
     render: renderMarkdown,
 };

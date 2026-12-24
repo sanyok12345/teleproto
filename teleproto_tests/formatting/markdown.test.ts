@@ -10,6 +10,7 @@ type ParseCase = { line: number; markdown: string; entities?: EntityTuple[]; tex
 type RenderCase = { line: number; text: string; entities: EntityTuple[]; markdown: string; markdownEntities: EntityTuple[] };
 
 const FIX = { allowEmpty: true, allowEmptyString: true, trim: false } as const;
+const STRICT = { strict: true } as const;
 
 function plain(formatted: FormattedText) {
     return { text: formatted.text, entities: formatted.entities.map(fromEntity) };
@@ -18,12 +19,12 @@ function plain(formatted: FormattedText) {
 describe("parse_markdown_v3", () => {
     for (const c of fixtures.parseMarkdownV3 as ParseCase[]) {
         test(`#${c.line} ${JSON.stringify(c.markdown)}${c.entities ? " with entities" : ""}${c.fix ? " fixed" : ""}`, () => {
-            let parsed = parseMarkdown({ text: c.markdown, entities: (c.entities ?? []).map(toEntity) });
+            let parsed = parseMarkdown({ text: c.markdown, entities: (c.entities ?? []).map(toEntity) }, STRICT);
             if (c.fix) parsed = normalize(parsed, FIX);
             assert.deepEqual(plain(parsed), { text: c.text, entities: c.resultEntities });
             if (c.fix) {
                 const rendered = getMarkdown(parsed);
-                const reparsed = parseMarkdown(rendered);
+                const reparsed = parseMarkdown(rendered, STRICT);
                 assert.ok(
                     JSON.stringify(plain(rendered)) === JSON.stringify(plain(parsed)) ||
                         JSON.stringify(plain(reparsed)) === JSON.stringify(plain(parsed))
@@ -47,15 +48,15 @@ describe("parse_markdown_v3", () => {
             });
             let text = normalize({ text: str, entities }, FIX);
             for (;;) {
-                const parsed = normalize(parseMarkdown(text), FIX);
+                const parsed = normalize(parseMarkdown(text, STRICT), FIX);
                 if (JSON.stringify(plain(parsed)) === JSON.stringify(plain(text))) break;
                 text = parsed;
             }
-            assert.deepEqual(plain(parseMarkdown(text)), plain(text));
+            assert.deepEqual(plain(parseMarkdown(text, STRICT)), plain(text));
             const rendered = getMarkdown(text);
             assert.ok(
                 JSON.stringify(plain(rendered)) === JSON.stringify(plain(text)) ||
-                    JSON.stringify(plain(parseMarkdown(rendered))) === JSON.stringify(plain(text)),
+                    JSON.stringify(plain(parseMarkdown(rendered, STRICT))) === JSON.stringify(plain(text)),
                 JSON.stringify(plain(text))
             );
         }
@@ -92,6 +93,34 @@ describe("markdown syntax", () => {
         const text = "bold italic link plain";
         const entities: EntityTuple[] = [["Bold", 0, 4], ["Italic", 5, 6], ["TextUrl", 12, 4, "https://t.me/"], ["Underline", 17, 5], ["Url", 12, 4]];
         assert.equal(markdown.render({ text, entities: entities.map(toEntity) }), "**bold** __italic__ [link](https://t.me/) plain");
+    });
+
+    test("styles may contain code", () => {
+        const cases: [string, string, EntityTuple[]][] = [
+            ["**Use `npm install` first**", "Use npm install first", [["Bold", 0, 4], ["Code", 4, 11], ["Bold", 15, 6]]],
+            ["**`npm`**", "npm", [["Code", 0, 3]]],
+            ["**Run `a`** then **run `b`**", "Run a then run b", [["Bold", 0, 4], ["Code", 4, 1], ["Bold", 11, 4], ["Code", 15, 1]]],
+            ["__see `a` and `b`__ **c**", "see a and b c", [["Italic", 0, 4], ["Code", 4, 1], ["Italic", 5, 5], ["Code", 10, 1], ["Bold", 12, 1]]],
+            ["**x** **y `a` z** **w**", "x y a z w", [["Bold", 0, 1], ["Bold", 2, 2], ["Code", 4, 1], ["Bold", 5, 2], ["Bold", 8, 1]]],
+            ["**__a `b` c__**", "a b c", [["Bold", 0, 2], ["Italic", 0, 2], ["Code", 2, 1], ["Bold", 3, 2], ["Italic", 3, 2]]],
+            ["**top\n```js\nx\n```\nend**", "top\nx\n\nend", [["Bold", 0, 4], ["PreCode", 4, 2, "js"], ["Bold", 6, 4]]],
+            ["**see [t](t.me) `a`**", "see t a", [["Bold", 0, 4], ["TextUrl", 4, 1, "http://t.me/"], ["Bold", 4, 1], ["Bold", 5, 1], ["Code", 6, 1]]],
+        ];
+        for (const [source, text, entities] of cases) assert.deepEqual(plain(markdown.parse(source)), { text, entities }, source);
+    });
+
+    test("stray markers around code stay in the text", () => {
+        for (const source of ["2 ** 3 `a` 4 ** 5", "5** `a` **b", "**a `b` c", "a `b` c**", "**a `b` **c"]) {
+            const { text, entities } = plain(markdown.parse(source));
+            assert.equal(text, source.replaceAll("`", ""), source);
+            assert.deepEqual(entities.map(([type]) => type), ["Code"], source);
+        }
+        assert.deepEqual(plain(markdown.parse("a ** b `c` **d** e")), { text: "a ** b c d e", entities: [["Code", 7, 1], ["Bold", 9, 1]] });
+        assert.deepEqual(plain(markdown.parse("**a `b`** 2 ** 3")), { text: "a b 2 ** 3", entities: [["Bold", 0, 2], ["Code", 2, 1]] });
+    });
+
+    test("strict parsing does not join styles across code", () => {
+        assert.deepEqual(plain(markdown.parse("**Use `npm` first**", { strict: true })), { text: "**Use npm first**", entities: [["Code", 6, 3]] });
     });
 
     test("keeps nested and overlapping styles", () => {

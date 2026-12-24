@@ -4,6 +4,9 @@
     "description": "Modern Telegram MTProto client for Node.js, written in TypeScript",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
+    "files": [
+        "dist"
+    ],
     "exports": {
         ".": {
             "types": "./dist/index.d.ts",

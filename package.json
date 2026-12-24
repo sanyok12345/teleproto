@@ -1,7 +1,7 @@
 {
     "name": "teleproto",
     "version": "1.237.0",
-    "description": "Modern Telegram MTProto client for Node.js, written in TypeScript",
+    "description": "Telegram MTProto client for Node.js and browsers, written in TypeScript",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "files": [
@@ -548,16 +548,16 @@
         "telegram",
         "telegram-client",
         "telegram-api",
+        "telegram-bot",
+        "telegram-mtproto",
         "mtproto",
         "userbot",
         "typescript",
         "nodejs",
+        "browser",
         "gramjs",
         "gramjs-alternative",
-        "api",
-        "client",
-        "bot",
-        "library"
+        "bot"
     ],
     "homepage": "https://docs.teleproto.dev",
     "funding": {

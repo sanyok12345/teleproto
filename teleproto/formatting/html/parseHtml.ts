@@ -76,6 +76,11 @@ function decodeReference(text: string, pos: number): { code: number; end: number
     return { code, end: text[end] === ";" ? end + 1 : end };
 }
 
+function lenientName(source: string): string {
+    const name = toLowerAscii(source);
+    return name === "spoiler" ? "tg-spoiler" : name;
+}
+
 function applyAttribute(tag: string, name: string, value: string, into: Attributes): void {
     if (tag === "a" && name === "href") into.argument = value;
     else if (tag === "code" && name === "class" && value.startsWith("language-")) into.argument = value.slice(9);
@@ -349,7 +354,7 @@ class HtmlParser {
         const match = /^<\/([^\s>]*)\s*>/.exec(this.source.slice(begin));
         if (!match) return this.literal(begin);
         this.pos = begin + match[0].length;
-        const name = toLowerAscii(match[1]);
+        const name = lenientName(match[1]);
         const index = name ? this.open.map((tag) => tag.name).lastIndexOf(name) : this.open.length - 1;
         if (index < 0) return;
         const [tag] = this.open.splice(index, 1);
@@ -359,7 +364,7 @@ class HtmlParser {
     private lenientStartTag(begin: number): void {
         let i = begin + 1;
         while (i < this.source.length && !/[\s/>]/.test(this.source[i])) i++;
-        const name = toLowerAscii(this.source.slice(begin + 1, i));
+        const name = lenientName(this.source.slice(begin + 1, i));
         if (!/^[a-z][a-z0-9-]*$/.test(name)) return this.literal(begin);
         const tag = readAttributes(this.source, i);
         if (!tag) return this.literal(begin);

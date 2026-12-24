@@ -91,6 +91,13 @@ describe("lenient html", () => {
         });
     });
 
+    test("the spoiler tag of earlier versions still works", () => {
+        assert.deepEqual(parsed("<spoiler>secret</spoiler> text"), { text: "secret text", entities: [["Spoiler", 0, 6]] });
+        assert.throws(() => parseHtml("<spoiler>secret</spoiler>", { strict: true }), {
+            message: 'Unsupported start tag "spoiler" at byte offset 0',
+        });
+    });
+
     test("only the four named references Telegram knows are decoded", () => {
         assert.deepEqual(parsed("&lt;&gt;&amp;&quot;&nbsp;&mdash;&#8212;&#x2014;"), { text: '<>&"&nbsp;&mdash;——', entities: [] });
     });

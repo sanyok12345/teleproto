@@ -405,9 +405,11 @@ export class MessageBox {
         }
         const messages = [...byId.values()].sort((a, b) => a.id - b.id);
         const all = backfill ? collectEntities([...diff.users, ...backfill.users], [...diff.chats, ...backfill.chats]) : peers;
-        this.log?.warn(
-            `Channel ${channelId} difference is too long, delivering ${messages.length} recent messages and skipping to pts ${next}`,
-        );
+        const complete = backfill?.complete ?? covers(seen, top, messages);
+        const summary = `Channel ${channelId} difference is too long, delivering ${messages.length} recent messages and skipping to pts ${next}`;
+        if (complete) this.log?.info(summary);
+        else if (seen === undefined || top === undefined) this.log?.warn(summary);
+        else this.log?.warn(`${summary}, some messages from ${seen + 1} to ${top} may be lost`);
         const updates = this.emit(
             messages.map((message) => ({
                 update: new Api.UpdateNewChannelMessage({ message, pts: 0, ptsCount: 0 }),
@@ -418,7 +420,6 @@ export class MessageBox {
         );
         if (top) box.lastMessageId = Math.max(box.lastMessageId ?? 0, top);
         box.sequence.set(next);
-        const complete = backfill?.complete ?? covers(seen, top, messages);
         const gap = new UpdateGap({
             channelId: bigInt(channelId),
             previousPts: requestPts,

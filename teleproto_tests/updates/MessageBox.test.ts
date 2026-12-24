@@ -285,6 +285,29 @@ test("merges a backfill into a too long channel difference", () => {
     assert.equal(gap.complete, true);
 });
 
+test("logs a recovered channel gap as info and a lossy one as a warning", () => {
+    const lines: string[] = [];
+    const record = (level: string) => (text: string) => void lines.push(`${level}: ${text}`);
+    const box = new MessageBox({ log: { debug: record("debug"), info: record("info"), warn: record("warn") } });
+    box.setState(STATE);
+    box.process(short(channelMessage(7, 28, 50)));
+    box.process(short(channelMessage(8, 10, 50)));
+    box.seedChannel("9", 50);
+    const backfill = { messages: [message(29, channel(7))], users: [], chats: [], complete: true };
+    for (const id of ["7", "8", "9"]) {
+        box.requestChannel(id, true);
+        box.takeDue();
+        box.beginChannelDifference(id);
+        box.applyChannelDifference(id, 50, tooLong(Number(id), 400, 30, [message(30, channel(Number(id)))]), id === "7" ? backfill : undefined);
+        box.endChannelDifference(id);
+    }
+    assert.deepEqual(lines, [
+        "info: Channel 7 difference is too long, delivering 2 recent messages and skipping to pts 400",
+        "warn: Channel 8 difference is too long, delivering 1 recent messages and skipping to pts 400, some messages from 11 to 30 may be lost",
+        "warn: Channel 9 difference is too long, delivering 1 recent messages and skipping to pts 400",
+    ]);
+});
+
 test("retries and polls channels on their own deadlines", () => {
     const { box, clock } = started();
     box.seedChannel("7", 50);

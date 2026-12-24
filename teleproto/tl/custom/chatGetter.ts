@@ -1,6 +1,6 @@
 import type { Entity, EntityLike } from "../../define";
 import type { TelegramClient } from "../../client/TelegramClient";
-import { getPeerId } from "../../Utils";
+import { getMarkedId, getPeerId } from "../../Utils";
 import { Api } from "../api";
 import { returnBigInt } from "../../Helpers";
 
@@ -91,7 +91,7 @@ export class ChatGetter {
 
     get chatId() {
         return this._chatPeer
-            ? returnBigInt(getPeerId(this._chatPeer))
+            ? getMarkedId(this._chatPeer)
             : undefined;
     }
 

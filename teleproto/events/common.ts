@@ -178,9 +178,10 @@ export class EventCommon extends ChatGetter {
 
     _setClient(client: TelegramClient) {
         this._client = client;
-        if (this.chatId) {
+        const chatId = this.chatId;
+        if (chatId) {
             [this._chat, this._inputChat] = _getEntityPair(
-                this.chatId.toString(), this._entities, client._entityCache
+                chatId.toString(), this._entities, client._entityCache
             );
         }
     }

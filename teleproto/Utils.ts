@@ -1230,15 +1230,20 @@ export function getPeerId(peer: EntityLike, addMark = true): string {
         if (!addMark) return id.toString();
         return kind === Api.PeerChannel ? markChannelId(id) : peer.toString();
     }
+    if (peer instanceof Api.PeerUser || peer instanceof Api.InputPeerUser) return peer.userId.toString();
+    if (peer instanceof Api.User) return peer.id.toString();
     // Tell the user to use their client to resolve InputPeerSelf if we got one
     if (peer instanceof Api.InputPeerSelf) {
         _raiseCastFail(peer, "int (you might want to use client.get_peer_id)");
     }
 
-    try {
-        peer = getPeer(peer);
-    } catch (e) {
-        _raiseCastFail(peer, "int");
+    if (peer instanceof Api.Channel) return formatChannelId(peer.id, addMark);
+    if (!(peer instanceof Api.PeerChannel || peer instanceof Api.PeerChat)) {
+        try {
+            peer = getPeer(peer);
+        } catch (e) {
+            _raiseCastFail(peer, "int");
+        }
     }
     if (peer instanceof Api.PeerUser) {
         return peer.userId.toString();
@@ -1246,10 +1251,19 @@ export function getPeerId(peer: EntityLike, addMark = true): string {
         const chatId = resolveId(returnBigInt(peer.chatId))[0];
         return addMark ? chatId.negate().toString() : chatId.toString();
     } else if (typeof peer == "object" && "channelId" in peer) {
-        const channelId = resolveId(returnBigInt(peer.channelId))[0];
-        return addMark ? markChannelId(channelId) : channelId.toString();
+        return formatChannelId(peer.channelId, addMark);
     }
     _raiseCastFail(peer, "int");
+}
+
+function formatChannelId(value: bigInt.BigInteger, addMark: boolean): string {
+    const channelId = resolveId(returnBigInt(value))[0];
+    return addMark ? markChannelId(channelId) : channelId.toString();
+}
+
+/** @hidden */
+export function getMarkedId(peer: EntityLike): bigInt.BigInteger {
+    return peer instanceof Api.PeerUser ? returnBigInt(peer.userId) : returnBigInt(getPeerId(peer));
 }
 
 const CHANNEL_ID_OFFSET = bigInt("1000000000000");

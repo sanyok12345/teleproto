@@ -60,6 +60,16 @@ function toCachedPeer(peer: Api.TypeInputPeer): CachedPeer {
     return { kind: "raw", peer };
 }
 
+function cachedPeerOf(entity: unknown): CachedPeer {
+    if (entity instanceof Api.User && !entity.self && entity.accessHash != null && !entity.min) {
+        return { kind: "user", id: entity.id, hash: entity.accessHash };
+    }
+    if (entity instanceof Api.Channel && entity.accessHash != null && !entity.min) {
+        return { kind: "channel", id: entity.id, hash: entity.accessHash };
+    }
+    return toCachedPeer(getInputPeer(entity));
+}
+
 function buildInputPeer(cached: CachedPeer): Api.TypeInputPeer {
     switch (cached.kind) {
         case "self":
@@ -118,7 +128,8 @@ export class EntityCache {
         if (!this.enabled) return;
         for (const entity of collectEntities(entities)) {
             try {
-                this.write(getPeerId(entity as EntityLike), toCachedPeer(getInputPeer(entity)));
+                const peer = cachedPeerOf(entity);
+                this.write(getPeerId(entity as EntityLike), peer);
             } catch { }
         }
     }
@@ -173,7 +184,7 @@ export class EntityCache {
     private write(key: string, peer: CachedPeer): void {
         const segment = this.getSegment(key);
         segment.delete(key);
-        segment.set(key, { peer, writtenAt: Date.now() });
+        segment.set(key, { peer, writtenAt: this.ttl > 0 ? Date.now() : 0 });
         this.prune(segment);
     }
 
@@ -181,7 +192,7 @@ export class EntityCache {
         const segment = this.getSegment(key);
         const entry = segment.get(key);
         if (!entry) return undefined;
-        if (this.isExpired(key, entry, Date.now())) {
+        if (this.ttl > 0 && this.isExpired(key, entry, Date.now())) {
             segment.delete(key);
             return undefined;
         }
@@ -195,8 +206,8 @@ export class EntityCache {
     }
 
     private prune(segment: Map<string, CacheEntry>): void {
-        const now = Date.now();
         if (this.ttl > 0) {
+            const now = Date.now();
             for (const [key, entry] of segment) {
                 if (this.pinnedKeys.has(key)) continue;
                 if (!this.isExpired(key, entry, now)) break;
@@ -214,6 +225,8 @@ export class EntityCache {
 
     private find(item: PeerKey | undefined): CachedPeer | undefined {
         if (!this.enabled) return undefined;
+        const exact = item == undefined ? undefined : this.read(item.toString());
+        if (exact) return exact;
         for (const key of this.candidateKeys(item)) {
             const cached = this.read(key);
             if (cached) {

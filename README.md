@@ -1,16 +1,40 @@
 # teleproto
 
-Telegram MTProto client for servers and browsers, written in TypeScript.
+Telegram MTProto client for Node.js and browsers, written in TypeScript.
 
 [![npm](https://img.shields.io/npm/v/teleproto)](https://www.npmjs.com/package/teleproto)
+[![downloads](https://img.shields.io/npm/dw/teleproto)](https://www.npmjs.com/package/teleproto)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](./LICENSE)
 
 teleproto connects to Telegram the same way the official apps do and works as
-a user account or a bot: send and read messages, handle updates, transfer
-files, and call any Telegram API method with full types.
+a user account (a userbot) or a bot: send and read messages, handle updates,
+transfer files, and call any Telegram API method with full types.
 
-Forked from GramJS in 2025 and developed independently: see
-[Coming from GramJS](#coming-from-gramjs) for what changed.
+```ts
+for await (const message of client.iterMessages("durov", { limit: 100 })) {
+  console.log(message.id, message.text);
+}
+
+client.updates.on("newMessage", (update) => console.log(update.message));
+
+const me = await client.api.users.getFullUser({ id: "me" });
+```
+
+- Every method, update and error of the current Telegram schema is typed.
+- Updates missed while disconnected are fetched and marked.
+- Files go over several connections in parallel and through Telegram's CDNs.
+- Encryption runs in native code on Node.js, through
+  [cifrante](https://github.com/sanyok12345/cifrante).
+- Memory does not grow with the number of messages.
+
+The project began in 2025 as a fork of GramJS, which is now archived and
+[sends its users here](https://github.com/gram-js/gramjs). Updates,
+networking, file transfers and encryption have been rewritten since:
+[what is different](#what-it-means-in-production) and
+[how to switch](#coming-from-gramjs).
+
+Only need a bot? See
+[Bot API or MTProto](https://docs.teleproto.dev/concepts/bot-api-vs-mtproto).
 
 API reference: [ref.teleproto.dev](https://ref.teleproto.dev). Guides:
 [docs.teleproto.dev](https://docs.teleproto.dev). Questions:
@@ -20,17 +44,17 @@ API reference: [ref.teleproto.dev](https://ref.teleproto.dev). Guides:
 
 - [Install](#install)
 - [Quick start](#quick-start)
-- [Coming from GramJS](#coming-from-gramjs)
+- [Messages and files](#messages-and-files)
 - [Updates](#updates)
 - [Typed API](#typed-api)
 - [Errors](#errors)
-- [Transports](#transports)
 - [Keyboards](#keyboards)
 - [Rich messages](#rich-messages)
-- [Messages and files](#messages-and-files)
 - [Sessions](#sessions)
+- [Transports](#transports)
 - [Browser](#browser)
 - [Extending](#extending)
+- [Coming from GramJS](#coming-from-gramjs)
 - [Examples](#examples)
 - [Versioning](#versioning)
 - [Contributing](#contributing)
@@ -44,7 +68,8 @@ npm install teleproto
 
 Node.js 18+ and browsers through a bundler, with no polyfills (see
 [Browser](#browser)). TypeScript types included; works with both `import` and
-`require`.
+`require`. Nothing compiles on install: native encryption comes prebuilt for
+macOS, Linux and Windows, and other platforms use WebAssembly.
 
 ## Quick start
 
@@ -81,100 +106,25 @@ Bots log in with a token:
 await client.start({ botAuthToken: "123456:ABC..." });
 ```
 
-## Coming from GramJS
-
-teleproto keeps the GramJS API where it can, so most code compiles after an
-import swap. Some behavior is different, and teleproto covers parts of
-Telegram that GramJS does not. Read this before switching a running bot.
-
-### Switch the package
-
-```
-npm uninstall telegram && npm install teleproto
-```
-
-```diff
--import { TelegramClient } from "telegram";
--import { StringSession } from "telegram/sessions";
-+import { TelegramClient } from "teleproto";
-+import { StringSession } from "teleproto/sessions";
-```
-
-Then run `tsc --noEmit`: teleproto ships the current schema layer, which
-renames some fields and changes some request and result shapes, and the
-compiler points at each one.
-
-### Works as before
-
-- `client.invoke(new Api...)`, `client.addEventHandler` and event builders.
-- GramJS session strings: pass them to `StringSession`, no new login.
-- GramJS deep imports such as `teleproto/extensions/BinaryReader` or
-  `teleproto/network/connection/TCPObfuscated`.
-
-### API changes
-
-| GramJS | teleproto |
-| --- | --- |
-| `proxy: { ... }`, `networkSocket` | `transport: new SocksTransport(...)` and the other [transports](#transports) |
-| `useWSS: true` | `transport: new WebSocketTransport()` |
-| `sendReadAcknowledge(chat, { maxId })` | `markAsRead(chat, maxId)` |
-| `err.errorMessage === "SESSION_REVOKED"` | `err instanceof errors.SessionRevokedError` or [`errors.handle`](#errors) |
-| `Button.inline(...)` rows | `new InlineKeyboard().callback(...)` (`Button` still works) |
-
-`proxy` and `networkSocket` still work but are deprecated. Layer 229 merged
-the keyboard button classes into `KeyboardButton` and `KeyboardInlineButton`
-with a `type`, so code that matched the old classes needs the new shape:
+## Messages and files
 
 ```ts
-if (button instanceof Api.KeyboardInlineButton) {
-  if (button.type instanceof Api.InlineButtonTypeCallback) handle(button.type.data);
-  if (button.type instanceof Api.InlineButtonTypeUrl) open(button.type.url);
-}
+await client.sendMessage("me", { message: "**hello** from teleproto" });
+
+await client.sendFile("me", { file: "./photo.jpg", caption: "a photo" });
+
+const [message] = await client.getMessages("me", { limit: 1 });
+const bytes = await client.downloadMedia(message);
 ```
 
-### Behavior changes
+Text is parsed as Markdown by default; use `parseMode: "html"` per call or
+`client.setParseMode("html")`. In the browser, pass files as `Buffer`, `Blob`
+or `File` instead of paths.
 
-- **Missed updates arrive after a restart.** With `StoreSession`, or a
-  session that persists `setUpdateState`, the client resumes from the saved
-  state and delivers what it missed while offline, marked `update.missed`.
-  Filter them in middleware or pass `catchUp: false` to skip them.
-- **Handler order.** `addEventHandler` handlers run first, then the
-  `client.updates` chain.
-- **Channels you have not joined** send updates only through
-  `client.updates.watch`.
-- **Errors are classes.** Every Telegram error has its own class, so a dead
-  session at `start()` throws `AuthKeyUnregisteredError` or
-  `SessionRevokedError`, a restricted account throws the `Frozen*` errors,
-  and slow mode throws `SlowModeWaitError` with `seconds`.
-- **Files** go over several connections in parallel and through Telegram's
-  CDNs, and message media downloads refresh expired file references on
-  their own.
-- **The peer cache in memory is bounded** to 4096 users and 4096 chats by
-  default; older peers are read back from the session. `entityCache` sets
-  the limit.
-- **Connections are checked by ping.** A dead link is dropped and redialed,
-  and after a sleep or a frozen background tab the client first checks the
-  link with a ping instead of reconnecting blindly.
-- **Browsers** need no polyfills, and the client picks `WebSocketTransport`
-  on its own.
-
-### What teleproto adds
-
-- The `client.updates` chain with schema names, filters and `watch`.
-- Control over missed updates: `update.missed`, `catchUp`, and `"gap"`
-  updates with optional history backfill.
-- Typed error handling with `errors.handle` and `errors.match`.
-- `client.api`: every method as a typed call.
-- Sign-in flows Telegram added later: login email (`emailAddress`,
-  `emailVerification`), reCAPTCHA (`reCaptchaCallback`) and
-  [passkeys](#passkeys).
-- MTProxy with fake-TLS secrets, SOCKS, HTTP and WebSocket transports, and
-  [your own](#custom-transport).
-- Keyboard builders with button styles.
-- Rich messages built with `RichContent` and the `Rich` text helpers.
-- Perfect forward secrecy for file transfers (`pfs`) and Telegram's test
-  servers (`testServers`).
-- A release for every schema layer: `1.232.x` is layer 232.
+Transfers run in parallel over several connections to the file's data
+center and use Telegram's CDNs; downloads of message media refresh expired
+file references on their own. `downloadPool` and `maxConcurrentDownloads`
+tune them.
 
 ## Updates
 
@@ -209,9 +159,10 @@ const stop = client.updates.watch("durov", (update) => console.log(update.messag
 ```
 
 Updates missed while offline or during a reconnect arrive with
-`update.missed` set, so handlers decide what to do with them. `catchUp: false`
-in the client options skips them at start instead, like the Bot API's
-`drop_pending_updates`.
+`update.missed` set, so handlers decide what to do with them. After a restart
+this needs a session that keeps the update state, such as
+[`StoreSession`](#sessions). `catchUp: false` in the client options skips them
+at start instead, like the Bot API's `drop_pending_updates`.
 
 ```ts
 client.updates.use((update, next) => (update.missed ? undefined : next()));
@@ -321,29 +272,6 @@ and so on), all extending `RPCError` with `code` and `errorMessage`. An error
 newer than your teleproto version falls back to that base class, with the
 exact server string in `errorMessage`.
 
-## Transports
-
-`transport` routes every connection, file transfers included:
-
-```ts
-import { MTProxyTransport } from "teleproto";
-
-new TelegramClient(session, apiId, apiHash, {
-  transport: new MTProxyTransport({ host: "proxy.example.com", port: 443, secret: "ee..." }),
-});
-```
-
-| Transport | Route |
-| --- | --- |
-| `TcpTransport` | direct TCP, the Node.js default |
-| `WebSocketTransport` | secure WebSocket, the browser default |
-| `MTProxyTransport` | MTProxy, including fake-TLS `ee` secrets |
-| `SocksTransport` | SOCKS4 or SOCKS5 proxy |
-| `HttpProxyTransport` | HTTP `CONNECT` proxy |
-| `WebProxyTransport` | Telegram WEB relay, experimental |
-
-Your own route: see [Custom transport](#custom-transport).
-
 ## Keyboards
 
 Keyboards are built by chaining:
@@ -393,26 +321,6 @@ Every page block of the schema is reachable: `block()` takes raw blocks,
 including plain objects with `_`. Telegram can also parse the content itself:
 `Rich.markdown("# Title")` or `Rich.html("<h1>Title</h1>")`.
 
-## Messages and files
-
-```ts
-await client.sendMessage("me", { message: "**hello** from teleproto" });
-
-await client.sendFile("me", { file: "./photo.jpg", caption: "a photo" });
-
-const [message] = await client.getMessages("me", { limit: 1 });
-const bytes = await client.downloadMedia(message);
-```
-
-Text is parsed as Markdown by default; use `parseMode: "html"` per call or
-`client.setParseMode("html")`. In the browser, pass files as `Buffer`, `Blob`
-or `File` instead of paths.
-
-Transfers run in parallel over several connections to the file's data
-center and use Telegram's CDNs; downloads of message media refresh expired
-file references on their own. `downloadPool` and `maxConcurrentDownloads`
-tune them.
-
 ## Sessions
 
 - `StringSession`: one string you store yourself.
@@ -438,6 +346,29 @@ alone can fail until the client sees its access hash again.
 ```ts
 const session = new StringSession(savedSession, { maxEntities: 8192 });
 ```
+
+## Transports
+
+`transport` routes every connection, file transfers included:
+
+```ts
+import { MTProxyTransport } from "teleproto";
+
+new TelegramClient(session, apiId, apiHash, {
+  transport: new MTProxyTransport({ host: "proxy.example.com", port: 443, secret: "ee..." }),
+});
+```
+
+| Transport | Route |
+| --- | --- |
+| `TcpTransport` | direct TCP, the Node.js default |
+| `WebSocketTransport` | secure WebSocket, the browser default |
+| `MTProxyTransport` | MTProxy, including fake-TLS `ee` secrets |
+| `SocksTransport` | SOCKS4 or SOCKS5 proxy |
+| `HttpProxyTransport` | HTTP `CONNECT` proxy |
+| `WebProxyTransport` | Telegram WEB relay, experimental |
+
+Your own route: see [Custom transport](#custom-transport).
 
 ## Browser
 
@@ -602,6 +533,115 @@ client.setParseMode({
   unparse: (text) => text,
 });
 ```
+
+## Coming from GramJS
+
+GramJS is archived, and its README and npm page send users to teleproto. The
+API is kept where it can be, so most code compiles after an import swap. Some
+behavior is different, and teleproto covers parts of Telegram that GramJS does
+not. Read this before switching a running bot; the
+[migration guide](https://docs.teleproto.dev/migrating-from-gramjs) goes step
+by step.
+
+### What it means in production
+
+The compatible API is the smaller part of the project. These are the places
+where a client that runs for weeks behaves differently:
+
+| | GramJS 2.26.22 | teleproto |
+| --- | --- | --- |
+| Updates missed while disconnected | lost, `catchUp()` is an empty stub | fetched, marked `update.missed` |
+| Known users and chats in `StringSession` | a new record with every update, never freed | one record per peer |
+| Telegram's CDNs | not supported | used for downloads, every part verified |
+| File reference expires while message media downloads | the download fails | refreshed, the download goes on |
+| Large downloads | one request at a time | parallel, over several connections |
+| Encryption on Node.js | JavaScript | native code |
+| Telegram schema | layer 198, February 2025 | the current layer |
+
+### Switch the package
+
+```
+npm uninstall telegram && npm install teleproto
+```
+
+```diff
+-import { TelegramClient } from "telegram";
+-import { StringSession } from "telegram/sessions";
++import { TelegramClient } from "teleproto";
++import { StringSession } from "teleproto/sessions";
+```
+
+Then run `tsc --noEmit`: teleproto ships the current schema layer, which
+renames some fields and changes some request and result shapes, and the
+compiler points at each one.
+
+### Works as before
+
+- `client.invoke(new Api...)`, `client.addEventHandler` and event builders.
+- GramJS session strings: pass them to `StringSession`, no new login.
+- GramJS deep imports such as `teleproto/extensions/BinaryReader` or
+  `teleproto/network/connection/TCPObfuscated`.
+
+### API changes
+
+| GramJS | teleproto |
+| --- | --- |
+| `proxy: { ... }`, `networkSocket` | `transport: new SocksTransport(...)` and the other [transports](#transports) |
+| `useWSS: true` | `transport: new WebSocketTransport()` |
+| `sendReadAcknowledge(chat, { maxId })` | `markAsRead(chat, maxId)` |
+| `err.errorMessage === "SESSION_REVOKED"` | `err instanceof errors.SessionRevokedError` or [`errors.handle`](#errors) |
+| `Button.inline(...)` rows | `new InlineKeyboard().callback(...)` (`Button` still works) |
+
+`proxy` and `networkSocket` still work but are deprecated. Layer 229 merged
+the keyboard button classes into `KeyboardButton` and `KeyboardInlineButton`
+with a `type`, so code that matched the old classes needs the new shape:
+
+```ts
+if (button instanceof Api.KeyboardInlineButton) {
+  if (button.type instanceof Api.InlineButtonTypeCallback) handle(button.type.data);
+  if (button.type instanceof Api.InlineButtonTypeUrl) open(button.type.url);
+}
+```
+
+### Behavior changes
+
+- **Missed updates arrive after a restart.** With `StoreSession`, or a
+  session that persists `setUpdateState`, the client resumes from the saved
+  state and delivers what it missed while offline, marked `update.missed`.
+  Filter them in middleware or pass `catchUp: false` to skip them.
+- **Handler order.** `addEventHandler` handlers run first, then the
+  `client.updates` chain.
+- **Channels you have not joined** send updates only through
+  `client.updates.watch`.
+- **Errors are classes.** Every Telegram error has its own class, so a dead
+  session at `start()` throws `AuthKeyUnregisteredError` or
+  `SessionRevokedError`, a restricted account throws the `Frozen*` errors,
+  and slow mode throws `SlowModeWaitError` with `seconds`.
+- **The peer cache in memory is bounded** to 4096 users and 4096 chats by
+  default; older peers are read back from the session. `entityCache` sets
+  the limit.
+- **Connections are checked by ping.** A dead link is dropped and redialed,
+  and after a sleep or a frozen background tab the client first checks the
+  link with a ping instead of reconnecting blindly.
+- **Browsers** need no polyfills, and the client picks `WebSocketTransport`
+  on its own.
+
+### What teleproto adds
+
+- The `client.updates` chain with schema names, filters and `watch`.
+- `"gap"` updates with optional history backfill.
+- Typed error handling with `errors.handle` and `errors.match`.
+- `client.api`: every method as a typed call.
+- Sign-in flows Telegram added later: login email (`emailAddress`,
+  `emailVerification`), reCAPTCHA (`reCaptchaCallback`) and
+  [passkeys](#passkeys).
+- MTProxy with fake-TLS secrets, SOCKS, HTTP and WebSocket transports, and
+  [your own](#custom-transport).
+- Keyboard builders with button styles.
+- Rich messages built with `RichContent` and the `Rich` text helpers.
+- Perfect forward secrecy for file transfers (`pfs`) and Telegram's test
+  servers (`testServers`).
+- A release for every schema layer: `1.232.x` is layer 232.
 
 ## Examples
 

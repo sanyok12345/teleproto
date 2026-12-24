@@ -1209,11 +1209,11 @@ export function getPeer(peer: EntityLike | any) {
 
  This "mark" comes from the "bot api" format, and with it the peer type
  can be identified back. User ID is left unmodified, chat ID is negated,
- and channel ID is prefixed with -100:
+ and channel ID is added to 1000000000000 and negated:
 
  * ``userId``
  * ``-chatId``
- * ``-100channel_id``
+ * ``-(1000000000000 + channelId)``
 
  The original ID and the peer type class can be returned with
  a call to :meth:`resolve_id(marked_id)`.
@@ -1226,7 +1226,9 @@ export function getPeerId(peer: EntityLike, addMark = true): string {
     }
     // First we assert it's a Peer TLObject, or early return for integers
     if (bigInt.isInstance(peer)) {
-        return addMark ? peer.toString() : resolveId(peer)[0].toString();
+        const [id, kind] = resolveId(peer);
+        if (!addMark) return id.toString();
+        return kind === Api.PeerChannel ? markChannelId(id) : peer.toString();
     }
     // Tell the user to use their client to resolve InputPeerSelf if we got one
     if (peer instanceof Api.InputPeerSelf) {
@@ -1245,9 +1247,17 @@ export function getPeerId(peer: EntityLike, addMark = true): string {
         return addMark ? chatId.negate().toString() : chatId.toString();
     } else if (typeof peer == "object" && "channelId" in peer) {
         const channelId = resolveId(returnBigInt(peer.channelId))[0];
-        return addMark ? "-100" + channelId.toString() : channelId.toString();
+        return addMark ? markChannelId(channelId) : channelId.toString();
     }
     _raiseCastFail(peer, "int");
+}
+
+const CHANNEL_ID_OFFSET = bigInt("1000000000000");
+const MIN_MARKED_ID = bigInt("-4000000000000");
+const LEGACY_CHANNEL_MARK = /^-100([1-9]\d*)$/;
+
+function markChannelId(channelId: bigInt.BigInteger): string {
+    return channelId.add(CHANNEL_ID_OFFSET).negate().toString();
 }
 
 /**
@@ -1264,15 +1274,12 @@ export function resolveId(
         return [markedId, Api.PeerUser];
     }
 
-    // There have been report of chat IDs being 10000xyz, which means their
-    // marked version is -10000xyz, which in turn looks like a channel but
-    // it becomes 00xyz (= xyz). Hence, we must assert that there are only
-    // two zeroes.
-    const m = markedId.toString().match(/-100([^0]\d*)/);
-    if (m) {
-        return [bigInt(m[1]), Api.PeerChannel];
+    const id = markedId.negate();
+    if (id.lesserOrEquals(CHANNEL_ID_OFFSET)) {
+        return [id, Api.PeerChat];
     }
-    return [markedId.negate(), Api.PeerChat];
+    const legacy = markedId.lesser(MIN_MARKED_ID) ? LEGACY_CHANNEL_MARK.exec(markedId.toString()) : null;
+    return [legacy ? bigInt(legacy[1]) : id.minus(CHANNEL_ID_OFFSET), Api.PeerChannel];
 }
 
 /**

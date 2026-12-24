@@ -1988,7 +1988,9 @@ export async function getMessageByLink(
         throw new Error(`Cannot parse message link: ${link}`);
     }
     const peer = await client.getInputEntity(
-        parsed.channelId != undefined ? "-100" + parsed.channelId : parsed.username!
+        parsed.channelId != undefined
+            ? getPeerId(new Api.PeerChannel({ channelId: bigInt(parsed.channelId) }))
+            : parsed.username!
     );
     if (parsed.comment != undefined) {
         const discussion = await getCommentData(client, peer, parsed.msgId);

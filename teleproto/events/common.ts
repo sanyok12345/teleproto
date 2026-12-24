@@ -30,7 +30,7 @@ export async function _intoIdSet(
         ) {
             chat = returnBigInt(chat);
             if (chat.lesser(0)) {
-                result.add(chat.toString());
+                result.add(getPeerId(chat));
             } else {
                 result.add(
                     getPeerId(

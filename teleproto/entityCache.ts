@@ -227,10 +227,13 @@ export class EntityCache {
         if (item == undefined) {
             throw new Error("No cached entity for the given key");
         }
-        const id = returnBigInt(item).toString();
-        yield id;
-        if (id.startsWith("-")) return;
+        const id = returnBigInt(item);
+        yield id.toString();
+        if (id.isNegative()) {
+            yield getPeerId(id);
+            return;
+        }
         yield "-" + id;
-        yield "-100" + id;
+        yield getPeerId(new Api.PeerChannel({ channelId: id }));
     }
 }

@@ -3,6 +3,8 @@ import type { StoredUpdateState } from "./Abstract";
 import { AuthKey } from "../crypto/AuthKey";
 import bigInt from "big-integer";
 import { Buffer, fs, storage } from "../platform";
+import { Api } from "../tl";
+import { getPeerId, resolveId } from "../Utils";
 
 class JsonStore {
     constructor(private readonly area: Storage) {}
@@ -197,10 +199,20 @@ export class StoreSession extends MemorySession {
         id: string | bigInt.BigInteger,
         exact: boolean = true
     ): any {
-        const row = this.store.get(this.sessionName + id.toString());
-        if (row || exact) return row;
-        return this.store.get(this.sessionName + "-" + id)
-            ?? this.store.get(this.sessionName + "-100" + id);
+        const key = id.toString();
+        const row = this.store.get(this.sessionName + key);
+        if (row) return row;
+        if (key.startsWith("-")) {
+            const [channelId, kind] = resolveId(bigInt(key));
+            return kind === Api.PeerChannel ? this.getChannelRow(channelId) : row;
+        }
+        if (exact) return row;
+        return this.store.get(this.sessionName + "-" + key) ?? this.getChannelRow(bigInt(key));
+    }
+
+    private getChannelRow(channelId: bigInt.BigInteger): any {
+        return this.store.get(this.sessionName + getPeerId(new Api.PeerChannel({ channelId })))
+            ?? this.store.get(this.sessionName + "-100" + channelId);
     }
 
     getEntityRowsByPhone(phone: string) {

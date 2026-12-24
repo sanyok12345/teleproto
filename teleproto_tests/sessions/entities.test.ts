@@ -10,6 +10,7 @@ const user = (id: number, hash = 10) => new Api.User({
 });
 const chat = (id: number) => new Api.ChatEmpty({ id: bigInt(id) });
 const channel = (id: number) => new Api.InputPeerChannel({ channelId: bigInt(id), accessHash: bigInt(15) });
+const channelMark = (id: number) => String(-1000000000000 - id);
 
 afterEach(() => {
     vi.useRealTimers();
@@ -24,7 +25,7 @@ test("evicts the least recently read peer in each segment independently", () => 
     expect(cache.has(2)).toBe(false);
     expect(cache.has(-7)).toBe(false);
     expect(cache.get(1)).toBeInstanceOf(Api.InputPeerUser);
-    expect(cache.get(-1008)).toBeInstanceOf(Api.InputPeerChannel);
+    expect(cache.get(channelMark(8))).toBeInstanceOf(Api.InputPeerChannel);
 });
 
 test("expiration is measured from writes and pinned peers survive until unpinned", () => {
@@ -60,10 +61,10 @@ test("marked IDs cannot access or delete peers of a different kind", () => {
     cache.add([channel(7)]);
     expect(cache.has(-7)).toBe(false);
     expect(cache.delete(-7)).toBe(false);
-    expect(cache.get(-1007)).toBeInstanceOf(Api.InputPeerChannel);
-    expect(cache.delete(-1007)).toBe(true);
+    expect(cache.get(channelMark(7))).toBeInstanceOf(Api.InputPeerChannel);
+    expect(cache.delete(channelMark(7))).toBe(true);
     cache.add([chat(7)]);
-    expect(cache.has(-1007)).toBe(false);
+    expect(cache.has(channelMark(7))).toBe(false);
     expect(cache.get(7)).toBeInstanceOf(Api.InputPeerChat);
 });
 
@@ -72,7 +73,7 @@ test("unmarked IDs consistently prefer users, then chats, then channels", () => 
     session.processEntities([channel(7), chat(7), user(7)]);
     expect(session.getInputEntity(7)).toBeInstanceOf(Api.InputPeerUser);
     expect(session.getInputEntity("-7")).toBeInstanceOf(Api.InputPeerChat);
-    expect(session.getInputEntity("-1007")).toBeInstanceOf(Api.InputPeerChannel);
+    expect(session.getInputEntity(channelMark(7))).toBeInstanceOf(Api.InputPeerChannel);
     expect(session.getEntityRowsById("7", false)?.[0]).toBe("7");
 });
 
@@ -110,7 +111,7 @@ for (const makeSession of [
         expect(session.getEntityRowsByPhone("999002")).toBeUndefined();
         expect(session.getEntityRowsByName("Name2")).toBeUndefined();
         expect((session.getInputEntity(1) as Api.InputPeerUser).accessHash.eq(99)).toBe(true);
-        expect(session.getInputEntity("-1007")).toBeInstanceOf(Api.InputPeerChannel);
+        expect(session.getInputEntity(channelMark(7))).toBeInstanceOf(Api.InputPeerChannel);
         session.delete();
         expect(session.getEntityRowsById("1")).toBeUndefined();
     });
@@ -134,7 +135,7 @@ test("cache and session accept single peers and lists in one response", () => {
     const session = new MemorySession();
     cache.add(response);
     session.processEntities(response);
-    for (const key of ["1", "-2", "-1003", "4", "-5"]) {
+    for (const key of ["1", "-2", channelMark(3), "4", "-5"]) {
         expect(cache.get(key).getBytes()).toEqual(session.getInputEntity(key).getBytes());
     }
     expect(cache.size).toBe(5);

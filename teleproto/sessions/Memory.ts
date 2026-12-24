@@ -237,8 +237,11 @@ export class MemorySession extends Session {
     getEntityRowsById(id: string | bigInt.BigInteger, exact = true) {
         const key = exact ? id.toString() : returnBigInt(id).toString();
         let row = this._entities.get(key);
-        if (!row && !exact && !key.startsWith("-")) {
-            row = this._entities.get("-" + key) ?? this._entities.get("-100" + key);
+        if (!row && !exact) {
+            row = key.startsWith("-")
+                ? this._entities.get(getPeerId(key))
+                : this._entities.get("-" + key) ??
+                  this._entities.get(getPeerId(new Api.PeerChannel({ channelId: returnBigInt(key) })));
         }
         if (row) return [row[0], row[1]];
     }

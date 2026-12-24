@@ -3,7 +3,6 @@ import bigInt = require("big-integer");
 import type { AuthKey } from "../../crypto/AuthKey";
 import {
     generateRandomLong,
-    readBigIntFromBuffer,
     readBufferFromBigInt,
     toSignedLittleBuffer,
 } from "../../Helpers";
@@ -32,6 +31,14 @@ export class InvalidAuthKeyError extends SecurityError {
 const PADDED_SIZES = [64, 128, 192, 256, 384, 512, 768, 1024, 1280];
 const MAX_MESSAGE_AGE_S = 300;
 const MAX_MESSAGE_LEAD_S = 30;
+const JOINED_HASH_LIMIT = 16 * 1024;
+
+const hashInput = Buffer.allocUnsafe(52);
+
+function sha256(prefix: Buffer, data: Buffer): Buffer {
+    if (data.length > JOINED_HASH_LIMIT) return crypto.createHash("sha256").update(prefix).update(data).digest();
+    return crypto.hash("sha256", Buffer.concat([prefix, data], prefix.length + data.length));
+}
 
 function paddedSize(size: number, randomPadding: boolean): number {
     if (randomPadding) return (size + crypto.randomInt(256) + 12 + 15) & ~15;
@@ -50,6 +57,8 @@ export class SessionState {
     private id = bigInt.zero;
     private sequence = 0;
     #lastMsgId = 0n;
+    private keyId?: bigInt.BigInteger;
+    private keyIdBytes: Buffer = Buffer.alloc(0);
     private readonly receivedIds = new ReceivedIdsManager();
 
     constructor(
@@ -75,10 +84,22 @@ export class SessionState {
         this.receivedIds.clear();
     }
 
+    private encodeKeyId(keyId: bigInt.BigInteger): Buffer {
+        if (keyId !== this.keyId) {
+            this.keyIdBytes = readBufferFromBigInt(keyId, 8);
+            this.keyId = keyId;
+        }
+        return this.keyIdBytes;
+    }
+
     private calcKey(authKey: Buffer, msgKey: Buffer, client: boolean): { key: Buffer; iv: Buffer } {
         const x = client ? 0 : 8;
-        const a = crypto.createHash("sha256").update(msgKey).update(authKey.subarray(x, x + 36)).digest();
-        const b = crypto.createHash("sha256").update(authKey.subarray(x + 40, x + 76)).update(msgKey).digest();
+        msgKey.copy(hashInput, 0);
+        authKey.copy(hashInput, 16, x, x + 36);
+        const a = crypto.hash("sha256", hashInput);
+        authKey.copy(hashInput, 0, x + 40, x + 76);
+        msgKey.copy(hashInput, 36);
+        const b = crypto.hash("sha256", hashInput);
         const key = Buffer.allocUnsafe(32);
         a.copy(key, 0, 0, 8);
         b.copy(key, 8, 8, 24);
@@ -131,9 +152,9 @@ export class SessionState {
         data.copy(plain, 16);
         crypto.randomFill(plain, 16 + data.length, padLen);
 
-        const msgKey = crypto.createHash("sha256").update(authKey.subarray(88, 120)).update(plain).digest().subarray(8, 24);
+        const msgKey = sha256(authKey.subarray(88, 120), plain).subarray(8, 24);
         const { iv, key } = this.calcKey(authKey, msgKey, true);
-        readBufferFromBigInt(keyId, 8).copy(packet, 0);
+        this.encodeKeyId(keyId).copy(packet, 0);
         msgKey.copy(packet, 8);
         const ige = new IGE(key, iv);
         ige.encryptIge(plain, plain);
@@ -144,8 +165,8 @@ export class SessionState {
     async decryptMessageData(body: Buffer): Promise<TLMessage> {
         if (!this.authKey) throw new Error("Auth key unset");
         if (body.length < 8) throw new InvalidBufferError(body);
-        const keyId = readBigIntFromBuffer(body.subarray(0, 8));
-        if (!this.authKey.keyId || keyId.neq(this.authKey.keyId)) throw new InvalidAuthKeyError();
+        const keyId = this.authKey.keyId;
+        if (!keyId || this.encodeKeyId(keyId).compare(body, 0, 8) !== 0) throw new InvalidAuthKeyError();
         const authKey = this.authKey.getKey();
         if (!authKey) throw new InvalidAuthKeyError();
         if (body.length < 24 + 32 || (body.length - 24) % 16) throw new SecurityError("Invalid encrypted payload length");
@@ -157,7 +178,7 @@ export class SessionState {
         const plain = ige.decryptIge(encrypted, encrypted);
         ige.dispose();
 
-        const ourKey = crypto.createHash("sha256").update(authKey.subarray(96, 128)).update(plain).digest();
+        const ourKey = sha256(authKey.subarray(96, 128), plain);
         if (!msgKey.equals(ourKey.subarray(8, 24))) {
             throw new SecurityError("Received msg_key doesn't match with expected one");
         }

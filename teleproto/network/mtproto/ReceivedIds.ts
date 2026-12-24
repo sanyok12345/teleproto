@@ -7,6 +7,7 @@ export type RegisterResult = "success" | "duplicate" | "tooOld";
 
 export class ReceivedIdsManager {
     readonly #ids: bigint[] = [];
+    #start = 0;
 
     registerMsgId(msgId: bigInt.BigInteger): RegisterResult {
         const id = toNativeBigInt(msgId);
@@ -14,7 +15,7 @@ export class ReceivedIdsManager {
         if (this.#ids[idx] === id) {
             return "duplicate";
         }
-        if (this.#ids.length >= ID_BUFFER_SIZE && id < this.#ids[0]) {
+        if (this.#ids.length - this.#start >= ID_BUFFER_SIZE && id < this.#ids[this.#start]) {
             return "tooOld";
         }
         if (idx === this.#ids.length) this.#ids.push(id);
@@ -29,17 +30,21 @@ export class ReceivedIdsManager {
     }
 
     shrink(): void {
-        while (this.#ids.length > ID_BUFFER_SIZE) this.#ids.shift();
+        this.#start = Math.max(this.#start, this.#ids.length - ID_BUFFER_SIZE);
+        if (this.#start < ID_BUFFER_SIZE) return;
+        this.#ids.splice(0, this.#start);
+        this.#start = 0;
     }
 
     clear(): void {
         this.#ids.length = 0;
+        this.#start = 0;
     }
 
     private lowerBound(msgId: bigint): number {
-        let lo = 0;
+        let lo = this.#start;
         let hi = this.#ids.length;
-        if (hi && this.#ids[hi - 1] < msgId) return hi;
+        if (hi > lo && this.#ids[hi - 1] < msgId) return hi;
         while (lo < hi) {
             const mid = (lo + hi) >>> 1;
             if (this.#ids[mid] < msgId) lo = mid + 1;

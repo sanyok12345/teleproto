@@ -12,6 +12,10 @@ export function isWellFormed(text: string): boolean {
     return !LONE_SURROGATE.test(text);
 }
 
+export function toWellFormed(text: string): string {
+    return isWellFormed(text) ? text : text.replace(new RegExp(LONE_SURROGATE, "g"), "\ufffd");
+}
+
 export function utf8Width(code: number): number {
     if (code < 0x80) return 1;
     if (code < 0x800) return 2;

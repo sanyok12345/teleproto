@@ -1,7 +1,7 @@
 import { FormattingError } from "../FormattingError";
 import type { FormattedText, TextEntity } from "../model";
 import { MAX_ENTITY_RANGE, MAX_TEXT_BYTES, entityEnd, sortEntities, withRange } from "../rules";
-import { isWellFormed, utf8Length } from "../unicode";
+import { toWellFormed, utf8Length } from "../unicode";
 import { findEntities, findMediaTimestampEntities } from "../detect";
 import { fixEntities, mergeFoundEntities, removeEmptyEntities } from "./nesting";
 import { cleanText, cleanTextWithEntities } from "./sanitize";
@@ -48,13 +48,13 @@ function trimText(text: string, input: TextEntity[], last: number): FormattedTex
 
 export function normalize(input: FormattedText, options: NormalizeOptions = {}): FormattedText {
     const { allowEmpty = true, allowEmptyString = false, trim = true } = options;
-    if (!isWellFormed(input.text)) throw new FormattingError("Strings must be encoded in UTF-8");
+    const source = toWellFormed(input.text);
     let cleaned: { text: string; entities: TextEntity[] };
     if (input.entities.length) {
         checkRanges(input.entities);
-        cleaned = cleanTextWithEntities(input.text, fixEntities(removeEmptyEntities(input.entities)));
+        cleaned = cleanTextWithEntities(source, fixEntities(removeEmptyEntities(input.entities)));
     } else {
-        cleaned = { text: cleanText(input.text), entities: [] };
+        cleaned = { text: cleanText(source), entities: [] };
     }
     const last = lastVisibleIndex(cleaned.text);
     if (last < 0) {

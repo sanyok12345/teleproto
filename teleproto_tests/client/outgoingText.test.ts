@@ -28,6 +28,22 @@ test("text without a parse mode is cleaned and trimmed", async () => {
     await expect(send({ message: "  **raw**\r\n\u0001x \n", parseMode: false })).resolves.toEqual(["**raw**\n x", []]);
 });
 
+test("a text cut inside an emoji is still sent", async () => {
+    const { send } = sender();
+    await expect(send({ message: "**cut** 🙂".slice(0, -1) })).resolves.toEqual(["cut \ufffd", [["Bold", 0, 3]]]);
+    await expect(send({ message: "<b>cut 🙂".slice(0, -1), parseMode: "html" })).resolves.toEqual(["cut \ufffd", [["Bold", 0, 5]]]);
+    await expect(send({ message: "cut 🙂".slice(0, -1), formattingEntities: [new Api.MessageEntityBold(at(0, 3))] })).resolves.toEqual([
+        "cut \ufffd", [["Bold", 0, 3]],
+    ]);
+});
+
+test("a number is sent as text", async () => {
+    const { send } = sender();
+    for (const parseMode of [undefined, "html", false] as const) {
+        await expect(send({ message: 5 as unknown as string, parseMode })).resolves.toEqual(["5", []]);
+    }
+});
+
 test("caller entities follow the trimmed text and are repaired", async () => {
     const { send } = sender();
     const formattingEntities = [

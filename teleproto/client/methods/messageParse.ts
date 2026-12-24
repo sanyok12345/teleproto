@@ -95,18 +95,19 @@ export async function _parseMessageText(
     message: string,
     parseMode: false | string | ParseInterface
 ): Promise<[string, Api.TypeMessageEntity[]]> {
+    const source = typeof message === "string" ? message : String(message ?? "");
     if (parseMode == false) {
-        return _prepareText(client, message, []);
+        return _prepareText(client, source, []);
     }
     if (parseMode == undefined) {
         if (client.parseMode == undefined) {
-            return _prepareText(client, message, []);
+            return _prepareText(client, source, []);
         }
         parseMode = client.parseMode;
     } else if (typeof parseMode === "string") {
         parseMode = client._sanitizeParseMode(parseMode);
     }
-    const [rawMessage, msgEntities] = parseMode.parse(message);
+    const [rawMessage, msgEntities] = parseMode.parse(source);
     for (let i = msgEntities.length - 1; i >= 0; i--) {
         const e = msgEntities[i];
         if (e instanceof Api.MessageEntityTextUrl) {

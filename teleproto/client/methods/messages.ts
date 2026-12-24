@@ -19,7 +19,7 @@ import {
 import { getInputMedia, getMessageId, getPeerId, parseID } from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
-import { _parseMessageText } from "./messageParse";
+import { _parseMessageText, _prepareText } from "./messageParse";
 import { _getPeer } from "./users";
 import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
@@ -926,7 +926,7 @@ export async function sendMessage(
                 silent: silent,
                 replyTo: replyTo,
                 buttons: markup,
-                formattingEntities: message.entities,
+                formattingEntities: message.entities ?? [],
                 scheduleDate: schedule,
                 clearDraft: clearDraft,
                 noforwards: noforwards,
@@ -942,13 +942,14 @@ export async function sendMessage(
                 replyToPeerId: replyToPeerId,
             });
         }
+        const [text, entities] = await _prepareText(client, message.message || "", message.entities ?? []);
         request = new Api.messages.SendMessage({
             peer: entity,
-            message: message.message || "",
+            message: text,
             silent: silent,
             replyTo: replyObject,
             replyMarkup: markup,
-            entities: message.entities,
+            entities,
             clearDraft: clearDraft,
             noWebpage: !(message.media instanceof Api.MessageMediaWebPage),
             scheduleDate: schedule,
@@ -975,6 +976,8 @@ export async function sendMessage(
                 message || "",
                 parseMode
             );
+        } else if (message) {
+            [message, formattingEntities] = await _prepareText(client, message.toString(), formattingEntities);
         }
         if (!message && !richMessage) {
             throw new Error(
@@ -1173,8 +1176,7 @@ export async function editMessage(
     }
     if (message instanceof Api.Message) {
         id = getMessageId(message);
-        text = message.message;
-        entities = message.entities;
+        [text, entities] = await _prepareText(client, message.message || "", message.entities ?? []);
         if (buttons == undefined) {
             markup = message.replyMarkup;
         } else {
@@ -1196,6 +1198,8 @@ export async function editMessage(
                 text || "",
                 parseMode
             );
+        } else if (text) {
+            [text, entities] = await _prepareText(client, text, formattingEntities);
         } else {
             entities = formattingEntities;
         }
@@ -1556,7 +1560,7 @@ export async function sendPoll(
                 poll.parseMode
             );
         } else {
-            solution = poll.solution;
+            [solution, solutionEntities] = await _prepareText(client, poll.solution, solutionEntities);
         }
     }
     const correctAnswers =
@@ -1853,6 +1857,8 @@ export async function saveDraft(
             message,
             params.parseMode
         );
+    } else if (entities && message) {
+        [message, entities] = await _prepareText(client, message, entities, { trim: false });
     }
     const replyTo = await _toReplyObject(
         client,

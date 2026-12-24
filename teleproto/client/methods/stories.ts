@@ -4,7 +4,7 @@ import type { BigInteger } from "big-integer";
 import { generateRandomBigInt } from "../../Helpers";
 import { Api } from "../../tl";
 import { _fileToMedia } from "./uploads";
-import { _parseMessageText } from "./messageParse";
+import { _parseMessageText, _prepareText } from "./messageParse";
 
 async function _toStoryMedia(
     client: TelegramClient,
@@ -64,6 +64,8 @@ export async function sendStory(
             caption,
             params.parseMode
         );
+    } else if (caption && entities) {
+        [caption, entities] = await _prepareText(client, caption, entities);
     }
     return client.invoke(
         new Api.stories.SendStory({
@@ -124,6 +126,8 @@ export async function editStory(
             caption,
             params.parseMode
         );
+    } else if (caption && entities) {
+        [caption, entities] = await _prepareText(client, caption, entities);
     }
     return client.invoke(
         new Api.stories.EditStory({

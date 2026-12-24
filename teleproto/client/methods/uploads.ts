@@ -6,7 +6,7 @@ import { Buffer, crypto, fs } from "../../platform";
 import { getInputMedia, getMessageId } from "../../Utils";
 import { EntityLike, FileLike, MarkupLike, MessageIDLike } from "../../define";
 import * as utils from "../../Utils";
-import { _parseMessageText } from "./messageParse";
+import { _parseMessageText, _prepareText } from "./messageParse";
 import bigInt, { BigInteger } from "big-integer";
 import { MediaAbortError } from "../../errors";
 import { FileUploader } from "../files/FileUploader";
@@ -640,7 +640,7 @@ export async function _sendAlbum(
     const captions: [string, Api.TypeMessageEntity[]][] = [];
     for (const [i, c] of caption.entries()) {
         if (i === 0 && formattingEntities) {
-            captions.push([c || "", formattingEntities]);
+            captions.push(await _prepareText(client, c || "", formattingEntities));
         } else {
             captions.push(await _parseMessageText(client, c, parseMode));
         }
@@ -857,7 +857,7 @@ export async function sendFile(
     }
     let msgEntities;
     if (formattingEntities != undefined) {
-        msgEntities = formattingEntities;
+        [caption, msgEntities] = await _prepareText(client, caption, formattingEntities);
     } else {
         [caption, msgEntities] = await _parseMessageText(
             client,

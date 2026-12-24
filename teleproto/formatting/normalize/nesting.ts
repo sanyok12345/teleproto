@@ -78,7 +78,7 @@ function removeEntitiesIntersectingBlockquote(entities: readonly TextEntity[], b
     });
 }
 
-function splitEntities(entities: readonly TextEntity[], others: readonly TextEntity[]): TextEntity[] {
+export function splitEntities(entities: readonly TextEntity[], others: readonly TextEntity[]): TextEntity[] {
     const beginPos = [0, 0, 0, 0, 0];
     const endPos = [0, 0, 0, 0, 0];
     const result: TextEntity[] = [];

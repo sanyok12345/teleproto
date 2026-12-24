@@ -366,6 +366,13 @@ export class CustomMessage extends SenderGetter {
 
     originalArgs: any;
 
+    /** @hidden */
+    static readonly READ_FIELDS: readonly string[] = [
+        "out", "mentioned", "mediaUnread", "silent", "post", "fromScheduled", "legacy", "editHide", "ttlPeriod", "id", "fromId", "peerId",
+        "fwdFrom", "viaBotId", "replyTo", "date", "message", "media", "replyMarkup", "entities", "views", "forwards", "replies", "editDate",
+        "pinned", "postAuthor", "groupedId", "restrictionReason", "action", "noforwards", "reactions",
+    ];
+
     patternMatch?: RegExpMatchArray;
 
     init({
@@ -403,16 +410,7 @@ export class CustomMessage extends SenderGetter {
         _entities = new Map<string, Entity>(),
     }: MessageBaseInterface) {
         if (!id) throw new Error("id is a required attribute for Message");
-        let senderId = undefined;
-        if (fromId) {
-            senderId = utils.getPeerId(fromId);
-        } else if (peerId) {
-            if (post || (!out && peerId instanceof Api.PeerUser)) {
-                senderId = utils.getPeerId(peerId);
-            }
-        }
         // Common properties to all messages
-        this._entities = _entities;
         this.out = out;
         this.mentioned = mentioned;
         this.mediaUnread = mediaUnread;
@@ -445,7 +443,15 @@ export class CustomMessage extends SenderGetter {
         this.action = action;
         this.noforwards = noforwards;
         this.reactions = reactions;
+        this._completeRead(_entities);
+    }
 
+    /** @hidden */
+    _completeRead(entities = new Map<string, Entity>()) {
+        const { id, fromId, peerId, post, out } = this;
+        if (!id) throw new Error("id is a required attribute for Message");
+        const sender = fromId || (post || (!out && peerId instanceof Api.PeerUser) ? peerId : undefined);
+        this._entities = entities;
         this._client = undefined;
         this._text = undefined;
         this._file = undefined;
@@ -460,7 +466,7 @@ export class CustomMessage extends SenderGetter {
         // Note: these calls would reset the client
         ChatGetter.initChatClass(this, { chatPeer: peerId, broadcast: post });
         SenderGetter.initSenderClass(this, {
-            senderId: senderId ? returnBigInt(senderId) : undefined,
+            senderId: sender ? utils.getMarkedId(sender) : undefined,
         });
 
         this._forward = undefined;
@@ -485,9 +491,10 @@ export class CustomMessage extends SenderGetter {
                 cache
             );
         }
-        if (this.chatId) {
+        const chatId = this.chatId;
+        if (chatId) {
             [this._chat, this._inputChat] = utils._getEntityPair(
-                this.chatId.toString(),
+                chatId.toString(),
                 entities,
                 cache
             );

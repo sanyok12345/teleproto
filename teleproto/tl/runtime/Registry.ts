@@ -17,6 +17,7 @@ function lowerFirst(value: string): string {
 export class Registry implements ClassContext {
     private readonly classes: (TlClass | undefined)[];
     private readonly byId = new Map<number, number>();
+    private readonly readers = new Map<number, BareReader>();
     private readonly byName = new Map<string, number>();
     private readonly byTag = new Map<string, number>();
     private readonly byResult = new Map<string, number[]>();
@@ -61,7 +62,11 @@ export class Registry implements ClassContext {
     }
 
     readerFor(constructorId: number): BareReader | undefined {
-        return this.classById(constructorId) ?? coreObjects.get(constructorId >>> 0);
+        const known = this.readers.get(constructorId);
+        if (known) return known;
+        const reader = this.classById(constructorId) ?? coreObjects.get(constructorId >>> 0);
+        if (reader) this.readers.set(constructorId, reader);
+        return reader;
     }
 
     byFullName(name: string): TlClass | undefined {

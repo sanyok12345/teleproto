@@ -36,7 +36,7 @@ export interface TlClass {
     fromReader(reader: Reader): TlObject;
 }
 
-export type TlBaseClass = new (args: Fields) => object;
+export type TlBaseClass = (new (args: Fields) => object) & { readonly READ_FIELDS?: readonly string[] };
 
 export interface ClassContext extends CodecContext {
     isTlType(type: string): boolean;
@@ -51,6 +51,21 @@ class TlBase {
 }
 
 const baseInit = TlBase.prototype.init;
+
+const ownArgsBases = new Map<typeof TlBase, typeof TlBase>();
+
+function withOwnArgs(base: typeof TlBase): typeof TlBase {
+    let extended = ownArgsBases.get(base);
+    if (!extended) {
+        try {
+            extended = new Function("Base", "return class extends Base { originalArgs = undefined; };")(base) as typeof TlBase;
+        } catch {
+            extended = base;
+        }
+        ownArgsBases.set(base, extended);
+    }
+    return extended;
+}
 
 export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseClass): TlClass {
     const { fields, fullName, constructorId, subclassOfId, isFunction, result } = def;
@@ -69,12 +84,17 @@ export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseC
     );
     const resultVector = /Vector<(int|long)>/.exec(result)?.[1];
 
-    let readFields: FieldsReader | undefined;
+    let readObject: FieldsReader | undefined;
+    let readArgs: FieldsReader | undefined;
     let copyFields: FieldsCopier | undefined;
 
     const Base = (base ?? TlBase) as unknown as typeof TlBase;
+    const definedInit = Base.prototype.init;
+    const completeRead = (Base.prototype as { _completeRead?: () => void })._completeRead;
+    const absentFields = base?.READ_FIELDS?.filter((name) => !fields.some((field) => field.name === name));
+    const generatesRandomId = fields.some((field) => field.name === "randomId");
 
-    class TlConstructor extends Base {
+    class TlConstructor extends withOwnArgs(Base) {
         static readonly CONSTRUCTOR_ID = constructorId;
         static readonly SUBCLASS_OF_ID = subclassOfId;
         static readonly className = fullName;
@@ -86,6 +106,10 @@ export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseC
             super(args);
             const self = this as unknown as Fields;
             self.originalArgs = args;
+            if (!generatesRandomId) {
+                (copyFields ??= compileFieldsCopier(fields))(self, args);
+                return;
+            }
             for (const field of fields) {
                 const name = field.name;
                 if (name === "randomId" && !args[name]) {
@@ -99,14 +123,14 @@ export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseC
         }
 
         static fromReader(this: TlClass, reader: Reader): TlObject {
-            const object = Object.create(this.prototype) as TlObject;
-            readFields ??= compileFieldsReader(context, fields);
-            if (object.init === baseInit) {
-                readFields(reader, object);
-                return object;
+            const prototype = this.prototype as TlObject;
+            if (prototype === (TlConstructor.prototype as unknown) && prototype.init === definedInit && (completeRead || definedInit === baseInit)) {
+                const read = (readObject ??= compileFieldsReader(context, fields, prototype, absentFields))(reader) as TlObject;
+                completeRead?.call(read);
+                return read;
             }
-            const args: Fields = {};
-            readFields(reader, args);
+            const object = Object.create(prototype) as TlObject;
+            const args = (readArgs ??= compileFieldsReader(context, fields, Object.prototype))(reader);
             object.init(args);
             (copyFields ??= compileFieldsCopier(fields))(object, args);
             return object;

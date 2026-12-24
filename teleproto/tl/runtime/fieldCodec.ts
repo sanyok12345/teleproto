@@ -163,42 +163,50 @@ const INLINE_READS: Record<string, string> = {
     date: "reader.tgReadDate()",
 };
 
-export type FieldsReader = (reader: Reader, target: Record<string, unknown>) => void;
+export type FieldsReader = (reader: Reader) => Record<string, unknown>;
 export type FieldsCopier = (target: Record<string, unknown>, source: Record<string, unknown>) => void;
 
 function fieldReadExpression(field: FieldDef, index: number): string {
-    if (field.isFlagsIndicator) return "reader.readInt()";
     if (!field.isVector && field.type && INLINE_READS[field.type]) return INLINE_READS[field.type];
-    if (!field.isVector && !field.bare) return "reader.tgReadObject()";
+    if (!field.bare && !(field.type && INLINE_READS[field.type]) && field.type !== "true") {
+        return field.isVector ? `reader.tgReadVector(${field.useVectorId})` : "reader.tgReadObject()";
+    }
     return `readField(context, reader, fields[${index}])`;
 }
 
-function interpretFieldsReader(context: CodecContext, fields: FieldDef[]): FieldsReader {
-    return (reader, target) => {
+function interpretFieldsReader(context: CodecContext, fields: FieldDef[], prototype: object, absent: readonly string[]): FieldsReader {
+    return (reader) => {
+        const target = Object.create(prototype) as Record<string, unknown>;
         for (const field of fields) {
             const set = !field.isFlag || ((target[fields[field.flagField].name] as number) & (1 << field.flagBit)) !== 0;
             target[field.name] = field.type === "true" ? set : set ? readField(context, reader, field) : null;
         }
+        for (const name of absent) target[name] = undefined;
+        return target;
     };
 }
 
-export function compileFieldsReader(context: CodecContext, fields: FieldDef[]): FieldsReader {
+export function compileFieldsReader(
+    context: CodecContext,
+    fields: FieldDef[],
+    prototype: object,
+    absent: readonly string[] = []
+): FieldsReader {
     const lines = fields.map((field, index) => {
-        const target = `target[${JSON.stringify(field.name)}]`;
+        const target = `this[${JSON.stringify(field.name)}]`;
+        if (field.isFlagsIndicator) return `const flags${index} = ${target} = reader.readInt();`;
         if (!field.isFlag) return `${target} = ${fieldReadExpression(field, index)};`;
-        const set = `(target[${JSON.stringify(fields[field.flagField].name)}] & ${1 << field.flagBit}) !== 0`;
+        const set = `(flags${field.flagField} & ${1 << field.flagBit}) !== 0`;
         return field.type === "true"
             ? `${target} = ${set};`
             : `${target} = ${set} ? ${fieldReadExpression(field, index)} : null;`;
     });
+    for (const name of absent) lines.push(`this[${JSON.stringify(name)}] = undefined;`);
     try {
-        return new Function("readField", "context", "fields", `return function read(reader, target) {\n${lines.join("\n")}\n};`)(
-            readField,
-            context,
-            fields
-        ) as FieldsReader;
+        const body = `function Read(reader) {\n${lines.join("\n")}\n}\nRead.prototype = prototype;\nreturn (reader) => new Read(reader);`;
+        return new Function("readField", "context", "fields", "prototype", body)(readField, context, fields, prototype) as FieldsReader;
     } catch {
-        return interpretFieldsReader(context, fields);
+        return interpretFieldsReader(context, fields, prototype, absent);
     }
 }
 

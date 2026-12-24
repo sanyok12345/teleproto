@@ -12,6 +12,7 @@ const LARGE_BUFFER = 64 * 1024;
 
 export class Reader {
     private readonly stream: Buffer;
+    private view?: DataView;
     offset = 0;
 
     constructor(data: Buffer) {
@@ -40,7 +41,8 @@ export class Reader {
 
     readLong(signed = true): BigInteger {
         this.ensure(8);
-        const value = signed ? this.stream.readBigInt64LE(this.offset) : this.stream.readBigUInt64LE(this.offset);
+        const view = (this.view ??= new DataView(this.stream.buffer, this.stream.byteOffset, this.stream.byteLength));
+        const value = signed ? view.getBigInt64(this.offset, true) : view.getBigUint64(this.offset, true);
         this.offset += 8;
         return bigInt(value);
     }
@@ -77,7 +79,7 @@ export class Reader {
         return this.stream;
     }
 
-    private readBytesView(): Buffer {
+    private readBytesLength(): number {
         const first = this.readByte();
         if (first === 255) throw new RangeError("Invalid TL bytes header");
         let length: number;
@@ -93,19 +95,25 @@ export class Reader {
         }
         const padding = (4 - ((header + length) % 4)) % 4;
         this.ensure(length + padding);
-        const start = this.offset;
         this.offset += length + padding;
-        return this.stream.subarray(start, start + length);
+        return length;
     }
 
     tgReadBytes(): Buffer {
-        const data = this.readBytesView();
+        const start = this.offset;
+        const length = this.readBytesLength();
+        const from = start + (this.stream[start] === 254 ? 4 : 1);
+        const data = this.stream.subarray(from, from + length);
         const capacity = data.buffer.byteLength;
         return capacity > LARGE_BUFFER && data.length * 8 <= capacity ? Buffer.from(data) : data;
     }
 
     tgReadString(): string {
-        return this.readBytesView().toString("utf-8");
+        const start = this.offset;
+        const length = this.readBytesLength();
+        if (length === 0) return "";
+        const from = start + (this.stream[start] === 254 ? 4 : 1);
+        return this.stream.toString("utf8", from, from + length);
     }
 
     tgReadBool(): boolean {

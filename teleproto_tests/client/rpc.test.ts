@@ -216,3 +216,16 @@ test("affected messages count in the update sequence of their chat", async () =>
     await run(new Api.messages.DeleteSavedHistory({ parentPeer: channel, peer: user, maxId: 0 }), 7);
     expect(affected.mock.calls).toEqual([[50, 2, "7"], [50, 3, undefined], [50, 4, "7"], [50, 5, "7"], [50, 6, undefined], [50, 7, "7"]]);
 });
+
+test("every way to sign in tells whose account it is", async () => {
+    const user = new Api.User({ id: bigInt(5), accessHash: bigInt(1), bot: true, premium: true, self: true });
+    const authorization = new Api.auth.Authorization({ user });
+    for (const answer of [authorization, new Api.auth.LoginTokenSuccess({ authorization })]) {
+        const { client, send } = connected();
+        send.mockImplementationOnce((state) => state.resolve(answer));
+        await invoke(client, new Api.auth.ImportLoginToken({ token: Buffer.alloc(1) }));
+        expect([client._selfInputPeer?.userId.toString(), client._bot, client._premium]).toEqual(["5", true, true]);
+        send.mockImplementation(() => expect.fail("the account is known already"));
+        expect((await client.getMe(true)).userId.toString()).toBe("5");
+    }
+});

@@ -50,9 +50,6 @@ function userDcId(userHandle: Buffer): number | undefined {
 function signedIn(client: TelegramClient, user: Api.TypeUser): Api.User {
     const self = user as Api.User;
     logins.delete(client);
-    client._bot = self.bot;
-    client._premium = !!self.premium;
-    client._selfInputPeer = utils.getInputPeer(self, false) as Api.InputPeerUser;
     client._log.info("Signed in successfully as " + utils.getDisplayName(self));
     return self;
 }

@@ -33,18 +33,17 @@ export async function getMe<
     const me = (
         await client.api.users.getUsers({ id: [new Api.InputUserSelf()] })
     )[0] as Api.User;
-    client._bot = me.bot;
-    client._premium = !!me.premium;
-
-    if (!client._selfInputPeer) {
-        client._selfInputPeer = utils.getInputPeer(
-            me,
-            false
-        ) as Api.InputPeerUser;
-    }
+    _rememberSelf(client, me);
     return inputPeer
         ? (client._selfInputPeer as unknown as R)
         : (me as unknown as R);
+}
+
+/** @hidden */
+export function _rememberSelf(client: TelegramClient, self: Api.User): void {
+    client._bot = self.bot;
+    client._premium = !!self.premium;
+    client._selfInputPeer = utils.getInputPeer(self, false) as Api.InputPeerUser;
 }
 
 /** @hidden */

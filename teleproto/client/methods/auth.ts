@@ -1162,12 +1162,6 @@ export async function signInWithWebToken(
         );
     }
     const user = result.user as Api.User;
-    client._bot = user.bot;
-    client._premium = !!user.premium;
-    client._selfInputPeer = utils.getInputPeer(
-        user,
-        false
-    ) as Api.InputPeerUser;
     client._log.info(
         "Signed in successfully as " + utils.getDisplayName(user)
     );

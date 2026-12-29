@@ -8,6 +8,7 @@ import { MTProtoSender } from "../../network";
 import type { SessionLease } from "../../network/dc/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
+import { _rememberSelf } from "../methods/users";
 import { innerRequest, requestChannelId } from "../updates/updateKinds";
 
 const MAX_PAUSE_MS = 16_000;
@@ -276,6 +277,10 @@ export async function invoke<R extends Api.AnyRequest>(
                 client._entityCache.add(result);
 
                 if (!dcId && !otherSender) {
+                    const signedIn = result instanceof Api.auth.LoginTokenSuccess ? result.authorization : result;
+                    if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) {
+                        _rememberSelf(client, signedIn.user);
+                    }
                     if (result instanceof Api.auth.Authorization || result instanceof Api.auth.LoginTokenSuccess ||
                         (result instanceof Api.updates.State && authorizationError !== undefined &&
                             authorizationError === client.updates.authorizationError)) {

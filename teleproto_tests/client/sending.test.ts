@@ -395,6 +395,30 @@ test("a scheduled message is matched, and is not searched among ordinary ones", 
     }
 });
 
+test("a message built from the short answer keeps what its request says", async () => {
+    const entities = [new Api.MessageEntityBold({ offset: 0, length: 2 })];
+    const { client, requests } = telegram(
+        () => new Api.UpdateShortSentMessage({ id: 8, pts: 101, ptsCount: 1, date: 5, out: true, ttlPeriod: 60, entities })
+    );
+    const options = { silent: true, noforwards: true, invertMedia: true, effect: bigInt(7) };
+    const quote = { quoteText: "q", quoteOffset: 2, replyToPeerId: inputUser(4) };
+    const sent = await client.sendMessage(chat, { message: "  **hi** ", replyTo: 3, topMsgId: 2, ...quote, ...options });
+    expect(sent).toMatchObject({ id: 8, message: "hi", date: 5, out: true, ttlPeriod: 60, entities, inputChat: chat, ...options });
+    expect([sent.chatId?.toString(), sent.senderId?.toString()]).toEqual(["9", "1"]);
+    expect([sent.isReply, sent.replyToMsgId]).toEqual([true, 3]);
+    const { replyToTopId, quoteText, quoteOffset, replyToPeerId } = sent.replyTo as Api.MessageReplyHeader;
+    expect([replyToTopId, quoteText, quoteOffset, replyToPeerId?.className]).toEqual([2, "q", 2, "PeerUser"]);
+
+    const story = new Api.InputReplyToStory({ peer: inputUser(4), storyId: 6 });
+    expect((await client.sendMessage(chat, { message: "hi", replyTo: story })).replyTo).toMatchObject({ storyId: 6 });
+    expect((await client.sendMessage(chat, { message: "hi", sendAs: supergroup })).fromId).toMatchObject({ className: "PeerChannel" });
+    expect((await client.sendMessage(chat, { message: "hi" })).replyTo).toBeUndefined();
+
+    const stored = Object.assign(message(3), { message: "  spaced", entities: [new Api.MessageEntityBold({ offset: 2, length: 6 })] });
+    expect((await client.sendMessage(chat, { message: stored })).message).toBe("spaced");
+    expect(requests.at(-1).message).toBe("spaced");
+});
+
 test("a message to oneself names the own chat, and is sent even when the own account cannot be read", async () => {
     const { client, server } = telegram(() => new Api.UpdateShortSentMessage({ id: 8, pts: 101, ptsCount: 1, date: 1, out: true }));
     for (const [fail, ownId] of [[new Error("offline"), undefined], [undefined, "1"]] as const) {

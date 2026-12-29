@@ -52,6 +52,8 @@ interface MessageBaseInterface {
     action?: any;
     reactions?: any;
     noforwards?: any;
+    invertMedia?: any;
+    effect?: any;
     _entities?: Map<string, Entity>;
 }
 
@@ -329,6 +331,8 @@ export class CustomMessage extends SenderGetter {
     ttlPeriod?: number;
     reactions?: Api.MessageReactions;
     noforwards?: boolean;
+    invertMedia?: boolean;
+    effect?: BigInteger;
     /**
      * Rich message content: a PageBlock tree with tables,
      * headings, lists and inline media. When its `part` flag is set, the

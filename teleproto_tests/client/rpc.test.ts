@@ -8,6 +8,7 @@ import { invoke } from "../../teleproto/client/rpc/invoke";
 import Deferred from "../../teleproto/extensions/Deferred";
 import type { MTProtoSender, RequestState } from "../../teleproto/network";
 import type { SessionLease } from "../../teleproto/network/dc/SessionPool";
+import { RPCMessageToError } from "../../teleproto/errors";
 
 function connected() {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
@@ -73,12 +74,71 @@ test("a transient failure can retry once with a fresh response promise", async (
     send.mockImplementationOnce((state) => state.reject({ errorMessage: "RPC_CALL_FAIL" }));
     send.mockImplementationOnce((state) => state.resolve(response));
     const result = invoke(client, new Api.help.GetNearestDc(), undefined, undefined, { maxRetryCount: 1 });
-    await vi.advanceTimersByTimeAsync(1999);
+    await vi.advanceTimersByTimeAsync(999);
     expect(send).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     await expect(result).resolves.toBe(response);
     expect(send).toHaveBeenCalledTimes(2);
     expect(cancel).not.toHaveBeenCalled();
+});
+
+const message = () =>
+    new Api.messages.SendMessage({ peer: new Api.InputPeerSelf(), message: "hi" });
+const click = () =>
+    new Api.messages.GetBotCallbackAnswer({ peer: new Api.InputPeerSelf(), msgId: 1 });
+const inline = () =>
+    new Api.messages.GetInlineBotResults({ bot: new Api.InputUserSelf(), peer: new Api.InputPeerSelf(), query: "", offset: "" });
+
+async function sendTimes(request: Api.AnyRequest, errorCode: number, errorMessage: string) {
+    vi.useFakeTimers({ now: 0 });
+    const connection = connected();
+    vi.spyOn(connection.client._log, "warn").mockImplementation(() => {});
+    const times: number[] = [];
+    const bytes = new Set<string>();
+    connection.send.mockImplementation((state) => {
+        times.push(Date.now() / 1000);
+        bytes.add(state.request.getBytes().toString("hex"));
+        state.reject(RPCMessageToError(new Api.RpcError({ errorCode, errorMessage }), state.request as Api.AnyRequest));
+    });
+    const result = expect(invoke(connection.client, request)).rejects.toMatchObject({ errorMessage });
+    await vi.runAllTimersAsync();
+    await result;
+    expect(bytes.size).toBe(1);
+    return times;
+}
+
+test.each([
+    [500, "INTERNAL_ISSUE"], [500, "RANDOM_ID_DUPLICATE"], [-503, "Timeout"],
+])("the same request is repeated with growing pauses after %i %s", async (code, name) => {
+    expect(await sendTimes(message(), code, name)).toEqual([0, 1, 3, 7, 15]);
+});
+
+test("a request with side effects at a bot is not repeated after a timeout", async () => {
+    expect(await sendTimes(click(), -503, "Timeout")).toEqual([0]);
+    expect(await sendTimes(inline(), -503, "Timeout")).toEqual([0]);
+    expect(await sendTimes(new Api.InvokeWithoutUpdates({ query: click() }), -503, "Timeout")).toEqual([0]);
+    expect(await sendTimes(click(), 500, "INTERNAL_ISSUE")).toHaveLength(5);
+});
+
+test("a pause before the next attempt ends with the connection", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const { client, send } = connected();
+    vi.spyOn(client._log, "warn").mockImplementation(() => {});
+    const sender = client._sender as unknown as { userDisconnected: boolean };
+    const flood = RPCMessageToError(new Api.RpcError({ errorCode: 420, errorMessage: "FLOOD_WAIT_50" }), message());
+    const closed = new Error("disconnected");
+    send.mockImplementation((state) => state.reject(sender.userDisconnected ? closed : flood));
+    const result = expect(invoke(client, message())).rejects.toBe(closed);
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(send).toHaveBeenCalledTimes(1);
+    sender.userDisconnected = true;
+    await vi.advanceTimersByTimeAsync(500);
+    await result;
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a refused request is not repeated", async () => {
+    expect(await sendTimes(message(), 400, "PEER_ID_INVALID")).toEqual([0]);
 });
 
 test("an RPC deadline cancels the pending request once and releases dependent requests", async () => {

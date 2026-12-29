@@ -8,7 +8,9 @@ import { MTProtoSender } from "../../network";
 import type { SessionLease } from "../../network/dc/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
-import { requestChannelId } from "../updates/updateKinds";
+import { innerRequest, requestChannelId } from "../updates/updateKinds";
+
+const MAX_PAUSE_MS = 16_000;
 
 /**
  * Invokes a raw Telegram API request and returns the result.
@@ -35,6 +37,7 @@ interface InvokeAttempt {
     lease?: SessionLease;
     control: RpcCallControl;
     options: Api.ApiCallOptions;
+    pauseMs: number;
     resavedFiles?: boolean;
 }
 
@@ -51,20 +54,38 @@ function acquireSender(ctx: InvokeAttempt, dcId: number) {
     }));
 }
 
+function waitsForBot(request: Api.AnyRequest): boolean {
+    const query = innerRequest(request);
+    return (
+        query instanceof Api.messages.GetBotCallbackAnswer ||
+        query instanceof Api.messages.GetInlineBotResults ||
+        query instanceof Api.messages.GetBotWidgetQueryAnswer ||
+        query instanceof Api.bots.GetProfileWidgetQueryAnswer ||
+        query instanceof Api.ephemeral.GetCallbackAnswer
+    );
+}
+
+function isRepeatable(e: any, request: Api.AnyRequest): boolean {
+    if (e instanceof errors.TimedOutError) return !waitsForBot(request);
+    return (
+        e instanceof errors.ServerError ||
+        e instanceof errors.RandomIdDuplicateError ||
+        e.errorMessage === "RPC_CALL_FAIL" ||
+        e.errorMessage === "RPC_MCGET_FAIL"
+    );
+}
+
+async function pause({ control, sender }: InvokeAttempt, ms: number): Promise<void> {
+    for (let left = ms; left > 0 && !sender.userDisconnected; left -= 1000) await control.sleep(Math.min(left, 1000));
+}
+
 const telegramInternalErrors: InvokeErrorPolicy = async (e, ctx) => {
-    if (
-        !(
-            e instanceof errors.ServerError ||
-            e.errorMessage === "RPC_CALL_FAIL" ||
-            e.errorMessage === "RPC_MCGET_FAIL"
-        )
-    ) {
-        return false;
-    }
+    if (!isRepeatable(e, ctx.request)) return false;
     ctx.client._log.warn(
         `Telegram is having internal issues ${e.constructor.name}`
     );
-    await ctx.control.sleep(2000);
+    await pause(ctx, ctx.pauseMs);
+    ctx.pauseMs = Math.min(ctx.pauseMs * 2, MAX_PAUSE_MS);
     return true;
 };
 
@@ -83,7 +104,7 @@ const floodWait: InvokeErrorPolicy = async (e, ctx) => {
     ctx.client._log.info(
         `Sleeping for ${e.seconds}s on flood wait (Caused by ${ctx.request.className})`
     );
-    await ctx.control.sleep(e.seconds * 1000);
+    await pause(ctx, e.seconds * 1000);
     return true;
 };
 
@@ -211,7 +232,7 @@ export async function invoke<R extends Api.AnyRequest>(
     const control = new RpcCallControl(options);
     const authorizationError = client.updates.authorizationError;
     const ctx: InvokeAttempt = {
-        client, request, state: undefined!, dcId, sender: client._sender!, control, options,
+        client, request, state: undefined!, dcId, sender: client._sender!, control, options, pauseMs: 1000,
     };
     try {
         control.check();

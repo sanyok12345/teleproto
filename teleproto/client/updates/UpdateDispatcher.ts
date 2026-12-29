@@ -1,6 +1,7 @@
 import type { TelegramClient } from "../TelegramClient";
 import type { UpdateConnectionState } from "../../network";
 import { returnBigInt } from "../../Helpers";
+import { Api } from "../../tl";
 import { StopPropagation } from "./StopPropagation";
 import { peerIdOf } from "./updateKinds";
 
@@ -78,6 +79,7 @@ export class UpdateDispatcher {
     private async deliver(update: DispatchedUpdate): Promise<void> {
         const client = this.client;
         if (!update) return;
+        if (update instanceof Api.UpdateNewScheduledMessage) (update.message as Api.Message)._scheduled = true;
         if (client._eventBuilders.length) await this.runEventBuilders(update);
         if (!client._destroyed) await client.updates._dispatch(update);
     }

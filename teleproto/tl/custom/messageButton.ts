@@ -3,6 +3,7 @@ import type { ButtonLike, EntityLike, MessageIDLike } from "../../define";
 import { Api } from "../api";
 import { Button } from "./button";
 import { computeCheck } from "../../Password";
+import { getMessageId } from "../../Utils";
 
 export class MessageButton {
     private readonly _client: TelegramClient;
@@ -109,7 +110,7 @@ export class MessageButton {
             }
             const request = new Api.messages.GetBotCallbackAnswer({
                 peer: this._chat,
-                msgId: this._msgId,
+                msgId: getMessageId(this._msgId),
                 data: inlineType.data,
                 password: encryptedPassword,
             });
@@ -134,7 +135,7 @@ export class MessageButton {
         } else if (inlineType instanceof Api.InlineButtonTypeGame) {
             const request = new Api.messages.GetBotCallbackAnswer({
                 peer: this._chat,
-                msgId: this._msgId,
+                msgId: getMessageId(this._msgId),
                 game: true,
             });
             try {

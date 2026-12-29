@@ -3,7 +3,7 @@ import { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
 import { generateRandomLong, unionId } from "../../Helpers";
 import { Buffer, crypto, fs } from "../../platform";
-import { getInputMedia, getMessageId } from "../../Utils";
+import { getInputMedia, getMessageId, getReplyId } from "../../Utils";
 import { EntityLike, FileLike, MarkupLike, MessageIDLike } from "../../define";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
@@ -345,6 +345,7 @@ export async function _toReplyObject(
         quoteEntities?: Api.TypeMessageEntity[];
         quoteOffset?: number;
         replyToPeerId?: EntityLike;
+        quickReplyShortcut?: string | number | Api.TypeInputQuickReplyShortcut;
     }
 ): Promise<Api.TypeInputReplyTo | undefined> {
     if (
@@ -354,10 +355,7 @@ export async function _toReplyObject(
     ) {
         return replyTo as Api.TypeInputReplyTo;
     }
-    const replyToMsgId =
-        replyTo != undefined
-            ? getMessageId(replyTo as MessageIDLike)
-            : getMessageId(topMsgId);
+    const replyToMsgId = getReplyId((replyTo ?? topMsgId) as MessageIDLike, quote?.quickReplyShortcut);
     if (replyToMsgId == undefined) {
         return undefined;
     }
@@ -727,6 +725,7 @@ export async function _sendAlbum(
         quoteEntities,
         quoteOffset,
         replyToPeerId,
+        quickReplyShortcut,
     });
 
     const request = new Api.messages.SendMultiMedia({
@@ -891,6 +890,7 @@ export async function sendFile(
         quoteEntities,
         quoteOffset,
         replyToPeerId,
+        quickReplyShortcut,
     });
 
     const request = new Api.messages.SendMedia({

@@ -905,6 +905,7 @@ export async function sendMessage(
         quoteEntities,
         quoteOffset,
         replyToPeerId,
+        quickReplyShortcut,
     });
 
     if (message && message instanceof Api.Message) {
@@ -937,6 +938,11 @@ export async function sendMessage(
                 invertMedia: invertMedia,
                 background: background,
                 allowPaidStars: allowPaidStars,
+                allowPaidFloodskip: allowPaidFloodskip,
+                updateStickersetsOrder: updateStickersetsOrder,
+                scheduleRepeatPeriod: scheduleRepeatPeriod,
+                quickReplyShortcut: quickReplyShortcut,
+                suggestedPost: suggestedPost,
                 quoteText: quoteText,
                 quoteEntities: quoteEntities,
                 quoteOffset: quoteOffset,
@@ -1079,7 +1085,7 @@ export async function forwardMessages(
             numbers = chunk as number[];
         } else {
             chat = await (chunk as Api.Message[])[0].getInputChat();
-            numbers = (chunk as Api.Message[]).map((m: Api.Message) => m.id);
+            numbers = (chunk as Api.Message[]).map((m) => getMessageId(m)!);
         }
 
         const request = new Api.messages.ForwardMessages({
@@ -1092,7 +1098,7 @@ export async function forwardMessages(
             noforwards: noforwards,
             dropAuthor: dropAuthor,
             topMsgId: topMsgId ? getMessageId(topMsgId) : undefined,
-            replyTo: await _toReplyObject(client, replyTo, undefined),
+            replyTo: await _toReplyObject(client, replyTo, undefined, { quickReplyShortcut }),
             sendAs: sendAs
                 ? await client.getInputEntity(sendAs)
                 : undefined,
@@ -1157,7 +1163,12 @@ export async function editMessage(
         inputMedia = media;
     }
     if (message instanceof Api.Message) {
-        id = getMessageId(message);
+        id = message.id;
+        if (message.isScheduled) {
+            schedule ??= message.date;
+            scheduleRepeatPeriod ??= message.scheduleRepeatPeriod;
+        }
+        quickReplyShortcutId ??= message.quickReplyShortcutId;
         [text, entities] = await _prepareText(client, message.message || "", message.entities ?? []);
         if (buttons == undefined) {
             markup = message.replyMarkup;
@@ -1218,8 +1229,15 @@ export async function deleteMessages(
         ty = _entityType(entity);
     }
     const ids: number[] = [];
+    const scheduled: number[] = [];
+    const quickReplies = new Map<number, number[]>();
     for (const messageId of messageIds) {
-        if (
+        if (messageId instanceof Api.Message && messageId.isScheduled) {
+            scheduled.push(messageId.id);
+        } else if (messageId instanceof Api.Message && messageId.quickReplyShortcutId) {
+            const shortcutId = messageId.quickReplyShortcutId;
+            quickReplies.set(shortcutId, [...(quickReplies.get(shortcutId) ?? []), messageId.id]);
+        } else if (
             messageId instanceof Api.Message ||
             messageId instanceof Api.MessageService ||
             messageId instanceof Api.MessageEmpty
@@ -1230,6 +1248,10 @@ export async function deleteMessages(
         } else {
             throw new Error(`Cannot convert ${messageId} to an integer`);
         }
+    }
+    if (scheduled.length) await deleteScheduledMessages(client, entity!, scheduled);
+    for (const [shortcutId, id] of quickReplies) {
+        await client.api.messages.deleteQuickReplyMessages({ shortcutId, id });
     }
     const results = [];
 
@@ -1734,7 +1756,9 @@ export async function getScheduledMessages(
     if (!("messages" in result)) {
         return [];
     }
-    return _collectMessages(client, result.messages, result.users, result.chats);
+    const messages = _collectMessages(client, result.messages, result.users, result.chats);
+    for (const message of messages) message._scheduled = true;
+    return messages;
 }
 
 /** @hidden */
@@ -1760,6 +1784,7 @@ export async function sendScheduledMessages(
         ) {
             messages.push(update.message);
         }
+        if (update instanceof Api.UpdateNewScheduledMessage) (update.message as Api.Message)._scheduled = true;
     }
     return _collectMessages(client, messages, result.users, result.chats);
 }

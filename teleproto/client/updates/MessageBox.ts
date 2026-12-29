@@ -731,7 +731,7 @@ export class MessageBox {
     }
 
     remember(message: Api.TypeMessage): boolean {
-        if (!isMessage(message) || message.peerId === undefined) return false;
+        if (!isMessage(message) || !utils.isPosted(message) || message.peerId === undefined) return false;
         let peerId: string;
         try {
             peerId = utils.getPeerId(message.peerId);

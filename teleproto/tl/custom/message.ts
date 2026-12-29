@@ -57,6 +57,10 @@ interface MessageBaseInterface {
     _entities?: Map<string, Entity>;
 }
 
+function chatMessageId(message: CustomMessage): number {
+    return utils.getMessageId(message as unknown as Api.Message)!;
+}
+
 /**
  * Interface for clicking a message button.
  * Calls `SendVote` with the specified poll option
@@ -333,12 +337,16 @@ export class CustomMessage extends SenderGetter {
     noforwards?: boolean;
     invertMedia?: boolean;
     effect?: BigInteger;
+    quickReplyShortcutId?: number;
+    scheduleRepeatPeriod?: number;
     /**
      * Rich message content: a PageBlock tree with tables,
      * headings, lists and inline media. When its `part` flag is set, the
      * delivery was truncated — use {@link fetchRichMessage} to load the rest.
      */
     richMessage?: Api.TypeRichMessage;
+    /** @hidden */
+    _scheduled?: boolean;
     /** @hidden */
     _actionEntities?: any;
     /** @hidden */
@@ -604,6 +612,10 @@ export class CustomMessage extends SenderGetter {
         return !!this.replyTo;
     }
 
+    get isScheduled(): boolean {
+        return this._scheduled === true;
+    }
+
     get forward() {
         return this._forward;
     }
@@ -618,7 +630,7 @@ export class CustomMessage extends SenderGetter {
      * @private
      */
     async _reloadMessage() {
-        if (!this._client) return;
+        if (!this._client || !utils.isPosted(this)) return;
         let msg: CustomMessage | undefined = undefined;
         try {
             const chat = this.isChannel ? await this.getInputChat() : undefined;
@@ -899,7 +911,7 @@ export class CustomMessage extends SenderGetter {
         }
         const full = await this._client.getRichMessage(
             (await this.getInputChat())!,
-            this.id
+            chatMessageId(this)
         );
         if (full && full.richMessage) {
             this.richMessage = full.richMessage;
@@ -930,14 +942,14 @@ export class CustomMessage extends SenderGetter {
 
             // Bots cannot access other bots' messages by their ID.
             // However they can access them through replies...
-            this._replyMessage = (
+            this._replyMessage = utils.isPosted(this) ? (
                 await this._client.getMessages(
                     this.isChannel ? await this.getInputChat() : undefined,
                     {
                         ids: new Api.InputMessageReplyTo({ id: this.id }),
                     }
                 )
-            )[0];
+            )[0] : undefined;
 
             if (!this._replyMessage) {
                 // ...unless the current message got deleted.
@@ -968,7 +980,7 @@ export class CustomMessage extends SenderGetter {
 
     async reply(params: SendMessageParams) {
         if (this._client) {
-            params.replyTo = this.id;
+            params.replyTo = utils.getReplyId(this as unknown as Api.Message, params.quickReplyShortcut);
             return this._client.sendMessage(
                 (await this.getInputChat())!,
                 params
@@ -984,14 +996,14 @@ export class CustomMessage extends SenderGetter {
             entity = await this._client.getInputEntity(entity);
             return this._client.forwardMessages(entity, {
                 ...params,
-                messages: [this.id],
+                messages: [chatMessageId(this)],
                 fromPeer: (await this.getInputChat())!,
             });
         }
     }
 
     async edit(params: Omit<EditMessageParams, "message">) {
-        const param = params as EditMessageParams;
+        const param = { ...params } as EditMessageParams;
         if (this.fwdFrom || !this._client) return undefined;
         if (param.linkPreview == undefined) {
             param.linkPreview = !!this.webPreview;
@@ -1000,6 +1012,11 @@ export class CustomMessage extends SenderGetter {
             param.buttons = this.replyMarkup;
         }
         param.message = this.id;
+        if (this.isScheduled) {
+            param.schedule ??= this.date;
+            param.scheduleRepeatPeriod ??= this.scheduleRepeatPeriod;
+        }
+        param.quickReplyShortcutId ??= this.quickReplyShortcutId;
         return this._client.editMessage((await this.getInputChat())!, param);
     }
 
@@ -1007,7 +1024,7 @@ export class CustomMessage extends SenderGetter {
         if (this._client) {
             return this._client.deleteMessages(
                 await this.getInputChat(),
-                [this.id],
+                [this as unknown as Api.Message],
                 {
                     revoke,
                 }
@@ -1023,7 +1040,7 @@ export class CustomMessage extends SenderGetter {
                     "Failed to pin message due to cannot get input chat."
                 );
             }
-            return this._client.pinMessage(entity, this.id, params);
+            return this._client.pinMessage(entity, chatMessageId(this), params);
         }
     }
 
@@ -1035,7 +1052,7 @@ export class CustomMessage extends SenderGetter {
                     "Failed to unpin message due to cannot get input chat."
                 );
             }
-            return this._client.unpinMessage(entity, this.id, params);
+            return this._client.unpinMessage(entity, chatMessageId(this), params);
         }
     }
 
@@ -1053,7 +1070,7 @@ export class CustomMessage extends SenderGetter {
                     `Failed to mark message id ${this.id} as read due to cannot get input chat.`
                 );
             }
-            return this._client.markAsRead(entity, this.id, params);
+            return this._client.markAsRead(entity, chatMessageId(this), params);
         }
     }
 
@@ -1099,7 +1116,7 @@ export class CustomMessage extends SenderGetter {
 
         return this._client.sendReaction(
             (await this.getInputChat())!,
-            this.id,
+            chatMessageId(this),
             reactionList,
             big,
             addToRecent
@@ -1114,7 +1131,7 @@ export class CustomMessage extends SenderGetter {
         if (!this._client) return;
         return this._client.getReactionUsers(
             (await this.getInputChat())!,
-            this.id,
+            chatMessageId(this),
             { limit, reaction, offset }
         );
     }
@@ -1130,7 +1147,7 @@ export class CustomMessage extends SenderGetter {
         entity = await this._client.getInputEntity(entity);
         const sent = await this._client.forwardMessages(entity, {
             ...params,
-            messages: [this.id],
+            messages: [chatMessageId(this)],
             fromPeer: (await this.getInputChat())!,
             dropAuthor: true,
         });
@@ -1167,7 +1184,7 @@ export class CustomMessage extends SenderGetter {
                 button,
                 chat,
                 undefined,
-                this.id
+                chatMessageId(this)
             ).click({
                 sharePhone: sharePhone,
                 shareGeo: shareGeo,
@@ -1220,7 +1237,7 @@ export class CustomMessage extends SenderGetter {
             return await this.client.invoke(
                 new Api.messages.SendVote({
                     peer: chat,
-                    msgId: this.id,
+                    msgId: chatMessageId(this),
                     options: options,
                 })
             );
@@ -1300,7 +1317,7 @@ export class CustomMessage extends SenderGetter {
                         button,
                         chat,
                         bot,
-                        this.id
+                        this as unknown as Api.Message
                     );
                     tmp.push(btn);
                     this._buttonsFlat.push(btn);

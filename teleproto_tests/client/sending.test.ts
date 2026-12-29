@@ -295,6 +295,17 @@ test("a failed send keeps its own error when the message is nowhere", async () =
     expect(names()).toEqual(["messages.SendMessage", "messages.SendMessage", "updates.GetDifference"]);
 });
 
+test("a scheduled message does not hide the chat message with its ID", async () => {
+    const { client, server } = telegram((reply) => updates(reply[0], new Api.UpdateNewScheduledMessage({ message: message(102) })));
+    server.pts = 101;
+    const seen: number[] = [];
+    client.updates.on("newMessage", ({ message: { id } }) => void seen.push(id));
+    expect((await client.sendMessage(chat, { message: "later", schedule: 2_000_000_000 })).id).toBe(102);
+    client.updateManager.onUpdates(updates(fresh(message(102), 101)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen).toEqual([102]);
+});
+
 test("a repeated send does not come to the handlers", async () => {
     vi.useFakeTimers();
     let attempts = 0;

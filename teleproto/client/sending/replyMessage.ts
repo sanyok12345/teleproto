@@ -25,8 +25,10 @@ export function _getResponseMessage(client: TelegramClient, request: any, result
         const { message } = update as { message?: Api.TypeMessage };
         if (!message || !isMessage(message) || !isAnswerTo(client, request, update, message)) continue;
         const chat = update instanceof Api.UpdateQuickReplyMessage ? new Api.InputPeerSelf() : inputChat;
-        (message as Api.Message)._finishInit(client, collectEntities(result.users ?? [], result.chats ?? []), chat);
-        return message as Api.Message;
+        const found = message as Api.Message;
+        found._finishInit(client, collectEntities(result.users ?? [], result.chats ?? []), chat);
+        if (update instanceof Api.UpdateNewScheduledMessage) found._scheduled = true;
+        return found;
     }
     if (request instanceof Api.messages.EditMessage) {
         client._log.warn(`${request.className}: the message is not in the reply (${describeReply(result)})`);

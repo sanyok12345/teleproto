@@ -1296,6 +1296,11 @@ export function resolveId(
     return [legacy ? bigInt(legacy[1]) : id.minus(CHANNEL_ID_OFFSET), Api.PeerChannel];
 }
 
+/** @hidden */
+export function isPosted(message: { isScheduled?: boolean; quickReplyShortcutId?: number }): boolean {
+    return !message.isScheduled && !message.quickReplyShortcutId;
+}
+
 /**
  * returns an entity pair
  * @param entityId
@@ -1333,11 +1338,18 @@ export function getMessageId(
     } else if (typeof message === "number") {
         return message;
     } else if (message.SUBCLASS_OF_ID === unionId("Message") || "id" in message) {
-
-        return (message as { id: number }).id;
+        const { id, isScheduled } = message as Api.Message;
+        if (isPosted(message as Api.Message)) return id;
+        throw new Error(`Message ${id} ${isScheduled ? "is scheduled, it is not in the chat yet" : "belongs to a quick reply, it is not in a chat"}`);
     } else {
         throw new Error(`Invalid message type: ${message.constructor.name}`);
     }
+}
+
+/** @hidden */
+export function getReplyId(message: MessageIDLike | undefined, shortcut: unknown): number | undefined {
+    const { id, quickReplyShortcutId } = (message ?? {}) as Api.Message;
+    return shortcut && quickReplyShortcutId ? id : getMessageId(message);
 }
 
 /**

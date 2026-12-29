@@ -52,6 +52,7 @@ export class SentMessages {
         for (const item of updates ?? otherUpdates ?? (update ? [update] : [])) {
             if (item instanceof Api.UpdateMessageID) this.named.set(item.randomId!.toString(), item.id);
             else if ("message" in item) take(item.message as Api.TypeMessage);
+            if (item instanceof Api.UpdateNewScheduledMessage) (item.message as Api.Message)._scheduled = true;
         }
         for (const message of messages ?? newMessages ?? []) take(message);
         return this;

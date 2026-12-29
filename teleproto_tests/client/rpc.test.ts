@@ -1,5 +1,6 @@
 import { getEventListeners } from "node:events";
 import { afterEach, expect, test, vi } from "vitest";
+import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
 import { MemorySession } from "../../teleproto/sessions";
 import { RpcCallControl } from "../../teleproto/client/rpc/RpcCallControl";
@@ -134,4 +135,24 @@ test.each(["before", "during"])("cancelling %s sender acquisition releases the l
     }
     expect(release).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
+});
+
+test("affected messages count in the update sequence of their chat", async () => {
+    const { client, send } = connected();
+    const affected = vi.spyOn(client.updateManager, "applyAffected").mockImplementation(() => {});
+    const id = { accessHash: bigInt(1) };
+    const channel = new Api.InputPeerChannel({ channelId: bigInt(7), ...id });
+    const user = new Api.InputPeerUser({ userId: bigInt(7), ...id });
+    const run = (request: Api.AnyRequest, ptsCount: number) => {
+        send.mockImplementationOnce((state) => state.resolve(new Api.messages.AffectedHistory({ pts: 50, ptsCount, offset: 0 })));
+        return invoke(client, request);
+    };
+    await run(new Api.messages.UnpinAllMessages({ peer: channel }), 2);
+    await run(new Api.messages.UnpinAllMessages({ peer: user }), 3);
+    await run(new Api.channels.DeleteMessages({ channel: new Api.InputChannel({ channelId: bigInt(7), ...id }), id: [1] }), 4);
+    await run(new Api.messages.UnpinAllMessages({ peer: channel }), 0);
+    await run(new Api.InvokeWithoutUpdates({ query: new Api.messages.UnpinAllMessages({ peer: channel }) }), 5);
+    await run(new Api.messages.DeleteSavedHistory({ peer: channel, maxId: 0 }), 6);
+    await run(new Api.messages.DeleteSavedHistory({ parentPeer: channel, peer: user, maxId: 0 }), 7);
+    expect(affected.mock.calls).toEqual([[50, 2, "7"], [50, 3, undefined], [50, 4, "7"], [50, 5, "7"], [50, 6, undefined], [50, 7, "7"]]);
 });

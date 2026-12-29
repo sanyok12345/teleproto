@@ -100,21 +100,21 @@ export function peerIdOf(update: unknown): string | undefined {
     return undefined;
 }
 
+export function innerRequest(request: any): any {
+    let current = request;
+    while (current.query?.classType === "request") current = current.query;
+    return current;
+}
+
 export function requestChannelId(request: unknown): string | undefined {
-    let current = request as { classType?: string; peer?: unknown; channel?: unknown; query?: unknown } | undefined;
-    while (current?.classType === "request") {
-        const target = current.peer ?? current.channel;
-        if (
-            target instanceof Api.InputPeerChannel ||
-            target instanceof Api.InputChannel ||
-            target instanceof Api.InputPeerChannelFromMessage ||
-            target instanceof Api.InputChannelFromMessage
-        ) {
-            return target.channelId.toString();
-        }
-        current = current.query as typeof current;
-    }
-    return undefined;
+    const { peer, channel, parentPeer, className } = innerRequest(request);
+    const owner = className === "messages.DeleteSavedHistory" ? parentPeer : peer ?? channel;
+    const isChannel =
+        owner instanceof Api.InputPeerChannel ||
+        owner instanceof Api.InputChannel ||
+        owner instanceof Api.InputPeerChannelFromMessage ||
+        owner instanceof Api.InputChannelFromMessage;
+    return isChannel ? owner.channelId.toString() : undefined;
 }
 
 export function collectEntities(users: Api.TypeUser[], chats: Api.TypeChat[]): EntityMap {

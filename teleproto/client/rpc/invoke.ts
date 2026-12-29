@@ -3,12 +3,12 @@ import * as errors from "../../errors";
 import * as utils from "../../Utils";
 import { unionId } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
-import type bigInt from "big-integer";
 import { RequestState } from "../../network/mtproto/RequestState";
 import { MTProtoSender } from "../../network";
 import type { SessionLease } from "../../network/dc/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
+import { requestChannelId } from "../updates/updateKinds";
 
 /**
  * Invokes a raw Telegram API request and returns the result.
@@ -267,24 +267,8 @@ export async function invoke<R extends Api.AnyRequest>(
                         sub === unionId("messages.AffectedHistory") ||
                         sub === unionId("messages.AffectedFoundMessages")
                     ) {
-                        const affected = result as {
-                            pts: number;
-                            ptsCount: number;
-                        };
-                        type WrappedRequest = {
-                            query?: unknown;
-                            channel?: { channelId?: bigInt.BigInteger };
-                        };
-                        let affectedRequest = request as WrappedRequest;
-                        while ((affectedRequest.query as { classType?: string })?.classType === "request") {
-                            affectedRequest = affectedRequest.query as WrappedRequest;
-                        }
-                        const channel = affectedRequest.channel;
-                        client.updateManager.applyAffected(
-                            affected.pts,
-                            affected.ptsCount,
-                            channel?.channelId?.toString()
-                        );
+                        const { pts, ptsCount } = result as { pts: number; ptsCount: number };
+                        if (ptsCount > 0) client.updateManager.applyAffected(pts, ptsCount, requestChannelId(request));
                     }
                 }
 

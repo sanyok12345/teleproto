@@ -144,6 +144,8 @@ export function isMessage(message: Api.TypeMessage): message is Api.Message | Ap
     return message instanceof Api.Message || message instanceof Api.MessageService;
 }
 
+export const ANSWER_DEADLINE_MS = 120_000;
+
 export function nextRetryDelaySeconds(previous: number): number {
     if (!previous) return 1;
     if (previous >= 32) return 60 + Math.random() * 20;

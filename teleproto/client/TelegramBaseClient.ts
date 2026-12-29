@@ -275,7 +275,7 @@ export interface TelegramClientParams {
     channelPollInterval?: number;
     /** Minimum spacing in milliseconds between scheduled channel RPCs. Defaults to 250; not a Telegram rate guarantee. */
     channelPollRequestInterval?: number;
-    /** Maximum concurrent scheduled channel RPCs. Defaults to 2. More watched channels increase polling latency. */
+    /** Maximum concurrent scheduled channel RPCs. Defaults to 10. More watched channels increase polling latency. */
     channelPollConcurrency?: number;
     /**
      * Most messages fetched with `messages.getHistory` to fill a channel gap after
@@ -313,7 +313,7 @@ const clientParamsDefault = {
     systemLangCode: "en",
     channelPollInterval: 1000,
     channelPollRequestInterval: 250,
-    channelPollConcurrency: 2,
+    channelPollConcurrency: 10,
     channelGapBackfill: 0,
     _securityChecks: true,
 };

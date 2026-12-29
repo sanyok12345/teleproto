@@ -4,7 +4,8 @@ import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
 import { UpdateManager } from "../../teleproto/client/updates/UpdateManager";
 import type { StoredUpdateState } from "../../teleproto/sessions/Abstract";
-import type { TelegramClient } from "../../teleproto/client/TelegramClient";
+import { TelegramClient } from "../../teleproto";
+import { MemorySession } from "../../teleproto/sessions";
 import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";
 
 type Handler = (request: Api.AnyRequest) => unknown;
@@ -29,7 +30,7 @@ const dialog = (channelId: number, pts: number, topMessage: number) =>
         pts,
     });
 
-function fakeClient(handler: Handler, stored?: StoredUpdateState, backfill = 0) {
+function fakeClient(handler: Handler, stored?: StoredUpdateState, backfill = 0, getState: () => unknown = serverState) {
     const delivered: unknown[] = [];
     const requests: Api.AnyRequest[] = [];
     let saved = stored;
@@ -41,7 +42,7 @@ function fakeClient(handler: Handler, stored?: StoredUpdateState, backfill = 0) 
         _destroyed: false,
         _channelPollInterval: 1000,
         _channelPollRequestInterval: 0,
-        _channelPollConcurrency: 2,
+        _channelPollConcurrency: new TelegramClient(new MemorySession(), 1, "hash", {})._channelPollConcurrency,
         _channelGapBackfill: backfill,
         _entityCache: { add() {} },
         _reloadConfig: async () => {},
@@ -63,15 +64,20 @@ function fakeClient(handler: Handler, stored?: StoredUpdateState, backfill = 0) 
             _resume() {},
             _pause() {},
         },
-        api: { updates: { getState: async () => serverState() } },
         getInputEntity: async (peer: Api.PeerChannel) => new Api.InputPeerChannel({ channelId: peer.channelId, accessHash: bigInt(1) }),
-        invoke: async (request: Api.AnyRequest) => {
-            requests.push(request);
-            return handler(request);
+        invoke: async (request: Api.AnyRequest, _dcId: undefined, { timeout }: { timeout: number; maxRetryCount?: number }) => {
+            const isState = request instanceof Api.updates.GetState;
+            if (!isState) requests.push(request);
+            let timer: NodeJS.Timeout | undefined;
+            const late = new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error("no answer")), timeout);
+            });
+            const answer = async () => (isState ? getState() : handler(request));
+            return Promise.race([answer(), late]).finally(() => clearTimeout(timer));
         },
     };
     const manager = new UpdateManager(client as unknown as TelegramClient);
-    return { manager, delivered, requests, saved: () => saved };
+    return { client, manager, delivered, requests, saved: () => saved };
 }
 
 const ids = (updates: unknown[]) =>
@@ -250,4 +256,76 @@ test("resumes from the saved state and fetches what was missed", async () => {
     assert.deepEqual(fake.manager.state, { pts: 90, qts: 10, date: 2, seq: 6 });
     await vi.advanceTimersByTimeAsync(100);
     assert.deepEqual(fake.saved(), { pts: 90, qts: 10, date: 2, seq: 6, channels: { 7: 40 }, channelMessageIds: { 7: 5 } });
+});
+
+const channelDifference = (channelId: number) =>
+    new Api.updates.ChannelDifference({
+        final: true,
+        pts: 52,
+        newMessages: [message(51, channel(channelId)), message(52, channel(channelId))],
+        otherUpdates: [],
+        chats: [],
+        users: [],
+    });
+
+const deliveredIn = (updates: unknown[], channelId: number) =>
+    ids(updates.filter((update) => ((update as { message?: Api.Message }).message?.peerId as Api.PeerChannel).channelId.equals(channelId)));
+
+test("channels without an answer do not hold back the others and recover later", async () => {
+    let answering = false;
+    const fake = await running((request) => {
+        if (!(request instanceof Api.updates.GetChannelDifference)) return;
+        const channelId = Number((request.channel as Api.InputChannel).channelId);
+        return answering || channelId === 3 ? channelDifference(channelId) : new Promise(() => {});
+    });
+    for (const channelId of [1, 2, 3]) {
+        fake.manager.onUpdates(short(channelMessage(channelId, 50, 50)));
+        fake.manager.onUpdates(short(channelMessage(channelId, 52, 52)));
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.deepEqual([1, 2, 3].map((channelId) => deliveredIn(fake.delivered, channelId)), [[50], [50], [50, 51, 52]]);
+    answering = true;
+    await vi.advanceTimersByTimeAsync(125_000);
+    assert.deepEqual([1, 2].map((channelId) => deliveredIn(fake.delivered, channelId)), [[50, 51, 52], [50, 51, 52]]);
+});
+
+test("a state request without an answer is repeated, and what came meanwhile is delivered", async () => {
+    let calls = 0;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_000_000 });
+    const fake = fakeClient(() => undefined, undefined, 0, () => (++calls === 1 ? new Promise(() => {}) : serverState(101)));
+    fake.manager.start();
+    fake.manager.onUpdates(short(new Api.UpdateNewMessage({ message: message(1, new Api.PeerUser({ userId: bigInt(1) })), pts: 101, ptsCount: 1 })));
+    await vi.advanceTimersByTimeAsync(120_999);
+    assert.equal(calls, 1);
+    await vi.advanceTimersByTimeAsync(1);
+    assert.equal(calls, 2);
+    assert.deepEqual(ids(fake.delivered), [1]);
+    assert.equal(fake.manager.state?.pts, 101);
+});
+
+test("a failed channel is asked again as soon as the connection is back", async () => {
+    let online = false;
+    const fake = await running((request) => {
+        if (request instanceof Api.updates.GetDifference) return new Api.updates.DifferenceEmpty({ date: 1, seq: 5 });
+        if (!online) throw new Error("offline");
+        return channelDifference(7);
+    });
+    fake.manager.onUpdates(short(channelMessage(7, 50, 50)));
+    fake.manager.onUpdates(short(channelMessage(7, 52, 52)));
+    await vi.advanceTimersByTimeAsync(200_000);
+    online = true;
+    await fake.manager.catchUp();
+    await vi.advanceTimersByTimeAsync(300);
+    assert.deepEqual(ids(fake.delivered), [50, 51, 52]);
+});
+
+test("only the update manager repeats a failed channel request", async () => {
+    const fake = await running(() => channelDifference(7));
+    const options = vi.spyOn(fake.client, "invoke");
+    fake.manager.onUpdates(short(channelMessage(7, 50, 50)));
+    fake.manager.onUpdates(short(channelMessage(7, 52, 52)));
+    await vi.advanceTimersByTimeAsync(0);
+    assert.deepEqual(options.mock.calls.map(([request, , { maxRetryCount }]) => [request.className, maxRetryCount]), [
+        ["updates.GetChannelDifference", 0],
+    ]);
 });

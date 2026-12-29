@@ -3,14 +3,13 @@ import type { TelegramClient } from "../TelegramClient";
 import { UpdateConnectionState } from "../../network";
 import { ChannelUpdates, type ChannelPollingState } from "./ChannelUpdates";
 import { MessageBox, type DifferenceRequest, type UpdateState } from "./MessageBox";
-import { nextRetryDelaySeconds, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";
+import { ANSWER_DEADLINE_MS, nextRetryDelaySeconds, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";
 
 export type { ChannelPollingState } from "./ChannelUpdates";
 export type { UpdateState } from "./MessageBox";
 
 const STATE_CHECK_AFTER_MS = 300_000;
 const STATE_CHECK_JITTER_MS = 60_000;
-const DIFFERENCE_DEADLINE_MS = 120_000;
 const STATE_SAVE_DELAY_MS = 50;
 const MAX_DATE = 2147483647;
 
@@ -139,6 +138,7 @@ export class UpdateManager {
     async catchUp(): Promise<void> {
         const generation = this.generation;
         if (!this.isCurrent(generation) || this.client.updates.authorizationError) return;
+        this.channels.retryNow();
         try {
             if (!this.box.state) await this.ensureState();
             else await this.fetchDifference();
@@ -199,7 +199,7 @@ export class UpdateManager {
         this.stateCheckAfterMs = 0;
         this.lastUpdateTime = Date.now();
         try {
-            const server = await this.client.api.updates.getState();
+            const server = await this.ask(new Api.updates.GetState());
             const local = this.box.state;
             if (!local || server.pts > local.pts || server.qts > local.qts || server.seq > local.seq) {
                 this.client._log.debug("Server state moved during a quiet period, fetching difference");
@@ -263,17 +263,26 @@ export class UpdateManager {
                 resume = true;
             } else {
                 if (stored && stored.pts > 0) this.client._log.info("Skipping the updates missed while offline");
-                state = await this.client.api.updates.getState();
+                state = await this.ask(new Api.updates.GetState());
                 if (!this.isCurrent(generation)) return;
             }
             this.lastUpdateTime = Date.now();
+            this.retryDelayS = 0;
             this.deliver(this.box.setState(state));
             this.saveState();
             if (resume) await this.fetchDifference();
             else this.pump();
         } catch (error) {
-            if (this.isCurrent(generation)) this.client.updates._suspendAuthorization(error);
+            if (!this.isCurrent(generation) || this.client.updates._suspendAuthorization(error)) return;
+            this.retryDelayS = nextRetryDelaySeconds(this.retryDelayS);
+            this.client._log.warn(`updates.getState failed, retrying in ${Math.round(this.retryDelayS)}s: ${error}`);
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => void this.ensureState(), this.retryDelayS * 1000);
         }
+    }
+
+    private ask<R extends Api.AnyRequest>(request: R): Promise<R["__response"]> {
+        return this.client.invoke(request, undefined, { timeout: ANSWER_DEADLINE_MS });
     }
 
     private async fetchDifference(): Promise<void> {
@@ -322,11 +331,7 @@ export class UpdateManager {
         try {
             let next: DifferenceRequest | undefined = request;
             while (next) {
-                const diff: Api.updates.TypeDifference = await withDeadline(
-                    this.client.invoke(new Api.updates.GetDifference(next)),
-                    DIFFERENCE_DEADLINE_MS,
-                    "updates.getDifference",
-                );
+                const diff: Api.updates.TypeDifference = await this.ask(new Api.updates.GetDifference(next));
                 if (!this.isCurrent(generation)) return;
                 if (diff instanceof Api.updates.Difference || diff instanceof Api.updates.DifferenceSlice) {
                     this.client._entityCache.add(diff);
@@ -365,7 +370,7 @@ export class UpdateManager {
         const generation = this.generation;
         let diff: Api.updates.TypeDifference;
         try {
-            diff = await this.client.invoke(
+            diff = await this.ask(
                 new Api.updates.GetDifference({ pts, ptsLimit: 1, ptsTotalLimit: 0, date: MAX_DATE, qts: 0, qtsLimit: 0 }),
             );
         } catch {
@@ -381,23 +386,4 @@ export class UpdateManager {
         this.saveState();
         this.pump();
     }
-}
-
-function withDeadline<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => {
-            promise.catch(() => {});
-            reject(new Error(`${what} timed out after ${ms}ms`));
-        }, ms);
-        promise.then(
-            (value) => {
-                clearTimeout(timer);
-                resolve(value);
-            },
-            (error) => {
-                clearTimeout(timer);
-                reject(error);
-            },
-        );
-    });
 }

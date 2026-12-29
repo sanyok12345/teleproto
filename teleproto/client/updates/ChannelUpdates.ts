@@ -4,7 +4,7 @@ import { returnBigInt } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
 import { ChannelScheduler, ChannelPollCancelledError } from "./ChannelScheduler";
 import type { ChannelBackfill, ChannelOutcome, MessageBox } from "./MessageBox";
-import { nextRetryDelaySeconds, type UpdateEnvelope } from "./updateKinds";
+import { ANSWER_DEADLINE_MS, nextRetryDelaySeconds, type UpdateEnvelope } from "./updateKinds";
 
 const DIFFERENCE_LIMIT_USER = 100;
 const DIFFERENCE_LIMIT_BOT = 100_000;
@@ -340,6 +340,11 @@ export class ChannelUpdates {
         return result;
     }
 
+    retryNow(): void {
+        for (const channelId of this.retryDelays.keys()) this.box.requestChannel(channelId, false);
+        this.retryDelays.clear();
+    }
+
     private nextRetryDelay(channelId: string): number {
         const delayS = nextRetryDelaySeconds(this.retryDelays.get(channelId) ?? 0);
         this.retryDelays.set(channelId, delayS);
@@ -370,7 +375,10 @@ export class ChannelUpdates {
                 this.timing.set(channelId, { lastPolledAt: now, lastDelayMs: now - queuedAt });
             }
             try {
-                return await this.client.invoke(request);
+                return await this.client.invoke(request, undefined, {
+                    timeout: ANSWER_DEADLINE_MS,
+                    maxRetryCount: poll ? 0 : undefined,
+                });
             } catch (error) {
                 if (this.host.isCurrent(generation)) {
                     this.client.updates._suspendAuthorization(error);

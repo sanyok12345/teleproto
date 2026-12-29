@@ -22,6 +22,7 @@ import {
 
 const GAP_WAIT_MS = 700;
 const SINGLE_GAP_WAIT_MS = 50;
+const MAX_GAP_PAUSE_MS = 60_000;
 const GAP_TIMEOUT_UPDATE_COUNT = 20;
 const MAX_PENDING_SEQ = 1000;
 const RECENT_MESSAGE_BUFFER_SIZE = 1000;
@@ -90,6 +91,7 @@ interface ChannelBox {
     claimed: boolean;
     notBefore?: number;
     pollAt?: number;
+    gapPauseMs: number;
 }
 
 interface PendingSeq {
@@ -116,6 +118,7 @@ export class MessageBox {
     private readonly recentOrder: string[] = [];
     private wantDifference = false;
     private differenceNotBefore = 0;
+    private gapPauseMs = 0;
     private fetchingDifference = false;
     private needsState = false;
     private readonly now: () => number;
@@ -302,11 +305,16 @@ export class MessageBox {
         if (!this.fetchingDifference) return [];
         this.fetchingDifference = false;
         const now = this.now();
-        if (retryInMs !== undefined) {
-            this.wantDifference = true;
-            this.differenceNotBefore = now + retryInMs;
+        const items = [...this.pts.end(now), ...this.qts.end(now), ...this.drainSeq()];
+        if (retryInMs === undefined) {
+            this.gapPauseMs = nextGapPause(this.gapPauseMs, this.pts.pendingCount + this.qts.pendingCount + this.pendingSeq.length);
+            this.pts.postpone(now + this.gapPauseMs);
+            this.qts.postpone(now + this.gapPauseMs);
+            for (const entry of this.pendingSeq) entry.receivedAt = now + this.gapPauseMs - GAP_WAIT_MS;
         }
-        return this.emit([...this.pts.end(now), ...this.qts.end(now), ...this.drainSeq()]);
+        this.wantDifference = retryInMs !== undefined;
+        this.differenceNotBefore = now + (retryInMs ?? Math.min(this.gapPauseMs, GAP_WAIT_MS));
+        return this.emit(items);
     }
 
     applyRepair(pts: number, diff: Api.updates.TypeDifference): UpdateEnvelope[] {
@@ -446,7 +454,13 @@ export class MessageBox {
         }
         box.pollAt = outcome.pollInMs === undefined ? undefined : now + outcome.pollInMs;
         this.active.add(channelId);
-        return this.emit(box.sequence.end(now));
+        const updates = this.emit(box.sequence.end(now));
+        if (outcome.retryInMs === undefined) {
+            box.gapPauseMs = nextGapPause(box.gapPauseMs, box.sequence.pendingCount);
+            box.sequence.postpone(now + box.gapPauseMs);
+            if (box.gapPauseMs) box.notBefore = now + GAP_WAIT_MS;
+        }
+        return updates;
     }
 
     resetChannel(channelId: string, pts: number): void {
@@ -672,7 +686,8 @@ export class MessageBox {
 
     private repairAt(): number | undefined {
         if (!this.known || this.fetchingDifference) return undefined;
-        return this.pts.repairDeadline();
+        const at = this.pts.repairDeadline();
+        return at === undefined ? undefined : Math.max(at, this.differenceNotBefore);
     }
 
     private channelAt(box: ChannelBox): number | undefined {
@@ -684,7 +699,7 @@ export class MessageBox {
     private channel(channelId: string): ChannelBox {
         let box = this.channels.get(channelId);
         if (!box) {
-            box = { sequence: new PtsSequence<Item>(0), recovering: false, wanted: false, claimed: false };
+            box = { sequence: new PtsSequence<Item>(0), recovering: false, wanted: false, claimed: false, gapPauseMs: 0 };
             this.channels.set(channelId, box);
         }
         return box;
@@ -725,6 +740,10 @@ export class MessageBox {
         if (this.recentOrder.length > RECENT_MESSAGE_BUFFER_SIZE) this.recent.delete(this.recentOrder.shift()!);
         return false;
     }
+}
+
+function nextGapPause(previousMs: number, pendingCount: number): number {
+    return pendingCount ? Math.min(Math.max(previousMs * 2, GAP_WAIT_MS), MAX_GAP_PAUSE_MS) : 0;
 }
 
 function covers(seen: number | undefined, top: number | undefined, messages: { id: number }[]): boolean {

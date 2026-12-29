@@ -64,7 +64,15 @@ export class PtsSequence<T> {
 
     end(now: number): T[] {
         this.fetching = false;
-        return this.drain(now);
+        const applied = this.drain(now);
+        const left = this.pending.filter(({ count }) => count > 0);
+        this.clear();
+        this.pending.push(...left);
+        return applied;
+    }
+
+    postpone(until: number): void {
+        for (const entry of this.pending) entry.receivedAt = until - this.gapWaitMs;
     }
 
     clear(): void {

@@ -377,6 +377,71 @@ test.each([["album", album], ["forward", forward]])("an %s without a single mess
     await expect(send(refused.client)).rejects.toMatchObject({ errorMessage: "MESSAGE_NOT_SENT" });
 });
 
+test("messages of one chat are forwarded together, at most a hundred at once", async () => {
+    const { client, requests } = telegram();
+    const from = (id: number, peer: Api.TypePeer) => {
+        const source = message(id, peer);
+        source._finishInit(client, new Map(), peer === channel ? supergroup : chat);
+        return source;
+    };
+    const mixed = [from(1, user), from(2, user), from(3, channel), from(4, user)];
+    expect(ids(await client.forwardMessages(chat, { messages: mixed }))).toEqual([101, 102, 103, 104]);
+    expect(requests.map(({ fromPeer, id }) => [fromPeer, id])).toEqual([[chat, [1, 2]], [supergroup, [3]], [chat, [4]]]);
+    requests.length = 0;
+    const many = Array.from({ length: 150 }, (_, index) => from(index + 1, user));
+    expect(await client.forwardMessages(chat, { messages: many })).toHaveLength(150);
+    expect(requests.map(({ id }) => id.length)).toEqual([100, 50]);
+    expect(await client.forwardMessages(chat, { messages: [] })).toEqual([]);
+});
+
+test("a refusal of some forwarded messages does not hide the others", async () => {
+    const refusal = new errors.ForbiddenError("CHAT_FORWARDS_RESTRICTED", new Api.updates.GetState());
+    let refused = [2];
+    const { client, warn } = telegram((reply, request) => {
+        if (refused.includes(request.id[0])) throw refusal;
+        return updates(...reply);
+    });
+    const messages = [1, 2, 3].map((id) => {
+        const source = message(id, id === 2 ? channel : user);
+        source._finishInit(client, new Map(), id === 2 ? supergroup : chat);
+        return source;
+    });
+    expect(ids(await client.forwardMessages(chat, { messages }))).toEqual([101, undefined, 103]);
+    expect(warn.mock.calls).toEqual([[expect.stringContaining("1 of 3 messages were not forwarded: ")]]);
+    refused = [1, 2, 3];
+    await expect(client.forwardMessages(chat, { messages })).rejects.toBe(refusal);
+});
+
+test("forwarding stops at a flood wait and refuses a wrong message before it starts", async () => {
+    const flood = new errors.FloodWaitError({ request: new Api.updates.GetState(), capture: 3000 });
+    const { client, requests } = telegram((reply, request) => {
+        if (request.id[0] === 2) throw flood;
+        return updates(...reply);
+    });
+    const messages = [1, 2, 3].map((id) => {
+        const source = message(id, id === 2 ? channel : user);
+        source._finishInit(client, new Map(), id === 2 ? supergroup : chat);
+        return source;
+    });
+    expect(ids(await client.forwardMessages(chat, { messages }))).toEqual([101, undefined, undefined]);
+    expect(requests).toHaveLength(2);
+    messages[2]._scheduled = true;
+    await expect(client.forwardMessages(chat, { messages })).rejects.toThrow("Message 3 is scheduled");
+    expect(requests).toHaveLength(2);
+});
+
+test("stars are offered for every message of a request", async () => {
+    const { client, requests } = telegram();
+    const messages = [1, 2, 3].map((id) => {
+        const source = message(id);
+        source._finishInit(client, new Map(), chat);
+        return source;
+    });
+    await client.forwardMessages(chat, { messages, allowPaidStars: bigInt(10) });
+    await client.forwardMessages(chat, { messages: [1, 2], fromPeer: chat, allowPaidStars: bigInt(20) });
+    expect(requests.map(({ allowPaidStars }) => String(allowPaidStars))).toEqual(["30", "20"]);
+});
+
 test("a message of another chat is never taken for the sent one", async () => {
     const other = fresh(message(101, channel), 7);
     const ours = telegram((reply) => updates(...reply, other));

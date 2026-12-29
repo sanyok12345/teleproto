@@ -13,7 +13,6 @@ import {
     _entityType,
     TotalList,
     isArrayLike,
-    groupBy,
     generateRandomBigInt,
 } from "../../Helpers";
 import { getInputMedia, getMessageId, getPeerId, parseID } from "../../Utils";
@@ -21,6 +20,7 @@ import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
 import { send } from "../sending/send";
+import { FloodWaitError } from "../../errors";
 import { _getPeer } from "./users";
 import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
@@ -1059,38 +1059,30 @@ export async function forwardMessages(
         fromPeerId = await client.getPeerId(fromPeer);
     }
 
-    const getKey = (m: string | Api.Message) => {
-        if (m instanceof Api.Message) {
-            return m.chatId;
-        }
-        let msgId = parseID(m);
-        if (msgId) {
-            if (fromPeerId !== undefined) return fromPeerId;
-            throw new Error("fromPeer must be given if integer IDs are used");
-        } else {
-            throw new Error(`Cannot forward ${m}`);
-        }
+    const sourceOf = (message: number | Api.Message): string => {
+        getMessageId(message);
+        if (message instanceof Api.Message) return String(message.chatId);
+        if (!parseID(String(message))) throw new Error(`Cannot forward ${message}`);
+        if (fromPeerId === undefined) throw new Error("fromPeer must be given if integer IDs are used");
+        return fromPeerId;
     };
 
-    const sent: Api.Message[] = [];
+    const batches: (number | Api.Message)[][] = [];
+    let source: string | undefined;
+    for (const message of messages as (number | Api.Message)[]) {
+        const next = sourceOf(message);
+        if (next !== source || batches[batches.length - 1].length === _MAX_CHUNK_SIZE) batches.push([]);
+        batches[batches.length - 1].push(message);
+        source = next;
+    }
 
-    for (let [chatId, chunk] of groupBy(messages, getKey) as Map<
-        number,
-        Api.Message[] | number[]
-    >) {
-        let chat;
-        let numbers: number[] = [];
-        if (typeof chunk[0] == "number") {
-            chat = fromPeer;
-            numbers = chunk as number[];
-        } else {
-            chat = await (chunk as Api.Message[])[0].getInputChat();
-            numbers = (chunk as Api.Message[]).map((m) => getMessageId(m)!);
-        }
-
+    const sent: (Api.Message | undefined)[] = [];
+    let refusal: unknown;
+    for (const batch of batches) {
+        const [first] = batch;
         const request = new Api.messages.ForwardMessages({
-            fromPeer: chat,
-            id: numbers,
+            fromPeer: first instanceof Api.Message ? await first.getInputChat() : fromPeer,
+            id: batch.map((message) => getMessageId(message)!),
             toPeer: entity,
             silent: silent,
             scheduleDate: schedule,
@@ -1107,16 +1099,24 @@ export async function forwardMessages(
             withMyScore: withMyScore,
             background: background,
             allowPaidFloodskip: allowPaidFloodskip,
-            allowPaidStars: allowPaidStars,
+            allowPaidStars: first instanceof Api.Message ? allowPaidStars?.multiply(batch.length) : allowPaidStars,
             videoTimestamp: videoTimestamp,
             quickReplyShortcut: _toQuickReplyShortcut(quickReplyShortcut),
             suggestedPost: suggestedPost,
         });
-
-        sent.push(...(await send(client, request)) as Api.Message[]);
+        try {
+            sent.push(...await send(client, request));
+        } catch (error) {
+            refusal ??= error;
+            const isFlood = error instanceof FloodWaitError;
+            const skipped = isFlood ? messages.length - sent.length : batch.length;
+            client._log.warn(`${skipped} of ${messages.length} messages were not forwarded: ${error}`);
+            sent.push(...new Array<undefined>(skipped));
+            if (isFlood) break;
+        }
     }
-
-    return sent;
+    if (refusal && !sent.some(Boolean)) throw refusal;
+    return sent as Api.Message[];
 }
 
 /** @hidden */

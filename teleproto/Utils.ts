@@ -1193,11 +1193,11 @@ export function getPeer(peer: EntityLike | any) {
             }
         }
         peer = getInputPeer(peer, false, false);
-        if (peer instanceof Api.InputPeerUser) {
+        if (peer instanceof Api.InputPeerUser || peer instanceof Api.InputPeerUserFromMessage) {
             return new Api.PeerUser({ userId: peer.userId });
         } else if (peer instanceof Api.InputPeerChat) {
             return new Api.PeerChat({ chatId: peer.chatId });
-        } else if (peer instanceof Api.InputPeerChannel) {
+        } else if (peer instanceof Api.InputPeerChannel || peer instanceof Api.InputPeerChannelFromMessage) {
             return new Api.PeerChannel({ channelId: peer.channelId });
         }
     } catch (e) {}

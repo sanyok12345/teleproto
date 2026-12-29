@@ -727,8 +727,11 @@ export class MessageBox {
 
     private duplicate(update: DeliveredUpdate): boolean {
         if (!(update instanceof Api.UpdateNewMessage) && !(update instanceof Api.UpdateNewChannelMessage)) return false;
-        const message = update.message as { id?: number; peerId?: Api.TypePeer };
-        if (message?.id === undefined || message.peerId === undefined) return false;
+        return this.remember(update.message);
+    }
+
+    remember(message: Api.TypeMessage): boolean {
+        if (!isMessage(message) || message.peerId === undefined) return false;
         let peerId: string;
         try {
             peerId = utils.getPeerId(message.peerId);

@@ -543,7 +543,7 @@ export async function kickParticipant(
     } else {
         throw new Error("You must pass either a channel or a chat");
     }
-    return client._getResponseMessage(request, resp, entity);
+    return client._getResponseMessage(request, resp, entity) as Api.Message | Api.MessageService | undefined;
 }
 
 // region admin rights

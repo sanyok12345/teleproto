@@ -7,6 +7,7 @@ import { getInputMedia, getMessageId } from "../../Utils";
 import { EntityLike, FileLike, MarkupLike, MessageIDLike } from "../../define";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
+import { send } from "../sending/send";
 import bigInt, { BigInteger } from "big-integer";
 import { MediaAbortError } from "../../errors";
 import { FileUploader } from "../files/FileUploader";
@@ -728,29 +729,26 @@ export async function _sendAlbum(
         replyToPeerId,
     });
 
-    const result = await client.invoke(
-        new Api.messages.SendMultiMedia({
-            peer: entity,
-            replyTo: replyObject,
-            multiMedia: albumFiles,
-            silent: silent,
-            scheduleDate: scheduleDate,
-            clearDraft: clearDraft,
-            noforwards: noforwards,
-            background: background,
-            updateStickersetsOrder: updateStickersetsOrder,
-            allowPaidFloodskip: allowPaidFloodskip,
-            allowPaidStars: allowPaidStars,
-            quickReplyShortcut: _toQuickReplyShortcut(quickReplyShortcut),
-            sendAs: sendAs
-                ? await client.getInputEntity(sendAs)
-                : undefined,
-            effect: effect,
-            invertMedia: invertMedia,
-        })
-    );
-    const randomIds = albumFiles.map((m) => m.randomId);
-    return client._getResponseMessage(randomIds, result, entity) as Api.Message;
+    const request = new Api.messages.SendMultiMedia({
+        peer: entity,
+        replyTo: replyObject,
+        multiMedia: albumFiles,
+        silent: silent,
+        scheduleDate: scheduleDate,
+        clearDraft: clearDraft,
+        noforwards: noforwards,
+        background: background,
+        updateStickersetsOrder: updateStickersetsOrder,
+        allowPaidFloodskip: allowPaidFloodskip,
+        allowPaidStars: allowPaidStars,
+        quickReplyShortcut: _toQuickReplyShortcut(quickReplyShortcut),
+        sendAs: sendAs
+            ? await client.getInputEntity(sendAs)
+            : undefined,
+        effect: effect,
+        invertMedia: invertMedia,
+    });
+    return (await send(client, request)) as unknown as Api.Message;
 }
 
 /** @hidden */
@@ -919,8 +917,8 @@ export async function sendFile(
         effect: effect,
         invertMedia: invertMedia,
     });
-    const result = await client.invoke(request);
-    return client._getResponseMessage(request, result, entity) as Api.Message;
+    const [sent] = await send(client, request);
+    return sent!;
 }
 
 function fileToBuffer(file: NamedBlob | CustomFile): Promise<Buffer> | Buffer {

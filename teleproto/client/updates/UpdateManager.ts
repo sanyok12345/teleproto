@@ -58,6 +58,14 @@ export class UpdateManager {
         else this.box.dropState();
     }
 
+    channelPts(channelId: string): number | undefined {
+        return this.box.channelPts(channelId);
+    }
+
+    remember(message: Api.TypeMessage): void {
+        this.box.remember(message);
+    }
+
     get isRunning(): boolean {
         return this.running;
     }

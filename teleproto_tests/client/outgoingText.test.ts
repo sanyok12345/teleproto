@@ -13,7 +13,10 @@ function sender() {
     const requests: any[] = [];
     client.invoke = (async (request: Api.AnyRequest) => {
         requests.push(request);
-        return new Api.Updates({ updates: [], users: [], chats: [], date: 0, seq: 0 });
+        const { randomId } = request as Api.messages.SendMessage;
+        const message = new Api.Message({ id: 1, peerId: new Api.PeerUser({ userId: bigInt(1) }), date: 1, message: "", out: true });
+        const updates = [new Api.UpdateMessageID({ id: 1, randomId }), new Api.UpdateNewMessage({ message, pts: 1, ptsCount: 1 })];
+        return new Api.Updates({ updates, users: [], chats: [], date: 0, seq: 0 });
     }) as unknown as TelegramClient["invoke"];
     const send = async (params: Parameters<TelegramClient["sendMessage"]>[1]) => {
         await client.sendMessage(peer, params);

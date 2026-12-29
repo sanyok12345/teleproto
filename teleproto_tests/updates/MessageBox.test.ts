@@ -313,6 +313,14 @@ test("an update without its own pts asks for the difference once", () => {
     assert.deepEqual(ids(box.process(short(channelMessage(7, 715, 1127)))), [715]);
 });
 
+test("an empty message does not hide the real one with its ID", () => {
+    const { box } = started();
+    const empty = new Api.MessageEmpty({ id: 1, peerId: user(1) });
+    assert.equal(box.process(short(new Api.UpdateNewMessage({ message: empty, pts: 101, ptsCount: 1 }))).length, 1);
+    assert.deepEqual(ids(box.process(short(newMessage(1, 102)))), [1]);
+    assert.deepEqual(box.process(short(newMessage(1, 103))), []);
+});
+
 test("delivers what was held while the state was unknown, though the state already counts it", () => {
     const box = new MessageBox({ now: new Clock().now });
     const direct = new Api.UpdateShortMessage({ id: 1, userId: bigInt(1), message: "m1", pts: 101, ptsCount: 1, date: 1 });

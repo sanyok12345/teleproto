@@ -104,3 +104,9 @@ test("a store session saved by an older release keeps its access hashes", () => 
     }
     expect(() => session.getInputEntity("-1009999999999")).toThrow("Could not find input entity");
 });
+
+test("reads the peers known only from a message", () => {
+    const origin = { peer: new Api.InputPeerEmpty(), msgId: 1 };
+    expect(getPeerId(new Api.InputPeerUserFromMessage({ ...origin, userId: bigInt(5) }))).toBe("5");
+    expect(getPeerId(new Api.InputPeerChannelFromMessage({ ...origin, channelId: bigInt(5) }))).toBe("-1000000000005");
+});

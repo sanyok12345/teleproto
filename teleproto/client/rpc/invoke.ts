@@ -11,6 +11,11 @@ import { _resaveUploadedParts } from "../methods/uploads";
 import { innerRequest, requestChannelId } from "../updates/updateKinds";
 
 const MAX_PAUSE_MS = 16_000;
+const unsureErrors = new WeakSet<Error>();
+
+export function isUnsure(error: unknown): boolean {
+    return error instanceof Error && unsureErrors.has(error);
+}
 
 /**
  * Invokes a raw Telegram API request and returns the result.
@@ -38,6 +43,7 @@ interface InvokeAttempt {
     control: RpcCallControl;
     options: Api.ApiCallOptions;
     pauseMs: number;
+    unsure?: boolean;
     resavedFiles?: boolean;
 }
 
@@ -295,6 +301,7 @@ export async function invoke<R extends Api.AnyRequest>(
 
                 return result;
             } catch (e: any) {
+                ctx.unsure ||= isRepeatable(e, request);
                 control.check();
                 if ((e instanceof errors.FloodWaitError || e instanceof errors.FloodTestPhoneWaitError) &&
                     client.updateManager.handleChannelFloodWait(request, e.seconds)) throw e;
@@ -317,6 +324,9 @@ export async function invoke<R extends Api.AnyRequest>(
             state.resetPromise();
         }
         throw new Error(`Request was unsuccessful ${attempt} time(s)`);
+    } catch (error) {
+        if (ctx.unsure && error instanceof Error) unsureErrors.add(error);
+        throw error;
     } finally {
         if (ctx.state) {
             if (control.aborted) ctx.sender.cancelRequest(ctx.state, control.signal.reason);

@@ -875,6 +875,7 @@ export class TelegramClient<
      * @param sendMessageParams - see {@link messageMethods.SendMessageParams | SendMessageParams}
      * @returns
      * The sent custom Message.
+     * @throws `MessageNotConfirmedError` if Telegram accepted the message but did not return it.
      * @example
      * ```ts
      * // Markdown is the default.
@@ -923,6 +924,7 @@ export class TelegramClient<
      * @param forwardMessagesParams - see {@link messageMethods.ForwardMessagesParams | ForwardMessagesParams}
      * @returns The list of forwarded Message, Note.<br/>
      * if some messages failed to be forwarded the returned list will have them as undefined.
+     * @throws `MessageNotConfirmedError` if Telegram returned none of them.
      * @example ```ts
      * // a single one
      * await client.forwardMessages(chat, {messages: message});
@@ -3052,6 +3054,8 @@ export class TelegramClient<
      * This uses {@link TelegramClient.uploadFile} internally so if you want more control over uploads you can use that.
      * @param entity - who will receive the file.
      * @param sendFileParams - see {@link uploadMethods.SendFileInterface | SendFileInterface}
+     * @returns The sent message. For a list of files, a list in the same order with `undefined` for those Telegram skipped.
+     * @throws `MessageNotConfirmedError` if Telegram returned none of them.
      * @example
      * ```
      * // Normal files like photos

@@ -20,6 +20,7 @@ import { getInputMedia, getMessageId, getPeerId, parseID } from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
+import { send } from "../sending/send";
 import { _getPeer } from "./users";
 import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
@@ -968,7 +969,6 @@ export async function sendMessage(
             effect: effect,
             invertMedia: invertMedia,
         });
-        message = message.message;
     } else {
         if (formattingEntities == undefined) {
             [message, formattingEntities] = await _parseMessageText(
@@ -1011,23 +1011,8 @@ export async function sendMessage(
             invertMedia: invertMedia,
         });
     }
-    const result = await client.invoke(request);
-    if (result instanceof Api.UpdateShortSentMessage) {
-        const msg = new Api.Message({
-            id: result.id,
-            peerId: await _getPeer(client, entity),
-            message: message,
-            date: result.date,
-            out: result.out,
-            media: result.media,
-            entities: result.entities,
-            replyMarkup: request.replyMarkup,
-            ttlPeriod: result.ttlPeriod,
-        });
-        msg._finishInit(client, new Map(), entity);
-        return msg;
-    }
-    return client._getResponseMessage(request, result, entity) as Api.Message;
+    const [sent] = await send(client, request);
+    return sent!;
 }
 
 /** @hidden */
@@ -1122,10 +1107,7 @@ export async function forwardMessages(
             suggestedPost: suggestedPost,
         });
 
-        const result = await client.invoke(request);
-        sent.push(
-            ...(client._getResponseMessage(request, result, entity) as Api.Message[])
-        );
+        sent.push(...(await send(client, request)) as Api.Message[]);
     }
 
     return sent;

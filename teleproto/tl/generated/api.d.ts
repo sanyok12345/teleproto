@@ -4321,8 +4321,9 @@ export namespace Api {
     pts?: int;
     lastMsgId?: int;
     lastMsgDate?: int;
+    lastMessage?: Api.TypeMessage;
   }> {
-  CONSTRUCTOR_ID: 256790106;
+  CONSTRUCTOR_ID: 2542956068;
   SUBCLASS_OF_ID: 2676568142;
   classType: "constructor";
   className: "UpdateChannelTooLong";
@@ -4332,6 +4333,7 @@ export namespace Api {
     pts?: int;
     lastMsgId?: int;
     lastMsgDate?: int;
+    lastMessage?: Api.TypeMessage;
   }
   export class UpdateChannel extends VirtualClass<{
     channelId: long;
@@ -20780,8 +20782,11 @@ export namespace Api {
     available: long;
     pendingTon: long;
     roundClosesAt: int;
+    dailyProfit?: long;
+    monthlyProfit?: long;
+    earnedTotal?: long;
   }> {
-  CONSTRUCTOR_ID: 2012441587;
+  CONSTRUCTOR_ID: 3641314634;
   SUBCLASS_OF_ID: 887077421;
   classType: "constructor";
   className: "WalletStakingInfo";
@@ -20794,6 +20799,9 @@ export namespace Api {
     available: long;
     pendingTon: long;
     roundClosesAt: int;
+    dailyProfit?: long;
+    monthlyProfit?: long;
+    earnedTotal?: long;
   }
   export class WalletStakingPrepared extends VirtualClass<{
     destination: string;

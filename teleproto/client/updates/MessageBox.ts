@@ -7,6 +7,7 @@ import { UpdateGap } from "./UpdateGap";
 import {
     channelIdOf,
     collectEntities,
+    hasCommonPts,
     hasQts,
     isChannelPtsUpdate,
     isCommonPtsUpdate,
@@ -14,6 +15,7 @@ import {
     isSequenced,
     isStateful,
     requestChannelId,
+    updatesOf,
     type DeliveredUpdate,
     type EntityMap,
     type PtsUpdate,
@@ -147,13 +149,13 @@ export class MessageBox {
         this.needsState = false;
         this.pts.clear();
         this.qts.clear();
-        this.pts.set(state.pts);
-        this.qts.set(state.qts);
+        const early = this.early.splice(0);
+        const held = early.flatMap(([input]) => updatesOf(input));
+        this.pts.set(Math.min(state.pts, ...held.filter(hasCommonPts).map(({ pts, ptsCount }) => pts - ptsCount)));
+        this.qts.set(Math.min(state.qts, ...held.filter(hasQts).map(({ qts }) => qts - 1)));
         this.date = state.date;
         this.seq = state.seq;
-        const items: Item[] = [];
-        for (const [input, origin] of this.early.splice(0)) items.push(...this.route(input, origin));
-        return this.emit(items);
+        return this.emit(early.flatMap(([input, origin]) => this.route(input, origin)));
     }
 
     restore(stored: StoredUpdateState): void {

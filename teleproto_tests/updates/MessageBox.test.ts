@@ -313,6 +313,15 @@ test("an update without its own pts asks for the difference once", () => {
     assert.deepEqual(ids(box.process(short(channelMessage(7, 715, 1127)))), [715]);
 });
 
+test("delivers what was held while the state was unknown, though the state already counts it", () => {
+    const box = new MessageBox({ now: new Clock().now });
+    const direct = new Api.UpdateShortMessage({ id: 1, userId: bigInt(1), message: "m1", pts: 101, ptsCount: 1, date: 1 });
+    box.process(direct);
+    box.process(container(6, [newMessage(2, 102)]));
+    assert.deepEqual(box.setState({ ...STATE, pts: 102, seq: 6 }).map(({ update }) => (update as { id?: number; message?: { id: number } }).id ?? (update as any).message.id), [1, 2]);
+    assert.equal(box.state?.pts, 102);
+});
+
 test("orders containers by seq and fetches the difference for a seq gap", () => {
     const { box, clock } = started();
     assert.deepEqual(box.process(container(7)), []);

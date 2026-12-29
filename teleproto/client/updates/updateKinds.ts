@@ -50,6 +50,19 @@ export function hasQts(update: Api.TypeUpdate): update is Api.TypeUpdate & { qts
     return typeof qts === "number" && qts > 0;
 }
 
+export function hasCommonPts(update: Api.TypeUpdate | Api.TypeUpdates): update is PtsUpdate {
+    return (
+        update instanceof Api.UpdateShortMessage ||
+        update instanceof Api.UpdateShortChatMessage ||
+        isCommonPtsUpdate(update as Api.TypeUpdate)
+    );
+}
+
+export function updatesOf(input: Api.TypeUpdate | Api.TypeUpdates): Api.TypeUpdate[] {
+    const { updates, update } = input as Partial<Api.Updates & Api.UpdateShort>;
+    return updates ?? [update ?? (input as Api.TypeUpdate)];
+}
+
 export function isStateful(update: Api.TypeUpdate | Api.TypeUpdates): boolean {
     const raw = (update instanceof Api.UpdateShort ? update.update : update) as Api.TypeUpdate;
     return (

@@ -1,9 +1,11 @@
 import { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
+import { TypeNotFoundError } from "../../errors";
 import { UpdateConnectionState } from "../../network";
+import type { StoredUpdateState } from "../../sessions/Abstract";
 import { ChannelUpdates, type ChannelPollingState } from "./ChannelUpdates";
 import { MessageBox, type DifferenceRequest, type UpdateState } from "./MessageBox";
-import { ANSWER_DEADLINE_MS, nextRetryDelaySeconds, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";
+import { ANSWER_DEADLINE_MS, nextRetryDelaySeconds, updatesOf, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";
 
 export type { ChannelPollingState } from "./ChannelUpdates";
 export type { UpdateState } from "./MessageBox";
@@ -11,11 +13,15 @@ export type { UpdateState } from "./MessageBox";
 const STATE_CHECK_AFTER_MS = 300_000;
 const STATE_CHECK_JITTER_MS = 60_000;
 const STATE_SAVE_DELAY_MS = 50;
+const MAX_STATE_SAVE_DELAY_MS = 1000;
+const STATE_RETRY_S = 5;
+const MAX_GAP_PAUSE_MS = 5000;
 const MAX_DATE = 2147483647;
 
 export class UpdateManager {
     lastUpdateTime = 0;
     generation = 0;
+    wasSignedIn = false;
     readonly client: TelegramClient;
 
     private readonly box: MessageBox;
@@ -23,8 +29,10 @@ export class UpdateManager {
     private initializing?: Promise<void>;
     private difference?: Promise<void>;
     private timer?: NodeJS.Timeout;
+    private stateTimer?: NodeJS.Timeout;
     private saveTimer?: NodeJS.Timeout;
     private retryDelayS = 0;
+    private saveDelayMs = STATE_SAVE_DELAY_MS;
     private stateCheckAfterMs = 0;
     private running = false;
 
@@ -89,7 +97,8 @@ export class UpdateManager {
         this.client.updates._pause();
         this.initializing = this.difference = undefined;
         clearTimeout(this.timer);
-        this.timer = undefined;
+        clearTimeout(this.stateTimer);
+        this.timer = this.stateTimer = undefined;
         this.box.suspend();
         this.retryDelayS = 0;
     }
@@ -98,8 +107,9 @@ export class UpdateManager {
         this.client.updates._pause();
         this.box.reset();
         this.lastUpdateTime = 0;
+        this.wasSignedIn = false;
         this.channels.reset();
-        this.client.session.setUpdateState(undefined);
+        this.store(undefined);
     }
 
     isCurrent(generation: number): boolean {
@@ -117,8 +127,8 @@ export class UpdateManager {
                 }
                 return;
             }
-            const inner = (update as { updates?: unknown[] }).updates ?? [update];
-            if (inner.some((item) => item instanceof Api.UpdateConfig)) void this.client._reloadConfig();
+            const isOutdated = (item: Api.TypeUpdate) => item instanceof Api.UpdateConfig || item instanceof Api.UpdateDcOptions;
+            if (updatesOf(update).some(isOutdated)) void this.client._reloadConfig();
             this.onUpdates(update);
         } catch (e) {
             this.client._log.error(`Error handling update: ${e}`);
@@ -128,7 +138,8 @@ export class UpdateManager {
     onUpdates(update: Api.TypeUpdate | Api.TypeUpdates, noDispatch = false, request?: unknown): void {
         if (!this.running) return;
         try {
-            this.lastUpdateTime = Date.now();
+            if (request === undefined && !this.client.updates.authorizationError) this.lastUpdateTime = Date.now();
+            if (updatesOf(update).some((item) => item instanceof Api.UpdatePtsChanged)) this.forgetState();
             this.client._entityCache.add(update as never);
             void this.saveEntities(update);
             this.deliver(this.box.process(update, { noDispatch, request }));
@@ -182,6 +193,8 @@ export class UpdateManager {
         if (this.initializing) return this.initializing;
         const generation = this.generation;
         if (this.box.state || !this.isCurrent(generation) || this.client.updates.authorizationError) return;
+        clearTimeout(this.stateTimer);
+        this.stateTimer = undefined;
         const task = this.initState(generation);
         this.initializing = task;
         try {
@@ -198,7 +211,7 @@ export class UpdateManager {
     }
 
     isStale(): boolean {
-        if (!this.box.state) return false;
+        if (!this.box.state && !this.client.updates.authorizationError) return false;
         this.stateCheckAfterMs ||= STATE_CHECK_AFTER_MS + Math.random() * STATE_CHECK_JITTER_MS;
         return Date.now() - this.lastUpdateTime > this.stateCheckAfterMs;
     }
@@ -244,23 +257,31 @@ export class UpdateManager {
 
     saveState() {
         if (this.saveTimer) return;
-        this.saveTimer = setTimeout(() => this.flushState(), STATE_SAVE_DELAY_MS);
+        this.saveTimer = setTimeout(() => this.flushState(), this.saveDelayMs);
         this.saveTimer.unref?.();
     }
 
     private flushState() {
         clearTimeout(this.saveTimer);
         this.saveTimer = undefined;
+        const startedAt = Date.now();
         const snapshot = this.box.snapshot();
         if (!snapshot) return;
+        this.store(snapshot);
+        const tookMs = Date.now() - startedAt;
+        this.saveDelayMs = Math.min(Math.max(20 * tookMs, STATE_SAVE_DELAY_MS), MAX_STATE_SAVE_DELAY_MS);
+    }
+
+    private store(state: StoredUpdateState | undefined): void {
         try {
-            this.client.session.setUpdateState(snapshot);
+            this.client.session.setUpdateState(state);
         } catch (error) {
             this.client._log.warn(`Failed to save update state: ${error}`);
         }
     }
 
     private async initState(generation: number) {
+        this.lastUpdateTime = Date.now();
         try {
             const stored = this.client.session.getUpdateState();
             let state: UpdateState;
@@ -275,23 +296,34 @@ export class UpdateManager {
                 state = await this.ask(new Api.updates.GetState());
                 if (!this.isCurrent(generation)) return;
             }
-            this.lastUpdateTime = Date.now();
-            this.retryDelayS = 0;
             this.deliver(this.box.setState(state));
             this.saveState();
             if (resume) await this.fetchDifference();
             else this.pump();
         } catch (error) {
             if (!this.isCurrent(generation) || this.client.updates._suspendAuthorization(error)) return;
-            this.retryDelayS = nextRetryDelaySeconds(this.retryDelayS);
-            this.client._log.warn(`updates.getState failed, retrying in ${Math.round(this.retryDelayS)}s: ${error}`);
-            clearTimeout(this.timer);
-            this.timer = setTimeout(() => void this.ensureState(), this.retryDelayS * 1000);
+            if ((error as { code?: number })?.code === 401) return;
+            const pauseS = Math.max(STATE_RETRY_S, (error as { seconds?: number })?.seconds ?? 0);
+            this.client._log.warn(`updates.getState failed, retrying in ${pauseS}s: ${error}`);
+            this.stateTimer = this.later(() => void this.ensureState(), pauseS * 1000);
         }
     }
 
-    private ask<R extends Api.AnyRequest>(request: R): Promise<R["__response"]> {
-        return this.client.invoke(request, undefined, { timeout: ANSWER_DEADLINE_MS });
+    private later(callback: () => void, ms: number): NodeJS.Timeout {
+        const timer = setTimeout(callback, ms);
+        timer.unref?.();
+        return timer;
+    }
+
+    private async ask<R extends Api.AnyRequest>(request: R): Promise<R["__response"]> {
+        const answer = await this.client.invoke(request, undefined, { timeout: ANSWER_DEADLINE_MS });
+        this.wasSignedIn = true;
+        return answer;
+    }
+
+    private forgetState(): void {
+        this.box.dropState();
+        this.store(undefined);
     }
 
     private async fetchDifference(): Promise<void> {
@@ -301,7 +333,7 @@ export class UpdateManager {
     }
 
     private settle(): void {
-        if (this.box.stateRequired) void this.ensureState();
+        if (this.box.stateRequired && !this.stateTimer) void this.ensureState();
         this.saveState();
         this.pump();
     }
@@ -324,7 +356,7 @@ export class UpdateManager {
         if (work.repair !== undefined) void this.repair(work.repair);
         for (const channelId of work.channels) this.channels.fetch(channelId);
         const at = this.box.nextDeadline();
-        if (at !== undefined) this.timer = setTimeout(() => this.pump(), Math.max(0, at - Date.now()));
+        if (at !== undefined) this.timer = this.later(() => this.pump(), Math.max(0, at - Date.now()));
     }
 
     private startDifference(request: DifferenceRequest): void {
@@ -340,7 +372,17 @@ export class UpdateManager {
         try {
             let next: DifferenceRequest | undefined = request;
             while (next) {
-                const diff: Api.updates.TypeDifference = await this.ask(new Api.updates.GetDifference(next));
+                let diff: Api.updates.TypeDifference;
+                try {
+                    diff = await this.ask(new Api.updates.GetDifference(next));
+                } catch (error) {
+                    if (!(error instanceof TypeNotFoundError)) throw error;
+                    this.client._log.warn(`Skipping missed updates that cannot be read: ${error}`);
+                    const state = await this.ask(new Api.updates.GetState());
+                    if (!this.isCurrent(generation)) return;
+                    this.deliver(this.box.skipTo(state));
+                    break;
+                }
                 if (!this.isCurrent(generation)) return;
                 if (diff instanceof Api.updates.Difference || diff instanceof Api.updates.DifferenceSlice) {
                     this.client._entityCache.add(diff);
@@ -352,27 +394,33 @@ export class UpdateManager {
                 this.saveState();
                 next = result.next;
             }
-            this.retryDelayS = 0;
         } catch (error) {
             if (!this.isCurrent(generation)) return;
             if (!this.client.updates._suspendAuthorization(error)) {
                 if ((error as { errorMessage?: string })?.errorMessage === "PERSISTENT_TIMESTAMP_INVALID") {
                     this.client._log.warn("Saved update state is invalid, reinitializing it");
-                    this.box.dropState();
-                    this.client.session.setUpdateState(undefined);
+                    this.forgetState();
                     void this.ensureState();
                     return;
                 }
-                this.retryDelayS = nextRetryDelaySeconds(this.retryDelayS);
-                retryInMs = this.retryDelayS * 1000;
+                retryInMs = this.nextRetryDelay();
                 this.client._log.warn(`updates.getDifference failed: ${error}`);
                 this.client._log.debug(`Retrying updates.getDifference in ${Math.round(this.retryDelayS)}s`);
             }
         }
         if (!this.isCurrent(generation)) return;
         this.deliver(this.box.endDifference(retryInMs));
+        if (retryInMs === undefined) {
+            if (this.box.hasGap) this.box.postponeDifference(Math.min(this.nextRetryDelay(), MAX_GAP_PAUSE_MS));
+            else this.retryDelayS = 0;
+        }
         this.saveState();
         this.pump();
+    }
+
+    private nextRetryDelay(): number {
+        this.retryDelayS = nextRetryDelaySeconds(this.retryDelayS);
+        return this.retryDelayS * 1000;
     }
 
     private async repair(pts: number): Promise<void> {
@@ -380,7 +428,7 @@ export class UpdateManager {
         let diff: Api.updates.TypeDifference;
         try {
             diff = await this.ask(
-                new Api.updates.GetDifference({ pts, ptsLimit: 1, ptsTotalLimit: 0, date: MAX_DATE, qts: 0, qtsLimit: 0 }),
+                new Api.updates.GetDifference({ pts, ptsLimit: 1, date: MAX_DATE, qts: 0, qtsLimit: 0 }),
             );
         } catch {
             return;

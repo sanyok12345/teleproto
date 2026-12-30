@@ -30,8 +30,9 @@ export function isCommonPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate {
         update instanceof Api.UpdateWebPage ||
         update instanceof Api.UpdateReadMessagesContents ||
         update instanceof Api.UpdateEditMessage ||
-        update instanceof Api.UpdateFolderPeers ||
-        update instanceof Api.UpdatePinnedMessages
+        update instanceof Api.UpdatePinnedMessages ||
+        update instanceof Api.UpdateMessageWidgetData ||
+        (update instanceof Api.UpdateFolderPeers && update.pts > 0)
     );
 }
 

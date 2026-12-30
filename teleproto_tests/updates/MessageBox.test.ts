@@ -4,6 +4,7 @@ import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
 import { MessageBox, type UpdateState } from "../../teleproto/client/updates/MessageBox";
 import type { UpdateEnvelope } from "../../teleproto/client/updates/updateKinds";
+import { PtsSequence } from "../../teleproto/client/updates/PtsSequence";
 import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";
 
 class Clock {
@@ -168,137 +169,6 @@ test("retries a failed difference after the given delay", () => {
     assert.ok(box.takeDue().difference);
 });
 
-test("asks for a single missing update only when a failed difference may be repeated", () => {
-    const { box, clock } = started();
-    box.requestDifference();
-    assert.ok(box.takeDue().difference);
-    box.endDifference(5000);
-    box.process(short(newMessage(2, 102)));
-    clock.advance(4999);
-    assert.deepEqual(box.takeDue(), { channels: [] });
-    clock.advance(1);
-    assert.ok(box.takeDue().difference);
-});
-
-const nothingNew = new Api.updates.DifferenceEmpty({ date: 1, seq: 5 });
-const PAUSES = [700, 1400, 2800, 5600, 11_200, 22_400, 44_800, 60_000, 60_000];
-const participant = (qts: number) => new Api.UpdateChannelParticipant({ channelId: bigInt(7), date: 1, actorId: bigInt(1), userId: bigInt(2), qts });
-
-test.each([
-    ["pts", short(newMessage(1, 105)), nothingNew],
-    ["qts", short(participant(15)), nothingNew],
-    ["seq", container(9), difference([], 100)],
-])("asks less and less often while a %s gap stays open", (_, update, answer) => {
-    const { box, clock } = started();
-    box.process(update);
-    clock.advance(700);
-    for (const pause of PAUSES) {
-        assert.ok(box.takeDue().difference);
-        box.applyDifference(answer);
-        box.endDifference();
-        assert.equal(box.nextDeadline(), clock.value + pause);
-        clock.advance(pause - 1);
-        assert.deepEqual(box.takeDue(), { channels: [] });
-        clock.advance(1);
-    }
-});
-
-test("asks at most once in 700 ms while a gap stays open", () => {
-    const { box, clock } = started();
-    box.process(short(newMessage(9, 109)));
-    clock.advance(700);
-    assert.ok(box.takeDue().difference);
-    box.applyDifference(nothingNew);
-    box.endDifference();
-    box.process(short(newMessage(2, 102, 3)));
-    assert.equal(box.nextDeadline(), clock.value + 700);
-});
-
-test("a new gap does not wait for the end of an old one", () => {
-    const { box, clock } = started();
-    box.process(short(newMessage(9, 109)));
-    box.process(short(channelMessage(7, 10, 50)));
-    box.process(short(channelMessage(7, 19, 59)));
-    clock.advance(700);
-    for (const pause of PAUSES) {
-        assert.ok(box.takeDue().difference);
-        box.applyDifference(nothingNew);
-        box.endDifference();
-        box.beginChannelDifference("7");
-        box.endChannelDifference("7");
-        clock.advance(pause);
-    }
-    box.takeDue();
-    box.applyDifference(nothingNew);
-    box.endDifference();
-    box.endChannelDifference("7");
-    box.process(short(newMessage(4, 104)));
-    box.process(short(channelMessage(7, 14, 54)));
-    assert.equal(box.nextDeadline(), clock.value + 700);
-    clock.advance(700);
-    assert.deepEqual(box.takeDue(), { difference: { pts: 100, qts: 10, date: 1 }, channels: ["7"] });
-    box.applyDifference(difference([message(1), message(2), message(3)], 103));
-    assert.deepEqual(ids(box.endDifference()), [4]);
-});
-
-test("failed requests do not lengthen the pause", () => {
-    const { box, clock } = started();
-    box.process(short(newMessage(5, 105)));
-    box.process(short(channelMessage(7, 10, 50)));
-    box.process(short(channelMessage(7, 15, 55)));
-    clock.advance(700);
-    for (let failures = 0; failures < 10; failures++) {
-        assert.ok(box.takeDue().difference);
-        assert.equal(box.beginChannelDifference("7"), 50);
-        box.endDifference(1000);
-        box.endChannelDifference("7", { retryInMs: 1000 });
-        clock.advance(1000);
-    }
-    assert.ok(box.takeDue().difference);
-    box.applyDifference(nothingNew);
-    box.endDifference();
-    assert.equal(box.nextDeadline(), clock.value + 700);
-    box.endChannelDifference("7");
-    assert.equal(box.nextDeadline(), clock.value + 700);
-    clock.advance(700);
-    assert.ok(box.takeDue().difference);
-    box.applyDifference(difference([], 104));
-    assert.deepEqual(ids(box.endDifference()), [5]);
-    box.beginChannelDifference("7");
-    box.applyChannelDifference("7", 50, new Api.updates.ChannelDifferenceEmpty({ final: true, pts: 54 }));
-    assert.deepEqual(ids(box.endChannelDifference("7")), [15]);
-});
-
-test("waits the usual time for the next gap after the last one was filled", () => {
-    const { box, clock } = started();
-    box.process(short(newMessage(1, 105)));
-    for (const answer of [nothingNew, difference([], 105)]) {
-        clock.advance(700);
-        assert.ok(box.takeDue().difference);
-        box.applyDifference(answer);
-        box.endDifference();
-    }
-    assert.equal(box.nextDeadline(), undefined);
-    box.process(short(newMessage(2, 109)));
-    assert.equal(box.nextDeadline(), clock.value + 700);
-});
-
-test("asks a channel less and less often while its gap stays open", () => {
-    const { box, clock } = started();
-    box.process(short(channelMessage(7, 10, 50)));
-    box.process(short(channelMessage(7, 12, 52)));
-    for (const pause of PAUSES) {
-        assert.deepEqual(box.takeDue().channels, ["7"]);
-        box.beginChannelDifference("7");
-        box.applyChannelDifference("7", 50, new Api.updates.ChannelDifferenceEmpty({ final: true, pts: 50 }));
-        box.endChannelDifference("7");
-        assert.equal(box.nextDeadline(), clock.value + pause);
-        clock.advance(pause);
-    }
-    box.process(short(channelMessage(7, 11, 51)));
-    assert.equal(box.nextDeadline(), undefined);
-});
-
 test("an update without its own pts asks for the difference once", () => {
     const { box, clock } = started();
     const empty = new Api.MessageEmpty({ id: 714, peerId: channel(7) });
@@ -327,7 +197,30 @@ test("delivers what was held while the state was unknown, though the state alrea
     box.process(direct);
     box.process(container(6, [newMessage(2, 102)]));
     assert.deepEqual(box.setState({ ...STATE, pts: 102, seq: 6 }).map(({ update }) => (update as { id?: number; message?: { id: number } }).id ?? (update as any).message.id), [1, 2]);
-    assert.equal(box.state?.pts, 102);
+    assert.deepEqual([box.state?.pts, box.takeDue().difference], [102, undefined]);
+});
+
+test("what is missing between the held updates and the state is asked for at once", () => {
+    const box = new MessageBox({ now: new Clock().now });
+    box.process(short(newMessage(1, 101)));
+    assert.deepEqual(ids(box.setState({ ...STATE, pts: 103 })), [1]);
+    assert.equal(box.takeDue().difference?.pts, 101);
+});
+
+test("an update without its own pts waits while another one is missing", () => {
+    const { box, clock } = started();
+    const preview = new Api.UpdateWebPage({ webpage: new Api.WebPageEmpty({ id: bigInt(1) }), pts: 104, ptsCount: 0 });
+    box.process(short(newMessage(4, 104)));
+    box.process(short(preview));
+    clock.advance(700);
+    assert.ok(box.takeDue().difference);
+    box.endDifference();
+    assert.equal(box.hasGap, true);
+    box.requestDifference();
+    box.takeDue();
+    box.applyDifference(difference([message(1), message(2), message(3)], 103));
+    assert.deepEqual(box.endDifference().map(({ update }) => (update as { pts: number }).pts), [104, 104]);
+    assert.equal(box.hasGap, false);
 });
 
 test("orders containers by seq and fetches the difference for a seq gap", () => {
@@ -349,6 +242,8 @@ test("buffers stateful updates until the state is known", () => {
     assert.deepEqual(ids(box.setState(STATE)), [1]);
     assert.equal(box.stateRequired, false);
 });
+
+const participant = (qts: number) => new Api.UpdateChannelParticipant({ channelId: bigInt(7), date: 1, actorId: bigInt(1), userId: bigInt(2), qts });
 
 test("orders qts updates and passes a zero qts through", () => {
     const { box } = started();
@@ -508,4 +403,185 @@ test("restores what it snapshots", () => {
     restored.restore(snapshot);
     restored.setState(snapshot);
     assert.deepEqual(restored.snapshot(), snapshot);
+});
+
+test("keeps updates in order wherever they are held", () => {
+    const { box } = started();
+    const names = new Map<unknown, string>();
+    const held = (name: string, pts: number, ptsCount: number) => {
+        const update = new Api.UpdateReadHistoryOutbox({ peer: user(1), maxId: 1, pts, ptsCount });
+        names.set(update, name);
+        return box.process(short(update));
+    };
+    for (const [name, pts, count] of [["f", 106, 1], ["c", 103, 1], ["d1", 103, 0], ["e", 105, 2], ["d2", 103, 0], ["b", 102, 1]] as const) {
+        assert.deepEqual(held(name, pts, count), []);
+    }
+    assert.deepEqual(held("again", 105, 2), []);
+    assert.deepEqual(held("a", 101, 1).map(({ update }) => names.get(update)), ["a", "b", "c", "d1", "d2", "e", "f"]);
+});
+
+test("the same update is held once", () => {
+    const sequence = new PtsSequence<string>(700);
+    sequence.set(100);
+    for (const [pts, count] of [[105, 1], [103, 1], [105, 1], [103, 1], [103, 0], [103, 0]]) sequence.offer(pts, count, "update", 0);
+    assert.equal(sequence.pendingCount, 4);
+});
+
+test("a backlog takes limited memory and the difference brings what it lacks", () => {
+    const BACKLOG = 150_000;
+    const sequence = new PtsSequence<number>(700);
+    sequence.set(100);
+    for (let pts = 102; pts < 102 + BACKLOG; pts++) sequence.offer(pts, 1, pts, 0);
+    assert.ok(sequence.pendingCount <= 20_000);
+    sequence.begin();
+    sequence.set(BACKLOG - 9_000);
+    const applied = sequence.end(0);
+    assert.deepEqual([applied[0], applied.at(-1)], [BACKLOG - 8_999, 101 + BACKLOG]);
+});
+
+test("the newest updates that came before the state are kept", () => {
+    const COUNT = 150_000;
+    const box = new MessageBox();
+    const read = (pts: number) => new Api.UpdateReadHistoryOutbox({ peer: user(1), maxId: 1, pts, ptsCount: 1 });
+    for (let pts = 1; pts <= COUNT; pts++) box.process(short(read(pts)));
+    const delivered = box.setState({ ...STATE, pts: COUNT });
+    assert.ok(delivered.length >= 10_000 && delivered.length <= 20_000);
+    assert.deepEqual([(delivered.at(-1)!.update as Api.UpdateReadHistoryOutbox).pts, box.state?.pts], [COUNT, COUNT]);
+});
+
+test("a missing update is asked for once while the answer is on its way", () => {
+    const sequence = new PtsSequence<number>(700, 50);
+    sequence.set(100);
+    sequence.offer(102, 1, 102, 0);
+    assert.deepEqual([sequence.repairDeadline(), sequence.takeRepair()], [50, 100]);
+    sequence.offer(103, 1, 103, 60);
+    assert.equal(sequence.repairDeadline(), undefined);
+    sequence.offer(101, 1, 101, 70);
+    sequence.offer(105, 1, 105, 80);
+    assert.equal(sequence.repairDeadline(), 130);
+});
+
+test("containers with nothing to hold do not push out the others", () => {
+    const { box } = started();
+    box.requestDifference();
+    box.takeDue();
+    const presses = new Api.UpdateBotCallbackQuery({ queryId: bigInt(1), userId: bigInt(1), peer: user(1), msgId: 1, chatInstance: bigInt(1) });
+    const container = (...updates: Api.TypeUpdate[]) => new Api.Updates({ updates, users: [], chats: [], date: 1, seq: 0 });
+    box.process(container(presses));
+    for (let i = 0; i < 1100; i++) box.process(container());
+    box.applyDifference(new Api.updates.DifferenceEmpty({ date: 1, seq: STATE.seq }));
+    assert.deepEqual(box.endDifference().map(({ update }) => update), [presses]);
+});
+
+const announced = (channelId: number, pts?: number) => new Api.UpdateChannelTooLong({ channelId: bigInt(channelId), pts });
+
+function recovering() {
+    const start = started();
+    start.box.process(short(channelMessage(7, 1, 50)));
+    start.box.process(short(announced(7, 51)));
+    assert.deepEqual(start.box.takeDue().channels, ["7"]);
+    return start;
+}
+
+test("asks a channel again when more was announced while its answer was on the way", () => {
+    const { box, clock } = recovering();
+    box.beginChannelDifference("7");
+    box.process(short(announced(7, 52)));
+    box.applyChannelDifference("7", 50, channelDifference([message(2, channel(7))], 51));
+    box.endChannelDifference("7");
+    assert.deepEqual(box.takeDue().channels, ["7"]);
+    box.beginChannelDifference("7");
+    box.applyChannelDifference("7", 51, channelDifference([message(3, channel(7))], 52));
+    box.endChannelDifference("7");
+    clock.advance(5000);
+    assert.deepEqual(box.takeDue().channels, []);
+});
+
+test("asks only once more for what was announced and does not come", () => {
+    const { box, clock } = recovering();
+    box.beginChannelDifference("7");
+    box.process(short(announced(7, 60)));
+    for (const asked of [["7"], []]) {
+        box.endChannelDifference("7");
+        assert.deepEqual(box.takeDue().channels, asked);
+        box.beginChannelDifference("7");
+    }
+    clock.advance(60_000);
+    assert.deepEqual(box.takeDue().channels, []);
+});
+
+test("an announcement the answer already covers needs no second question", () => {
+    for (const [pts, asked] of [[51, []], [52, ["7"]], [undefined, ["7"]]] as const) {
+        const { box } = recovering();
+        box.beginChannelDifference("7");
+        box.process(short(announced(7, pts)));
+        box.applyChannelDifference("7", 50, channelDifference([message(2, channel(7))], 51));
+        box.endChannelDifference("7");
+        assert.deepEqual(box.takeDue().channels, asked);
+    }
+});
+
+test("an announcement does not shorten the pause of a failing channel", () => {
+    const { box, clock } = recovering();
+    box.beginChannelDifference("7");
+    box.endChannelDifference("7", { retryInMs: 4000 });
+    box.process(short(announced(7, 60)));
+    clock.advance(3999);
+    assert.deepEqual(box.takeDue().channels, []);
+    clock.advance(1);
+    assert.deepEqual(box.takeDue().channels, ["7"]);
+});
+
+test("an answer without a new position moves a channel on only when more is to come", () => {
+    for (const [final, pts] of [[true, 50], [false, 51]] as const) {
+        const { box } = recovering();
+        box.beginChannelDifference("7");
+        box.applyChannelDifference("7", 50, Object.assign(channelDifference([], 50), { final: final || undefined }));
+        assert.equal(box.channelPts("7"), pts);
+    }
+});
+
+test("channels that were being recovered are asked for after a stop and after a restart", () => {
+    const { box } = recovering();
+    box.process(short(channelMessage(8, 1, 20)));
+    box.process(short(announced(8, 21)));
+    box.process(short(channelMessage(9, 1, 30)));
+    box.requestChannel("9", false);
+    const saved = box.snapshot()!;
+    assert.deepEqual(saved.pendingChannels, ["7", "8"]);
+    box.suspend();
+    assert.deepEqual(box.takeDue().channels, ["7", "8"]);
+    const restarted = new MessageBox();
+    restarted.restore(saved);
+    restarted.setState(saved);
+    assert.deepEqual(restarted.takeDue().channels, ["7", "8"]);
+    restarted.reset();
+    assert.deepEqual([restarted.takeDue().channels, restarted.nextDeadline()], [[], undefined]);
+});
+
+test("a slice that leads nowhere ends the difference", () => {
+    const { box } = started();
+    box.requestDifference();
+    box.takeDue();
+    const slice = (pts: number) => new Api.updates.DifferenceSlice({ newMessages: [], newEncryptedMessages: [], otherUpdates: [], chats: [], users: [], intermediateState: state(pts) });
+    assert.equal(box.applyDifference(slice(101)).next?.pts, 101);
+    assert.equal(box.applyDifference(slice(101)).next, undefined);
+});
+
+test("a widget counts in the common sequence, a folder without a position does not", () => {
+    const { box } = started();
+    const widget = new Api.UpdateMessageWidgetData({ peer: user(1), msgId: 1, pts: 101, ptsCount: 1 } as never);
+    assert.equal(box.process(short(widget)).length, 1);
+    assert.equal(box.state?.pts, 101);
+    assert.equal(box.process(short(new Api.UpdateFolderPeers({ folderPeers: [], pts: 0, ptsCount: 0 }))).length, 1);
+    assert.equal(box.process(short(new Api.UpdateFolderPeers({ folderPeers: [], pts: 101, ptsCount: 1 }))).length, 0);
+    assert.equal(box.state?.pts, 101);
+});
+
+test("thousands of updates without a position wait for a difference", () => {
+    const { box } = started();
+    box.requestDifference();
+    box.takeDue();
+    for (let i = 0; i < 5000; i++) box.process(container(0));
+    assert.equal(box.endDifference().length, 5000);
 });

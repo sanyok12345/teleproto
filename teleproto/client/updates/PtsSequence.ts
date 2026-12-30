@@ -1,20 +1,20 @@
 const GAP_TIMEOUT_UPDATE_COUNT = 20;
+const MAX_PENDING = 20_000;
 
 interface Pending<T> {
     pts: number;
     count: number;
     receivedAt: number;
-    order: number;
     item?: T;
 }
 
 export class PtsSequence<T> {
     private value?: number;
     private readonly pending: Pending<T>[] = [];
-    private order = 0;
     private fetching = false;
     private urgentAt?: number;
     private repairAt?: number;
+    private repairedPts?: number;
 
     constructor(
         private readonly gapWaitMs: number,
@@ -47,9 +47,12 @@ export class PtsSequence<T> {
             const applied = item === undefined ? [] : [item];
             return [...applied, ...this.drain(now)];
         }
-        if (count > 0 && this.pending.some((entry) => entry.pts === pts && entry.count === count)) return [];
-        this.pending.push({ pts, count, receivedAt: now, order: ++this.order, item });
-        this.pending.sort((a, b) => a.pts - b.pts || b.count - a.count || a.order - b.order);
+        let index = this.pending.length;
+        while (index > 0 && comesAfter(this.pending[index - 1], pts, count)) index--;
+        const previous = this.pending[index - 1];
+        if (count > 0 && previous?.pts === pts && previous.count === count) return [];
+        this.pending.splice(index, 0, { pts, count, receivedAt: now, item });
+        if (this.pending.length > MAX_PENDING) this.pending.splice(0, MAX_PENDING / 2);
         if (!this.fetching) {
             if (value + count > pts) this.urgentAt ??= now;
             this.armRepair(now);
@@ -65,14 +68,8 @@ export class PtsSequence<T> {
     end(now: number): T[] {
         this.fetching = false;
         const applied = this.drain(now);
-        const left = this.pending.filter(({ count }) => count > 0);
-        this.clear();
-        this.pending.push(...left);
+        if (!this.pending.some(({ count }) => count > 0)) this.clear();
         return applied;
-    }
-
-    postpone(until: number): void {
-        for (const entry of this.pending) entry.receivedAt = until - this.gapWaitMs;
     }
 
     clear(): void {
@@ -95,23 +92,22 @@ export class PtsSequence<T> {
     takeRepair(): number | undefined {
         if (this.fetching || this.repairAt === undefined) return undefined;
         this.repairAt = undefined;
+        this.repairedPts = this.value;
         return this.value;
     }
 
     private drain(now: number): T[] {
         if (this.fetching || this.value === undefined) return [];
         const applied: T[] = [];
-        while (this.pending.length) {
-            const entry = this.pending[0];
-            if (entry.pts < this.value || (entry.count > 0 && entry.pts === this.value)) {
-                this.pending.shift();
-                continue;
-            }
+        let index = 0;
+        for (; index < this.pending.length; index++) {
+            const entry = this.pending[index];
+            if (entry.pts < this.value || (entry.count > 0 && entry.pts === this.value)) continue;
             if (this.value + entry.count !== entry.pts) break;
-            this.pending.shift();
             this.value = entry.pts;
             if (entry.item !== undefined) applied.push(entry.item);
         }
+        this.pending.splice(0, index);
         if (this.pending.length) {
             this.armRepair(now);
         } else {
@@ -123,7 +119,12 @@ export class PtsSequence<T> {
     private armRepair(now: number): void {
         const first = this.pending[0];
         if (this.repairWaitMs === undefined || this.value === undefined || !first) return;
-        if (first.pts - first.count === this.value + 1) this.repairAt ??= now + this.repairWaitMs;
-        else this.repairAt = undefined;
+        const single = first.pts - first.count === this.value + 1;
+        if (!single) this.repairAt = undefined;
+        else if (this.repairedPts !== this.value) this.repairAt ??= now + this.repairWaitMs;
     }
+}
+
+function comesAfter(entry: { pts: number; count: number }, pts: number, count: number): boolean {
+    return entry.pts > pts || (entry.pts === pts && entry.count < count);
 }

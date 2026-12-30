@@ -10,6 +10,8 @@ export interface StoredUpdateState {
     channels: Record<string, number>;
     /** Last delivered message ID per channel, so a channel gap delivers only newer messages. */
     channelMessageIds?: Record<string, number>;
+    /** Channels whose missed updates were still being fetched. */
+    pendingChannels?: string[];
 }
 
 export abstract class Session {

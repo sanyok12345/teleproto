@@ -24,9 +24,9 @@ import {
 
 const GAP_WAIT_MS = 700;
 const SINGLE_GAP_WAIT_MS = 50;
-const MAX_GAP_PAUSE_MS = 60_000;
 const GAP_TIMEOUT_UPDATE_COUNT = 20;
-const MAX_PENDING_SEQ = 1000;
+const MAX_PENDING_SEQ = 20_000;
+const MAX_EARLY = 20_000;
 const RECENT_MESSAGE_BUFFER_SIZE = 1000;
 
 export interface UpdateState {
@@ -88,12 +88,12 @@ interface Item extends UpdateEnvelope {
 interface ChannelBox {
     sequence: PtsSequence<Item>;
     lastMessageId?: number;
+    announcedPts?: number;
     recovering: boolean;
     wanted: boolean;
     claimed: boolean;
     notBefore?: number;
     pollAt?: number;
-    gapPauseMs: number;
 }
 
 interface PendingSeq {
@@ -120,7 +120,6 @@ export class MessageBox {
     private readonly recentOrder: string[] = [];
     private wantDifference = false;
     private differenceNotBefore = 0;
-    private gapPauseMs = 0;
     private fetchingDifference = false;
     private needsState = false;
     private readonly now: () => number;
@@ -144,6 +143,10 @@ export class MessageBox {
         return this.fetchingDifference;
     }
 
+    get hasGap(): boolean {
+        return this.pts.pendingCount + this.qts.pendingCount + this.pendingSeq.length > 0;
+    }
+
     setState(state: UpdateState): UpdateEnvelope[] {
         this.known = true;
         this.needsState = false;
@@ -151,11 +154,13 @@ export class MessageBox {
         this.qts.clear();
         const early = this.early.splice(0);
         const held = early.flatMap(([input]) => updatesOf(input));
-        this.pts.set(Math.min(state.pts, ...held.filter(hasCommonPts).map(({ pts, ptsCount }) => pts - ptsCount)));
-        this.qts.set(Math.min(state.qts, ...held.filter(hasQts).map(({ qts }) => qts - 1)));
+        this.pts.set(held.filter(hasCommonPts).reduce((first, { pts, ptsCount }) => Math.min(first, pts - ptsCount), state.pts));
+        this.qts.set(held.filter(hasQts).reduce((first, { qts }) => Math.min(first, qts - 1), state.qts));
         this.date = state.date;
         this.seq = state.seq;
-        return this.emit(early.flatMap(([input, origin]) => this.route(input, origin)));
+        const updates = this.emit(early.flatMap(([input, origin]) => this.route(input, origin)));
+        if (this.pts.pts! < state.pts || this.qts.pts! < state.qts) this.requestDifference();
+        return updates;
     }
 
     restore(stored: StoredUpdateState): void {
@@ -168,6 +173,7 @@ export class MessageBox {
             const box = this.channel(channelId);
             box.lastMessageId ??= messageId;
         }
+        for (const channelId of stored.pendingChannels ?? []) this.requestChannel(channelId, true);
     }
 
     snapshot(): StoredUpdateState | undefined {
@@ -175,11 +181,13 @@ export class MessageBox {
         if (!state) return undefined;
         const channels: Record<string, number> = {};
         const channelMessageIds: Record<string, number> = {};
+        const pendingChannels: string[] = [];
         for (const [channelId, box] of this.channels) {
             if (box.sequence.pts !== undefined) channels[channelId] = box.sequence.pts;
             if (box.lastMessageId !== undefined) channelMessageIds[channelId] = box.lastMessageId;
+            if (box.recovering) pendingChannels.push(channelId);
         }
-        return { ...state, channels, channelMessageIds };
+        return { ...state, channels, channelMessageIds, ...(pendingChannels.length && { pendingChannels }) };
     }
 
     dropState(): void {
@@ -202,13 +210,15 @@ export class MessageBox {
             sequence.clear();
             sequence.end(now);
         }
-        for (const box of this.channels.values()) {
+        this.active.clear();
+        for (const [channelId, box] of this.channels) {
             box.sequence.clear();
             box.sequence.end(now);
-            box.wanted = box.claimed = false;
+            box.wanted = box.recovering;
+            box.claimed = false;
             box.notBefore = box.pollAt = undefined;
+            if (box.wanted) this.active.add(channelId);
         }
-        this.active.clear();
     }
 
     reset(): void {
@@ -217,6 +227,7 @@ export class MessageBox {
         this.needsState = false;
         this.date = this.seq = 0;
         this.channels.clear();
+        this.active.clear();
         this.recent.clear();
         this.recentOrder.length = 0;
     }
@@ -226,6 +237,7 @@ export class MessageBox {
             if (input instanceof Api.UpdatesTooLong) return [];
             if (isStateful(input)) {
                 this.early.push([input, origin]);
+                if (this.early.length > MAX_EARLY) this.early.splice(0, MAX_EARLY / 2);
                 this.needsState = true;
                 return [];
             }
@@ -265,7 +277,7 @@ export class MessageBox {
             const previousPts = this.pts.pts ?? 0;
             this.pts.set(diff.pts);
             const gap = new UpdateGap({ previousPts, pts: diff.pts, recovered: 0, complete: false });
-            return { updates: this.emit([{ update: gap, peers: new Map(), missed: false, noDispatch: false }]), next: this.differenceRequest() };
+            return { updates: this.emitGap(gap), next: this.differenceRequest() };
         }
         const peers = collectEntities(diff.users, diff.chats);
         const missed = (update: Api.TypeUpdate): Item => ({ update, peers, missed: true, noDispatch: false });
@@ -293,30 +305,43 @@ export class MessageBox {
             else items.push(missed(update));
         }
         const next = diff instanceof Api.updates.Difference ? diff.state : diff.intermediateState;
+        const hasMoved = next.pts !== this.pts.pts || next.qts !== this.qts.pts || next.date !== this.date;
         this.pts.set(next.pts);
         this.qts.set(next.qts);
         this.date = next.date;
         this.seq = next.seq;
         return {
             updates: this.emit(items),
-            next: diff instanceof Api.updates.DifferenceSlice ? this.differenceRequest() : undefined,
+            next: diff instanceof Api.updates.DifferenceSlice && hasMoved ? this.differenceRequest() : undefined,
         };
+    }
+
+    skipTo({ pts, qts, date, seq }: UpdateState): UpdateEnvelope[] {
+        const previousPts = this.pts.pts ?? 0;
+        this.pts.set(pts);
+        this.qts.set(qts);
+        this.date = date;
+        this.seq = seq;
+        return this.emitGap(new UpdateGap({ previousPts, pts, recovered: 0, complete: false }));
+    }
+
+    private emitGap(update: UpdateGap, peers: EntityMap = new Map()): UpdateEnvelope[] {
+        return this.emit([{ update, peers, missed: false, noDispatch: false }]);
     }
 
     endDifference(retryInMs?: number): UpdateEnvelope[] {
         if (!this.fetchingDifference) return [];
         this.fetchingDifference = false;
         const now = this.now();
-        const items = [...this.pts.end(now), ...this.qts.end(now), ...this.drainSeq()];
-        if (retryInMs === undefined) {
-            this.gapPauseMs = nextGapPause(this.gapPauseMs, this.pts.pendingCount + this.qts.pendingCount + this.pendingSeq.length);
-            this.pts.postpone(now + this.gapPauseMs);
-            this.qts.postpone(now + this.gapPauseMs);
-            for (const entry of this.pendingSeq) entry.receivedAt = now + this.gapPauseMs - GAP_WAIT_MS;
+        if (retryInMs !== undefined) {
+            this.wantDifference = true;
+            this.postponeDifference(retryInMs);
         }
-        this.wantDifference = retryInMs !== undefined;
-        this.differenceNotBefore = now + (retryInMs ?? Math.min(this.gapPauseMs, GAP_WAIT_MS));
-        return this.emit(items);
+        return this.emit([...this.pts.end(now), ...this.qts.end(now), ...this.drainSeq()]);
+    }
+
+    postponeDifference(ms: number): void {
+        this.differenceNotBefore = this.now() + ms;
     }
 
     applyRepair(pts: number, diff: Api.updates.TypeDifference): UpdateEnvelope[] {
@@ -400,7 +425,7 @@ export class MessageBox {
                     noDispatch: false,
                 }));
             for (const update of diff.otherUpdates) items.push({ update, peers, missed, noDispatch: false });
-            box.sequence.set(diff.pts > requestPts ? diff.pts : requestPts + 1);
+            box.sequence.set(Math.max(diff.pts, diff.final ? requestPts : requestPts + 1));
             return this.emit(items);
         }
         const dialog = diff.dialog instanceof Api.Dialog ? diff.dialog : undefined;
@@ -439,7 +464,14 @@ export class MessageBox {
             recovered: updates.length,
             complete,
         });
-        return [...updates, ...this.emit([{ update: gap, peers: all, missed: false, noDispatch: false }])];
+        return [...updates, ...this.emitGap(gap, all)];
+    }
+
+    skipChannel(channelId: string, pts: number): UpdateEnvelope[] {
+        const { sequence, lastMessageId } = this.channel(channelId);
+        const previousPts = sequence.pts ?? 0;
+        sequence.set(pts);
+        return this.emitGap(new UpdateGap({ channelId: bigInt(channelId), previousPts, pts, lastMessageId, recovered: 0, complete: false }));
     }
 
     endChannelDifference(channelId: string, outcome: ChannelOutcome = {}): UpdateEnvelope[] {
@@ -451,18 +483,20 @@ export class MessageBox {
             box.wanted = true;
             box.notBefore = now + outcome.retryInMs;
         } else {
-            box.wanted = box.recovering = false;
-            box.notBefore = undefined;
+            box.wanted = box.recovering = (box.announcedPts ?? 0) > (box.sequence.pts ?? 0);
+            box.announcedPts = box.notBefore = undefined;
         }
         box.pollAt = outcome.pollInMs === undefined ? undefined : now + outcome.pollInMs;
         this.active.add(channelId);
-        const updates = this.emit(box.sequence.end(now));
-        if (outcome.retryInMs === undefined) {
-            box.gapPauseMs = nextGapPause(box.gapPauseMs, box.sequence.pendingCount);
-            box.sequence.postpone(now + box.gapPauseMs);
-            if (box.gapPauseMs) box.notBefore = now + GAP_WAIT_MS;
-        }
-        return updates;
+        return this.emit(box.sequence.end(now));
+    }
+
+    hasChannelGap(channelId: string): boolean {
+        return !!this.channels.get(channelId)?.sequence.pendingCount;
+    }
+
+    postponeChannel(channelId: string, ms: number): void {
+        this.channel(channelId).notBefore = this.now() + ms;
     }
 
     resetChannel(channelId: string, pts: number): void {
@@ -566,15 +600,11 @@ export class MessageBox {
     }
 
     private feed(update: Api.TypeUpdate, peers: EntityMap, origin: UpdateOrigin): Item[] {
+        if (update instanceof Api.UpdatePtsChanged) return [];
         const item = this.item(update, peers, origin);
         if (!this.known) return [item];
         if (update instanceof Api.UpdateChannelTooLong) {
             this.channelTooLong(update, false);
-            return [];
-        }
-        if (update instanceof Api.UpdatePtsChanged) {
-            this.log?.info("Received updatePtsChanged, fetching difference");
-            this.requestDifference();
             return [];
         }
         const now = this.now();
@@ -599,15 +629,13 @@ export class MessageBox {
 
     private channelTooLong(update: Api.UpdateChannelTooLong, fromDifference: boolean): void {
         const channelId = update.channelId.toString();
-        const existing = this.channels.get(channelId);
-        const known = existing?.sequence.pts;
-        if (known !== undefined) {
-            if (update.pts && update.pts <= known) return;
-        } else if (!fromDifference) {
-            this.requestDifference();
-            return;
-        }
-        this.requestChannel(channelId, true);
+        const known = this.channelPts(channelId);
+        if (known === undefined && !fromDifference) return this.requestDifference();
+        if (known !== undefined && update.pts && update.pts <= known) return;
+        const box = this.channel(channelId);
+        box.announcedPts = box.claimed ? update.pts ?? Infinity : undefined;
+        if (box.wanted) box.recovering = true;
+        else this.requestChannel(channelId, true);
     }
 
     private affected(pts: number, count: number, channelId?: string): Item[] {
@@ -625,6 +653,7 @@ export class MessageBox {
 
     private applySeq(entry: PendingSeq): Item[] {
         const { seqStart, seq } = entry;
+        if (seq === 0 && !entry.updates.length) return [];
         if (seqStart !== 0 && seqStart <= this.seq) return [];
         if (this.fetchingDifference || (seqStart !== 0 && seqStart > this.seq + 1)) {
             if (seqStart === 0 || !this.pendingSeq.some((pending) => pending.seqStart === seqStart && pending.seq === seq)) {
@@ -688,8 +717,7 @@ export class MessageBox {
 
     private repairAt(): number | undefined {
         if (!this.known || this.fetchingDifference) return undefined;
-        const at = this.pts.repairDeadline();
-        return at === undefined ? undefined : Math.max(at, this.differenceNotBefore);
+        return this.pts.repairDeadline();
     }
 
     private channelAt(box: ChannelBox): number | undefined {
@@ -701,7 +729,7 @@ export class MessageBox {
     private channel(channelId: string): ChannelBox {
         let box = this.channels.get(channelId);
         if (!box) {
-            box = { sequence: new PtsSequence<Item>(0), recovering: false, wanted: false, claimed: false, gapPauseMs: 0 };
+            box = { sequence: new PtsSequence<Item>(0), recovering: false, wanted: false, claimed: false };
             this.channels.set(channelId, box);
         }
         return box;
@@ -745,10 +773,6 @@ export class MessageBox {
         if (this.recentOrder.length > RECENT_MESSAGE_BUFFER_SIZE) this.recent.delete(this.recentOrder.shift()!);
         return false;
     }
-}
-
-function nextGapPause(previousMs: number, pendingCount: number): number {
-    return pendingCount ? Math.min(Math.max(previousMs * 2, GAP_WAIT_MS), MAX_GAP_PAUSE_MS) : 0;
 }
 
 function covers(seen: number | undefined, top: number | undefined, messages: { id: number }[]): boolean {

@@ -3350,7 +3350,7 @@ export class TelegramClient<
                 );
                 return;
             }
-            if ((e as { code?: number })?.code === 401) {
+            if (this.updates._suspendAuthorization(e) || (e as { code?: number })?.code === 401) {
                 this._log.debug(
                     `Reconnect probe skipped: not authorized yet (${
                         (e as { errorMessage?: string }).errorMessage

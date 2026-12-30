@@ -4,6 +4,7 @@ import { returnBigInt } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
 import { ChannelScheduler, ChannelPollCancelledError } from "./ChannelScheduler";
 import type { ChannelBackfill, ChannelOutcome, MessageBox } from "./MessageBox";
+import { TypeNotFoundError } from "../../errors";
 import { ANSWER_DEADLINE_MS, nextRetryDelaySeconds, type UpdateEnvelope } from "./updateKinds";
 
 const DIFFERENCE_LIMIT_USER = 100;
@@ -12,6 +13,7 @@ const PEER_DIALOGS_BATCH = 100;
 const PEER_DIALOGS_KEY = "peerDialogs";
 const PROBE_MAX_PAGES = 50;
 const HISTORY_PAGE_LIMIT = 100;
+const MAX_GAP_PAUSE_MS = 5000;
 const FLOOD_WAIT = /^FLOOD_(?:PREMIUM_)?WAIT(?:_|$)/;
 
 export interface ChannelPollingState {
@@ -217,6 +219,10 @@ export class ChannelUpdates {
             return;
         }
         this.host.deliver(this.box.endChannelDifference(channelId, outcome));
+        if (outcome.retryInMs === undefined) {
+            if (this.box.hasChannelGap(channelId)) this.box.postponeChannel(channelId, Math.min(this.nextRetryDelay(channelId), MAX_GAP_PAUSE_MS));
+            else this.retryDelays.delete(channelId);
+        }
         this.host.saveState();
         this.host.pump();
     }
@@ -240,20 +246,30 @@ export class ChannelUpdates {
         let timeoutS: number | undefined;
         for (;;) {
             let requestPts = 0;
-            const diff = await this.invoke(
-                channelId,
-                () => {
-                    requestPts = this.box.beginChannelDifference(channelId) ?? 0;
-                    return new Api.updates.GetChannelDifference({
-                        channel: input,
-                        filter: new Api.ChannelMessagesFilterEmpty(),
-                        pts: Math.max(requestPts, 1),
-                        limit: requestPts > 0 ? this.differenceLimit() : 1,
-                        force: true,
-                    });
-                },
-                true,
-            );
+            let diff: Api.updates.TypeChannelDifference;
+            try {
+                diff = await this.invoke(
+                    channelId,
+                    () => {
+                        requestPts = this.box.beginChannelDifference(channelId) ?? 0;
+                        return new Api.updates.GetChannelDifference({
+                            channel: input,
+                            filter: new Api.ChannelMessagesFilterEmpty(),
+                            pts: Math.max(requestPts, 1),
+                            limit: requestPts > 0 ? this.differenceLimit() : 1,
+                            force: true,
+                        });
+                    },
+                    true,
+                );
+            } catch (error) {
+                if (!(error instanceof TypeNotFoundError) || !current()) throw error;
+                this.client._log.warn(`Skipping the updates of channel ${channelId} that cannot be read: ${error}`);
+                const pts = await this.probePts(channelId, input);
+                if (!current()) return {};
+                this.host.deliver(this.box.skipChannel(channelId, pts));
+                break;
+            }
             if (!current()) return {};
             timeoutS = diff.timeout;
             if (!(diff instanceof Api.updates.ChannelDifferenceEmpty)) {
@@ -269,7 +285,6 @@ export class ChannelUpdates {
             this.host.saveState();
             if (diff.final) break;
         }
-        this.retryDelays.delete(channelId);
         if (!this.watched.has(channelId)) return {};
         return { pollInMs: timeoutS && timeoutS > 0 ? timeoutS * 1000 : this.client._channelPollInterval };
     }

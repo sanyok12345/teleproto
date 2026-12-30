@@ -7,6 +7,7 @@ import type { StoredUpdateState } from "../../teleproto/sessions/Abstract";
 import { TelegramClient } from "../../teleproto";
 import { MemorySession } from "../../teleproto/sessions";
 import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";
+import { TypeNotFoundError } from "../../teleproto/errors";
 
 type Handler = (request: Api.AnyRequest) => unknown;
 
@@ -295,7 +296,7 @@ test("a state request without an answer is repeated, and what came meanwhile is 
     const fake = fakeClient(() => undefined, undefined, 0, () => (++calls === 1 ? new Promise(() => {}) : serverState(101)));
     fake.manager.start();
     fake.manager.onUpdates(short(new Api.UpdateNewMessage({ message: message(1, new Api.PeerUser({ userId: bigInt(1) })), pts: 101, ptsCount: 1 })));
-    await vi.advanceTimersByTimeAsync(120_999);
+    await vi.advanceTimersByTimeAsync(124_999);
     assert.equal(calls, 1);
     await vi.advanceTimersByTimeAsync(1);
     assert.equal(calls, 2);
@@ -328,4 +329,292 @@ test("only the update manager repeats a failed channel request", async () => {
     assert.deepEqual(options.mock.calls.map(([request, , { maxRetryCount }]) => [request.className, maxRetryCount]), [
         ["updates.GetChannelDifference", 0],
     ]);
+});
+
+test("saving the state takes a small share of the time however slow the storage is", async () => {
+    vi.useFakeTimers();
+    const { client } = fakeClient(() => new Api.updates.DifferenceEmpty({ date: 1, seq: 5 }));
+    const savedAt: number[] = [];
+    let tookMs = 10;
+    client.session.setUpdateState = () => {
+        savedAt.push(Date.now());
+        vi.setSystemTime(Date.now() + tookMs);
+    };
+    const manager = new UpdateManager(client as unknown as TelegramClient);
+    manager.start();
+    manager.state = { pts: 100, qts: 10, date: 1, seq: 5 };
+    for (let i = 0; i < 100; i++) {
+        manager.saveState();
+        await vi.advanceTimersByTimeAsync(10);
+    }
+    const [first, second, third] = savedAt;
+    assert.deepEqual([second - first, third - second], [210, 210]);
+    tookMs = 500;
+    savedAt.length = 0;
+    for (let i = 0; i < 400; i++) {
+        manager.saveState();
+        await vi.advanceTimersByTimeAsync(10);
+    }
+    assert.equal(savedAt[2] - savedAt[1], 1500);
+    manager.stop();
+});
+
+test("the state is not asked for again while the user is signing in", async () => {
+    vi.useFakeTimers();
+    const refusal = Object.assign(new Error("2FA is enabled"), { code: 401, errorMessage: "SESSION_PASSWORD_NEEDED" });
+    const states: (() => unknown)[] = [
+        () => {
+            throw refusal;
+        },
+        () => serverState(),
+    ];
+    const fake = fakeClient(() => undefined, undefined, 0, () => states.shift()!());
+    fake.manager.start();
+    await fake.manager.ensureState();
+    await vi.advanceTimersByTimeAsync(120_000);
+    assert.equal(states.length, 1);
+    await fake.manager.catchUp();
+    assert.equal(fake.manager.state?.pts, 100);
+    fake.manager.stop();
+});
+
+const unreadable = () => new TypeNotFoundError(0xdeadbeef, Buffer.alloc(4));
+const gaps = (updates: unknown[]) => updates.filter((update): update is UpdateGap => update instanceof UpdateGap).map(({ previousPts, pts }) => [previousPts, pts]);
+
+test("missed updates that cannot be read are skipped and announced as a gap", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_000_000 });
+    const unread = () => {
+        throw unreadable();
+    };
+    const fake = fakeClient(unread, { pts: 100, qts: 0, date: 1, seq: 5, channels: {} }, 0, () => serverState(400));
+    fake.manager.start();
+    await fake.manager.ensureState();
+    fake.manager.receive(short(priv(401, 401)));
+    assert.deepEqual([ids(fake.delivered), gaps(fake.delivered), fake.manager.state?.pts], [[401], [[100, 400]], 401]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(fake.requests.length, 1);
+    fake.manager.stop();
+});
+
+test("a channel goes on after posts that cannot be read", async () => {
+    const fake = await running((request) => {
+        const { pts } = request as Api.updates.GetChannelDifference;
+        if (pts > 1) throw unreadable();
+        return new Api.updates.ChannelDifferenceTooLong({ final: true, dialog: dialog(7, 52, 52), messages: [], chats: [], users: [] });
+    });
+    fake.manager.onUpdates(short(channelMessage(7, 50, 50)));
+    fake.manager.onUpdates(short(channelMessage(7, 52, 52)));
+    await vi.advanceTimersByTimeAsync(0);
+    fake.manager.onUpdates(short(channelMessage(7, 53, 53)));
+    assert.deepEqual([ids(fake.delivered), gaps(fake.delivered)], [[50, 53], [[50, 52]]]);
+});
+
+test("a watched channel moves to its present after a post that cannot be read", async () => {
+    let isBad = false;
+    const fake = await running((request) => {
+        if (request instanceof Api.messages.GetPeerDialogs) {
+            return new Api.messages.PeerDialogs({ dialogs: [dialog(7, 50, 50)], messages: [], chats: [], users: [], state: serverState() });
+        }
+        const { pts } = request as Api.updates.GetChannelDifference;
+        if (pts === 1) return new Api.updates.ChannelDifferenceTooLong({ final: true, dialog: dialog(7, 55, 55), messages: [], chats: [], users: [] });
+        if (isBad && pts < 55) throw unreadable();
+        return new Api.updates.ChannelDifferenceEmpty({ final: true, pts, timeout: 1 });
+    });
+    await fake.manager.watchChannel("7", new Api.InputChannel({ channelId: bigInt(7), accessHash: bigInt(1) }));
+    isBad = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    assert.deepEqual([gaps(fake.delivered), fake.manager.channelPts("7")], [[[50, 55]], 55]);
+    fake.manager.stop();
+});
+
+test("the state is asked for every five seconds at most while updates wait for it", async () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    let wait = 0;
+    const fake = fakeClient(() => undefined, undefined, 0, () => {
+        asked++;
+        throw Object.assign(new Error("refused"), { seconds: wait || undefined });
+    });
+    fake.manager.start();
+    const receive = async (seconds: number) => {
+        for (let i = 0; i < seconds * 10; i++) {
+            fake.manager.onUpdates(short(new Api.UpdateNewMessage({ message: message(1, channel(1)), pts: 101, ptsCount: 1 })));
+            await vi.advanceTimersByTimeAsync(100);
+        }
+    };
+    await receive(21);
+    assert.equal(asked, 5);
+    wait = 300;
+    await receive(5);
+    const before = asked;
+    await receive(280);
+    assert.equal(asked, before);
+    await receive(30);
+    assert.ok(asked > before);
+    fake.manager.stop();
+    assert.equal(vi.getTimerCount(), 0);
+});
+
+test("a typing update does not cancel the next request for the state", async () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    const fake = fakeClient(() => undefined, undefined, 0, () => {
+        if (++asked === 1) throw new Error("refused");
+        return serverState();
+    });
+    fake.manager.start();
+    await fake.manager.ensureState();
+    fake.manager.onUpdates(short(new Api.UpdateUserTyping({ userId: bigInt(1), action: new Api.SendMessageTypingAction() })));
+    await vi.advanceTimersByTimeAsync(5000);
+    assert.deepEqual([asked, fake.manager.state?.pts], [2, 100]);
+    fake.manager.stop();
+});
+
+test("a client whose connection was given up does not keep the process alive", async () => {
+    vi.useFakeTimers();
+    const fake = fakeClient(() => undefined);
+    fake.manager.start();
+    fake.manager.state = { pts: 100, qts: 10, date: 1, seq: 5 };
+    fake.client.invoke = () => Promise.reject(new Error("Cannot send requests while disconnected"));
+    Object.assign(fake.client, { _sender: { userDisconnected: true } });
+    const timers: NodeJS.Timeout[] = [];
+    const schedule = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: () => void, ms: number) => {
+        const timer = schedule(callback, ms);
+        timers.push(timer);
+        return timer;
+    }) as never);
+    await fake.manager.catchUp();
+    vi.mocked(globalThis.setTimeout).mockRestore();
+    assert.ok(timers.length > 0);
+    assert.ok(timers.every((timer) => !timer.hasRef()));
+    fake.manager.stop();
+});
+
+const reset = () => new Api.UpdatePtsChanged();
+const priv = (id: number, pts: number) => new Api.UpdateNewMessage({ message: message(id, new Api.PeerUser({ userId: bigInt(1) })), pts, ptsCount: 1 });
+
+test("a position the server gave up is read anew", async () => {
+    let current = 100;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_000_000 });
+    const fake = fakeClient(() => undefined, undefined, 0, () => serverState(current));
+    fake.manager.start();
+    await fake.manager.ensureState();
+    current = 2;
+    fake.manager.receive(short(reset()));
+    await vi.advanceTimersByTimeAsync(10);
+    fake.manager.receive(short(priv(3, 3)));
+    await vi.advanceTimersByTimeAsync(10);
+    assert.deepEqual([fake.manager.state?.pts, ids(fake.delivered)], [3, [3]]);
+});
+
+test("a server that lags behind its own updates is asked with growing pauses", async () => {
+    let known = 100;
+    const askedAt: number[] = [];
+    const fake = await running((request) => {
+        const { pts, ptsLimit } = request as Api.updates.GetDifference;
+        if (!ptsLimit) askedAt.push((Date.now() - 1_000_000) / 1000);
+        if (known === pts) return new Api.updates.DifferenceEmpty({ date: 1, seq: 5 });
+        const newMessages = Array.from({ length: known - pts }, (_, index) => priv(pts + index + 1, 0).message);
+        return new Api.updates.Difference({ newMessages, newEncryptedMessages: [], otherUpdates: [], chats: [], users: [], state: serverState(known) });
+    });
+    fake.manager.receive(short(priv(105, 105)));
+    await vi.advanceTimersByTimeAsync(20_000);
+    assert.deepEqual(askedAt, [0.7, 1.7, 3.7, 7.7, 12.7, 17.7]);
+    known = 104;
+    await vi.advanceTimersByTimeAsync(5000);
+    assert.deepEqual(ids(fake.delivered), [101, 102, 103, 104, 105]);
+    fake.manager.receive(short(priv(108, 108)));
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.equal(askedAt.length, 9);
+    fake.manager.stop();
+});
+
+test("a channel that lags behind its own posts is asked with growing pauses", async () => {
+    let known = 50;
+    const askedAt: number[] = [];
+    const fake = await running((request) => {
+        const { pts } = request as Api.updates.GetChannelDifference;
+        askedAt.push((Date.now() - 1_000_000) / 1000);
+        if (known === pts) return new Api.updates.ChannelDifferenceEmpty({ final: true, pts });
+        return new Api.updates.ChannelDifference({ final: true, pts: known, newMessages: [message(51, channel(7))], otherUpdates: [], chats: [], users: [] });
+    });
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    fake.manager.receive(short(channelMessage(7, 50, 50)));
+    fake.manager.receive(short(channelMessage(7, 52, 52)));
+    await vi.advanceTimersByTimeAsync(13_000);
+    assert.deepEqual(askedAt, [0, 1, 3, 7, 12]);
+    known = 51;
+    await vi.advanceTimersByTimeAsync(5000);
+    assert.deepEqual([ids(fake.delivered), askedAt.length], [[50, 51, 52], 6]);
+    askedAt.length = 0;
+    known = 52;
+    fake.manager.receive(short(channelMessage(7, 54, 54)));
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.equal(askedAt.length, 2);
+    vi.mocked(Math.random).mockRestore();
+    fake.manager.stop();
+});
+
+test("updates that still arrive do not hide that the login was refused", async () => {
+    const fake = await running(() => undefined);
+    Object.assign(fake.client.updates, { authorizationError: new Error("refused") });
+    for (let minute = 1; minute <= 7; minute++) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        fake.manager.receive(short(new Api.UpdateUserTyping({ userId: bigInt(1), action: new Api.SendMessageTypingAction() })));
+    }
+    assert.equal(fake.manager.isStale(), true);
+});
+
+test("a storage that refuses to forget the state does not stop a new sign-in", async () => {
+    const fake = await running(() => undefined);
+    fake.client.session.setUpdateState = () => {
+        throw new Error("read only");
+    };
+    fake.manager.reset();
+    assert.equal(fake.manager.state, undefined);
+});
+
+test("a single missing update is asked for without a limit on the way to it", async () => {
+    const fake = await running(() => new Api.updates.DifferenceEmpty({ date: 1, seq: 5 }));
+    fake.manager.receive(short(priv(2, 102)));
+    await vi.advanceTimersByTimeAsync(60);
+    const [request] = fake.requests as Api.updates.GetDifference[];
+    assert.deepEqual([request.pts, request.ptsLimit, request.ptsTotalLimit], [100, 1, undefined]);
+});
+
+test("answers to own requests do not hide that the server sends nothing", async () => {
+    const fake = await running(() => undefined);
+    const channelId = 7;
+    for (let minute = 1; minute <= 7; minute++) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        fake.manager.onUpdates(short(channelMessage(channelId, minute, minute)), true, new Api.updates.GetState());
+    }
+    assert.equal(fake.manager.isStale(), true);
+    fake.manager.onUpdates(short(channelMessage(channelId, 8, 8)));
+    assert.equal(fake.manager.isStale(), false);
+});
+
+test("new settings are read however the server announces them", async () => {
+    const fake = await running(() => undefined);
+    const reload = vi.fn(async () => {});
+    fake.client._reloadConfig = reload;
+    fake.manager.receive(short(new Api.UpdateConfig()));
+    fake.manager.receive(short(new Api.UpdateDcOptions({ dcOptions: [] })));
+    fake.manager.receive(new Api.Updates({ updates: [new Api.UpdateConfig()], users: [], chats: [], date: 1, seq: 0 }));
+    assert.equal(reload.mock.calls.length, 3);
+});
+
+test("a client without a state looks again some minutes after its login was refused", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_000_000 });
+    const fake = fakeClient(() => undefined, undefined, 0, () => {
+        throw new Error("AUTH_KEY_UNREGISTERED");
+    });
+    fake.client.updates._suspendAuthorization = () => Boolean(Object.assign(fake.client.updates, { authorizationError: new Error("refused") }));
+    fake.manager.start();
+    assert.equal(fake.manager.isStale(), false);
+    await fake.manager.ensureState();
+    assert.equal(fake.manager.isStale(), false);
+    await vi.advanceTimersByTimeAsync(361_000);
+    assert.equal(fake.manager.isStale(), true);
 });

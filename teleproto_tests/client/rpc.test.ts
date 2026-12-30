@@ -379,6 +379,19 @@ test("a watched channel is polled on after another account has signed in", async
     client.updateManager.stop();
 });
 
+test("a login lost while running is reported once", async () => {
+    for (const [code, name, isLost] of [[401, "SESSION_REVOKED", true], [401, "ACTIVE_USER_REQUIRED", false], [406, "AUTH_KEY_DUPLICATED", true], [401, "SESSION_PASSWORD_NEEDED", false], [500, "INTERNAL", false]] as const) {
+        const { client } = answering();
+        const reported = vi.fn(async () => {});
+        client.onError = reported;
+        client.updateManager.wasSignedIn = true;
+        expect(client.updates._suspendAuthorization(refusal(code, name))).toBe(isLost);
+        client.updates._suspendAuthorization(refusal(code, name));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(reported).toHaveBeenCalledTimes(isLost ? 1 : 0);
+    }
+});
+
 test("a chat named inside the answer of a request is remembered", async () => {
     const joined = new Api.Channel({ id: bigInt(7), accessHash: bigInt(3), title: "x", photo: new Api.ChatPhotoEmpty(), date: 1 });
     const updates = new Api.Updates({ updates: [], users: [], chats: [joined], date: 1, seq: 0 });

@@ -13,6 +13,11 @@ import { UpdateContext, type WithUpdateContext } from "./UpdateContext";
 import type { UpdateGap } from "./UpdateGap";
 import { peerIdOf } from "./updateKinds";
 
+const LOST_AUTHORIZATION = new Set([
+    "AUTH_KEY_UNREGISTERED", "AUTH_KEY_INVALID", "AUTH_KEY_DUPLICATED",
+    "SESSION_REVOKED", "SESSION_EXPIRED", "USER_DEACTIVATED", "USER_DEACTIVATED_BAN",
+]);
+
 /** Passes the update on. A handler that never calls it consumes the update. */
 export type NextFn = () => Promise<void>;
 
@@ -502,16 +507,15 @@ export class ClientUpdates {
 
     /** @hidden */
     _suspendAuthorization(error: unknown): boolean {
-        const code = (error as { errorMessage?: string })?.errorMessage;
-        if (![
-            "AUTH_KEY_UNREGISTERED", "AUTH_KEY_INVALID", "AUTH_KEY_DUPLICATED",
-            "SESSION_REVOKED", "SESSION_EXPIRED", "USER_DEACTIVATED", "USER_DEACTIVATED_BAN",
-        ].includes(code ?? "")) return false;
+        const code = (error as { errorMessage?: string })?.errorMessage ?? "";
+        if (!LOST_AUTHORIZATION.has(code)) return false;
         if (!this.blockedAuthorization) {
             this.blockedAuthorization = error as Error;
             this._pause();
-            if (this.client._selfInputPeer) void this.reportError(error as Error);
-            else this.client._log.debug(`Updates wait for authorization: ${code}`);
+            const wasSignedIn = this.client._selfInputPeer || this.client.updateManager.wasSignedIn;
+            const level = code === "AUTH_KEY_UNREGISTERED" ? "debug" : "warn";
+            if (wasSignedIn) void this.reportError(error as Error);
+            else this.client._log[level](`Updates wait for authorization: ${code}`);
         }
         return true;
     }

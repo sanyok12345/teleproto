@@ -5,13 +5,18 @@ import type { BareReader } from "./fieldCodec";
 import { defineClass, type ClassContext, type Fields, type TlBaseClass, type TlClass } from "./defineClass";
 import { tlBases } from "./bases";
 import { apiTree } from "./apiTree";
-import { decodeDefinition, definitionName, type CompactSchema } from "./schema";
+import { decodeDefinition, definitionName, isRequest, splitName, type CompactSchema } from "./schema";
 import { Buffer } from "../../platform";
 
 type ApiTree = Record<string, unknown>;
 
 function lowerFirst(value: string): string {
     return value ? value[0].toLowerCase() + value.slice(1) : value;
+}
+
+function isRawObject(value: unknown): value is Fields & { _?: string } {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    return !bigInt.isInstance(value) && !Buffer.isBuffer(value) && typeof (value as Fields).getBytes !== "function";
 }
 
 export class Registry implements ClassContext {
@@ -30,9 +35,7 @@ export class Registry implements ClassContext {
         this.classes = new Array(schema.definitions.length);
         schema.definitions.forEach(([, constructorId, , result], index) => {
             const fullName = definitionName(schema, index);
-            const dot = fullName.indexOf(".");
-            const namespace = dot < 0 ? undefined : fullName.slice(0, dot);
-            const name = dot < 0 ? fullName : fullName.slice(dot + 1);
+            const { namespace, name } = splitName(fullName);
             this.byId.set(constructorId >>> 0, index);
             this.byName.set(fullName, index);
             this.byTag.set(namespace ? `${namespace}.${lowerFirst(name)}` : lowerFirst(name), index);
@@ -83,32 +86,22 @@ export class Registry implements ClassContext {
     }
 
     coerce(value: unknown, expectedType: string | null): unknown {
-        if (
-            !value ||
-            typeof value !== "object" ||
-            Array.isArray(value) ||
-            bigInt.isInstance(value) ||
-            Buffer.isBuffer(value) ||
-            typeof (value as { getBytes?: unknown }).getBytes === "function"
-        ) {
-            return value;
-        }
-        const tag = (value as { _?: string })._;
-        let index: number | undefined;
-        if (tag) {
-            index = this.byTag.get(tag);
-            if (index === undefined) throw new Error(`Unknown TL "_" tag: ${JSON.stringify(tag)}`);
-        } else if (expectedType) {
-            const candidates = this.byResult.get(expectedType);
-            if (candidates && candidates.length > 1) {
-                throw new Error(
-                    `Ambiguous type "${expectedType}" — add "_" to pick a constructor ` +
-                    `(one of: ${candidates.map((i) => definitionName(this.schema, i)).join(", ")})`
-                );
-            }
-            index = candidates?.[0];
-        }
-        return index === undefined ? value : new (this.classAt(index))(value as Fields);
+        if (!isRawObject(value)) return value;
+        const index = value._ ? this.indexByTag(value._) : this.onlyIndexOf(expectedType);
+        return index === undefined ? value : new (this.classAt(index))(value);
+    }
+
+    private indexByTag(tag: string): number {
+        const index = this.byTag.get(tag);
+        if (index === undefined) throw new Error(`Unknown TL "_" tag: ${JSON.stringify(tag)}`);
+        return index;
+    }
+
+    private onlyIndexOf(type: string | null): number | undefined {
+        const candidates = (this.byResult.get(type ?? "") ?? []).filter((index) => !isRequest(this.schema, index));
+        if (candidates.length <= 1) return candidates[0];
+        const names = candidates.map((index) => definitionName(this.schema, index)).join(", ");
+        throw new Error(`Ambiguous type "${type}" — add "_" to pick a constructor (one of: ${names})`);
     }
 
     private namespaceOf(namespace: string | undefined): ApiTree {
@@ -135,18 +128,16 @@ export const registry = new Registry(compiledSchema as CompactSchema, tlBases, a
 
 export const LAYER = registry.layer;
 
+function classByKey(key: string | symbol): TlClass | undefined {
+    return typeof key === "string" && /^\d+$/.test(key) ? registry.classById(Number(key)) : undefined;
+}
+
 export const tlobjects = new Proxy({} as Record<number, TlClass>, {
-    get(_target, key) {
-        return typeof key === "string" && /^\d+$/.test(key) ? registry.classById(Number(key)) : undefined;
-    },
-    has(_target, key) {
-        return typeof key === "string" && /^\d+$/.test(key) && !!registry.classById(Number(key));
-    },
-    ownKeys() {
-        return registry.constructorIds.map(String);
-    },
+    get: (_target, key) => classByKey(key),
+    has: (_target, key) => !!classByKey(key),
+    ownKeys: () => registry.constructorIds.map(String),
     getOwnPropertyDescriptor(_target, key) {
-        const value = typeof key === "string" && /^\d+$/.test(key) ? registry.classById(Number(key)) : undefined;
-        return value ? { value, enumerable: true, configurable: true, writable: false } : undefined;
+        const value = classByKey(key);
+        return value && { value, enumerable: true, configurable: true, writable: false };
     },
 });

@@ -5,12 +5,10 @@ import bigInt = require("big-integer");
 import { Buffer, fs, storage, type StorageArea } from "../platform";
 import { Api } from "../tl";
 import { getPeerId, resolveId } from "../Utils";
+import { NAME, PHONE, USERNAME } from "./entityRows";
 
 type EntityRow = [id: string, hash: string, username?: string | null, phone?: string | null, name?: string | null];
 
-const USERNAME = 2;
-const PHONE = 3;
-const NAME = 4;
 const MIN_INDEX_AGE_MS = 1000;
 const MAX_SAVED = 1000;
 
@@ -51,6 +49,20 @@ class JsonStore {
     }
 }
 
+function isObject(value: unknown): value is Record<string, any> {
+    return typeof value === "object" && value !== null;
+}
+
+async function restoreKeys(saved: unknown, keys: Map<number, AuthKey>): Promise<void> {
+    if (!isObject(saved)) return;
+    for (const [dcId, savedKey] of Object.entries(saved)) {
+        if (!Number.isFinite(Number(dcId)) || !isObject(savedKey) || !("data" in savedKey)) continue;
+        const key = new AuthKey();
+        await key.setKey(Buffer.from(savedKey.data));
+        keys.set(Number(dcId), key);
+    }
+}
+
 /**
  * Persistent session that stores auth keys and entity data on disk, each value in its own file.
  *
@@ -79,66 +91,26 @@ export class StoreSession extends MemorySession {
         }
         const directory = fs.resolve(sessionName);
         const legacyDirectory = fs.resolve("./" + sessionName);
-        this.store = new JsonStore(
-            storage.open(fs.isAbsolute(sessionName) && !fs.exists(directory) && fs.exists(legacyDirectory)
-                ? legacyDirectory
-                : directory)
-        );
-        if (divider == undefined) {
-            divider = ":";
-        }
-        this.sessionName = sessionName + divider;
+        const isLegacy = fs.isAbsolute(sessionName) && !fs.exists(directory) && fs.exists(legacyDirectory);
+        this.store = new JsonStore(storage.open(isLegacy ? legacyDirectory : directory));
+        this.sessionName = sessionName + (divider ?? ":");
     }
 
     async load() {
-        let authKey = this.store.get(this.sessionName + "authKey");
-        if (authKey && typeof authKey === "object") {
+        const read = (name: string) => this.store.get(this.sessionName + name);
+        const authKey = read("authKey");
+        if (isObject(authKey)) {
             this._authKey = new AuthKey();
-            if ("data" in authKey) {
-                authKey = Buffer.from(authKey.data);
-            }
-            await this._authKey.setKey(authKey);
+            await this._authKey.setKey("data" in authKey ? Buffer.from(authKey.data) : (authKey as Buffer));
         }
-
-        const updateState = this.store.get(this.sessionName + "updateState");
-        if (updateState && typeof updateState === "object") this._updateState = updateState;
-
-        const dcId = this.store.get(this.sessionName + "dcId");
-        if (dcId) {
-            this._dcId = dcId;
-        }
-
-        const port = this.store.get(this.sessionName + "port");
-        if (port) {
-            this._port = port;
-        }
-        const serverAddress = this.store.get(
-            this.sessionName + "serverAddress"
-        );
-        if (serverAddress) {
-            this._serverAddress = serverAddress;
-        }
-        const testServers = this.store.get(this.sessionName + "testServers");
-        if (testServers != null) {
-            super.testServers = !!testServers;
-        }
-
-        // Reload cached per-DC (non-main) auth keys so we don't have to do a
-        // fresh DH handshake every process start.
-        const dcKeys = this.store.get(this.sessionName + "dcAuthKeys");
-        if (dcKeys && typeof dcKeys === "object") {
-            for (const [k, v] of Object.entries(dcKeys)) {
-                const id = Number(k);
-                if (!Number.isFinite(id) || !v || typeof v !== "object") continue;
-                let buf: Buffer | undefined;
-                if (Buffer.isBuffer(v)) buf = v as Buffer;
-                else if ("data" in (v as any)) buf = Buffer.from((v as any).data);
-                if (!buf) continue;
-                const key = new AuthKey();
-                await key.setKey(buf);
-                this._dcAuthKeys.set(id, key);
-            }
-        }
+        const updateState = read("updateState");
+        if (isObject(updateState)) this._updateState = updateState as StoredUpdateState;
+        this._dcId = read("dcId") || this._dcId;
+        this._port = read("port") || this._port;
+        this._serverAddress = read("serverAddress") || this._serverAddress;
+        const testServers = read("testServers");
+        if (testServers !== null) super.testServers = !!testServers;
+        await restoreKeys(read("dcAuthKeys"), this._dcAuthKeys);
     }
 
     setAuthKey(authKey?: AuthKey, dcId?: number) {
@@ -197,11 +169,7 @@ export class StoreSession extends MemorySession {
     }
 
     processEntities(tlo: any) {
-        const rows = this._entitiesToRows(tlo);
-        if (!rows) {
-            return;
-        }
-        for (const row of rows) {
+        for (const row of this._entitiesToRows(tlo) ?? []) {
             this.store.update(this.sessionName + row[0], row);
             if (this.entityIndex) this.indexEntity(this.entityIndex, row as unknown as EntityRow);
         }

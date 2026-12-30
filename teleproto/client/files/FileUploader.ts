@@ -6,9 +6,18 @@ import type { FileTransfers } from "./FileTransfers";
 import { PartsManager, type Part } from "./PartsManager";
 import { ResourceState } from "./ResourceState";
 import type { ResourceConsumer, ResourceManager } from "./ResourceManager";
+import type { UploadedFile } from "./uploadRegistry";
 import { Buffer } from "../../platform";
 
 export const BIG_FILE_SIZE = 10 * 1024 * 1024;
+
+type UploadIdentity = Pick<UploadedFile, "fileId" | "partCount" | "isBig">;
+
+export function savePartRequest({ fileId, partCount, isBig }: UploadIdentity, filePart: number, bytes: Buffer) {
+    return isBig
+        ? new Api.upload.SaveBigFilePart({ fileId, filePart, fileTotalParts: partCount, bytes })
+        : new Api.upload.SaveFilePart({ fileId, filePart, bytes });
+}
 
 export interface UploadOptions {
     fileId: bigInt.BigInteger;
@@ -76,16 +85,10 @@ export class FileUploader implements ResourceConsumer {
         try {
             const bytes = await this.opts.read(part.offset, part.size);
             if (this.finished) return;
-            const { fileId } = this.opts;
-            const ok = await this.transfers.run(
-                "upload",
-                this.opts.dcId,
-                () =>
-                    this.isBig
-                        ? new Api.upload.SaveBigFilePart({ fileId, filePart: part.id, fileTotalParts: this.partCount, bytes })
-                        : new Api.upload.SaveFilePart({ fileId, filePart: part.id, bytes }),
-                this.opts.signal
-            );
+            const { isBig, partCount } = this;
+            const { fileId, dcId, signal } = this.opts;
+            const request = () => savePartRequest({ fileId, partCount, isBig }, part.id, bytes);
+            const ok = await this.transfers.run("upload", dcId, request, signal);
             if (this.finished) return;
             if (ok !== true) throw new Error(`Telegram refused upload part ${part.id}`);
             this.parts.onPartOk(part, bytes.length);

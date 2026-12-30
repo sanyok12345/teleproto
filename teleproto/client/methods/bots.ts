@@ -13,21 +13,18 @@ export async function inlineQuery(
     offset?: string,
     geoPoint?: Api.TypeInputGeoPoint
 ): Promise<InlineResults> {
-    bot = await client.getInputEntity(bot);
-    let peer: Api.TypeInputPeer = new Api.InputPeerSelf();
-    if (entity) {
-        peer = await client.getInputEntity(entity);
-    }
+    const inputBot = await client.getInputEntity(bot);
+    const peer = entity ? await client.getInputEntity(entity) : undefined;
     const result = await client.invoke(
         new Api.messages.GetInlineBotResults({
-            bot: bot,
-            peer: peer,
-            query: query,
+            bot: inputBot,
+            peer: peer ?? new Api.InputPeerSelf(),
+            query,
             offset: offset || "",
-            geoPoint: geoPoint,
+            geoPoint,
         })
     );
-    return new InlineResults(client, result, entity ? peer : undefined);
+    return new InlineResults(client, result, peer);
 }
 
 /** One bot command for {@link TelegramClient.setBotCommands}. */
@@ -36,7 +33,7 @@ export interface BotCommandEntry {
     command: string;
     /** Description shown in the command menu (1-256 chars). */
     description: string;
-    /** L228: hide the command from the menu while still accepting it. */
+    /** Hide the command from the menu while still accepting it. */
     ephemeral?: boolean;
 }
 
@@ -48,6 +45,10 @@ export interface BotCommandScopeParams {
     langCode?: string;
 }
 
+function scopeOf(params: BotCommandScopeParams) {
+    return { scope: params.scope ?? new Api.BotCommandScopeDefault(), langCode: params.langCode ?? "" };
+}
+
 /** @hidden */
 export async function setBotCommands(
     client: TelegramClient,
@@ -56,8 +57,7 @@ export async function setBotCommands(
 ): Promise<boolean> {
     return client.invoke(
         new Api.bots.SetBotCommands({
-            scope: params.scope ?? new Api.BotCommandScopeDefault(),
-            langCode: params.langCode ?? "",
+            ...scopeOf(params),
             commands: commands.map(
                 (command) =>
                     new Api.BotCommand({
@@ -75,12 +75,7 @@ export async function getBotCommands(
     client: TelegramClient,
     params: BotCommandScopeParams = {}
 ): Promise<Api.BotCommand[]> {
-    return client.invoke(
-        new Api.bots.GetBotCommands({
-            scope: params.scope ?? new Api.BotCommandScopeDefault(),
-            langCode: params.langCode ?? "",
-        })
-    );
+    return client.invoke(new Api.bots.GetBotCommands(scopeOf(params)));
 }
 
 /** @hidden */
@@ -88,12 +83,7 @@ export async function resetBotCommands(
     client: TelegramClient,
     params: BotCommandScopeParams = {}
 ): Promise<boolean> {
-    return client.invoke(
-        new Api.bots.ResetBotCommands({
-            scope: params.scope ?? new Api.BotCommandScopeDefault(),
-            langCode: params.langCode ?? "",
-        })
-    );
+    return client.invoke(new Api.bots.ResetBotCommands(scopeOf(params)));
 }
 
 /** Parameters for {@link TelegramClient.setBotInfo}. Only the fields you set are changed. */
@@ -117,11 +107,7 @@ export async function setBotInfo(
 ): Promise<boolean> {
     return client.invoke(
         new Api.bots.SetBotInfo({
-            bot: params.bot
-                ? ((await client.getInputEntity(
-                      params.bot
-                  )) as unknown as Api.TypeInputUser)
-                : undefined,
+            bot: params.bot ? await client.getInputEntity(params.bot) : undefined,
             langCode: params.langCode ?? "",
             name: params.name,
             about: params.about,
@@ -137,11 +123,7 @@ export async function getBotInfo(
 ): Promise<Api.bots.BotInfo> {
     return client.invoke(
         new Api.bots.GetBotInfo({
-            bot: params.bot
-                ? ((await client.getInputEntity(
-                      params.bot
-                  )) as unknown as Api.TypeInputUser)
-                : undefined,
+            bot: params.bot ? await client.getInputEntity(params.bot) : undefined,
             langCode: params.langCode ?? "",
         })
     );
@@ -155,10 +137,8 @@ export async function setBotMenuButton(
 ): Promise<boolean> {
     return client.invoke(
         new Api.bots.SetBotMenuButton({
-            userId: (await client.getInputEntity(
-                user
-            )) as unknown as Api.TypeInputUser,
-            button: button,
+            userId: await client.getInputEntity(user),
+            button,
         })
     );
 }
@@ -170,9 +150,7 @@ export async function getBotMenuButton(
 ): Promise<Api.TypeBotMenuButton> {
     return client.invoke(
         new Api.bots.GetBotMenuButton({
-            userId: (await client.getInputEntity(
-                user
-            )) as unknown as Api.TypeInputUser,
+            userId: await client.getInputEntity(user),
         })
     );
 }
@@ -213,23 +191,23 @@ export async function checkBotUsername(
     );
 }
 
+async function descriptionOf(
+    client: TelegramClient,
+    params: SetBotVerificationParams
+): Promise<Api.TypeTextWithEntities | undefined> {
+    if (typeof params.description !== "string") return params.description;
+    const parseMode = params.parseMode as false | string | ParseInterface;
+    const [text, entities] = await _parseMessageText(client, params.description, parseMode);
+    return new Api.TextWithEntities({ text, entities });
+}
+
 /** @hidden */
 export async function setBotVerification(
     client: TelegramClient,
     peer: EntityLike,
     params: SetBotVerificationParams = {}
 ): Promise<boolean> {
-    let customDescription: Api.TypeTextWithEntities | undefined;
-    if (typeof params.description === "string") {
-        const [text, entities] = await _parseMessageText(
-            client,
-            params.description,
-            params.parseMode as false | string | ParseInterface
-        );
-        customDescription = new Api.TextWithEntities({ text, entities });
-    } else {
-        customDescription = params.description;
-    }
+    const customDescription = await descriptionOf(client, params);
     return client.invoke(
         new Api.bots.SetCustomVerification({
             enabled: params.enabled ?? true,

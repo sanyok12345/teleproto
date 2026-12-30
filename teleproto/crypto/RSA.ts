@@ -9,9 +9,14 @@ import {
 import { Buffer, crypto } from "../platform";
 import { serializeBytes } from "../tl/binary/serialize";
 
-const PUBLIC_KEYS = [
-    {
-        fingerprint: bigInt("-3414540481677951611"),
+const PAYLOAD_LENGTH = 255;
+const DIGEST_LENGTH = 20;
+const CIPHER_LENGTH = 256;
+
+export type ServerKeys = Map<string, { n: bigInt.BigInteger; e: number }>;
+
+export const _serverKeys: ServerKeys = new Map([
+    ["-3414540481677951611", {
         n: bigInt(
             "2937959817066933702298617714945612856538843112005886376816255642404751219133084745514657634448776440866" +
             "1701890505066208632169112269581063774293102577308490531282748465986139880977280302242772832972539403531" +
@@ -21,9 +26,8 @@ const PUBLIC_KEYS = [
             "574217079944388301239431309115013843331317877374435868468779972014486325557807783825502498215169806323"
         ),
         e: 65537,
-    },
-    {
-        fingerprint: bigInt("-5595554452916591101"),
+    }],
+    ["-5595554452916591101", {
         n: bigInt(
             "2534288944884041556497168959071347320689884775908477905258202659454602246385394058588521595116849196570822" +
             "26493991806038180742006204637761354248846321625124031637930839216416315647409595294193595958529411668489405859523" +
@@ -33,42 +37,21 @@ const PUBLIC_KEYS = [
             "60768825302832201908302295573257427896031830742328565032949"
         ),
         e: 65537,
-    },
-];
-
-export type ServerKeys = Map<string, { n: bigInt.BigInteger; e: number }>;
-
-export const _serverKeys: ServerKeys = new Map();
-
-PUBLIC_KEYS.forEach(({ fingerprint, ...keyInfo }) => {
-    _serverKeys.set(fingerprint.toString(), keyInfo);
-});
+    }],
+]);
 
 /**
- * Encrypts the given data known the fingerprint to be used
- * in the way Telegram requires us to do so (sha1(data) + data + padding)
-
+ * Encrypts data with the server key of the given fingerprint in the way Telegram requires: `sha1(data) + data + padding`.
  * @param fingerprint the fingerprint of the RSA key.
  * @param data the data to be encrypted.
- * @returns {Buffer|*|undefined} the cipher text, or undefined if no key matching this fingerprint is found.
+ * @returns the cipher text, or `undefined` if no key with this fingerprint is known.
  */
 export async function encrypt(fingerprint: bigInt.BigInteger, data: Buffer): Promise<Buffer | undefined> {
     const key = _serverKeys.get(fingerprint.toString());
-    if (!key) {
-        return undefined;
-    }
-
-    // len(sha1.digest) is always 20, so we're left with 255 - 20 - x padding
-    const rand = generateRandomBytes(235 - data.length);
-
-    const toEncrypt = Buffer.concat([await sha1(data), data, rand]);
-
-    // rsa module rsa.encrypt adds 11 bits for padding which we don't want
-    // rsa module uses rsa.transform.bytes2int(to_encrypt), easier way:
-    const payload = readBigIntFromBuffer(toEncrypt, false);
-    const encrypted = modExp(payload, bigInt(key.e), key.n);
-    // rsa module uses transform.int2bytes(encrypted, keylength), easier:
-    return readBufferFromBigInt(encrypted, 256, false);
+    if (!key) return undefined;
+    const padding = generateRandomBytes(PAYLOAD_LENGTH - DIGEST_LENGTH - data.length);
+    const payload = readBigIntFromBuffer(Buffer.concat([await sha1(data), data, padding]), false);
+    return readBufferFromBigInt(modExp(payload, bigInt(key.e), key.n), CIPHER_LENGTH, false);
 }
 
 export async function addServerKey(pem: string, keys = _serverKeys): Promise<bigInt.BigInteger> {

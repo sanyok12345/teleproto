@@ -7,11 +7,8 @@ import { Api } from "../../tl";
 /** A sticker set reference: its short name (from the t.me/addstickers link) or a raw {@link Api.TypeInputStickerSet}. */
 export type InputStickerSetLike = string | Api.TypeInputStickerSet;
 
-function _toInputStickerSet(set: InputStickerSetLike): Api.TypeInputStickerSet {
-    if (typeof set === "string") {
-        return new Api.InputStickerSetShortName({ shortName: set });
-    }
-    return set;
+function toInputStickerSet(set: InputStickerSetLike): Api.TypeInputStickerSet {
+    return typeof set === "string" ? new Api.InputStickerSetShortName({ shortName: set }) : set;
 }
 
 /** @hidden */
@@ -21,7 +18,7 @@ export async function getStickerSet(
 ): Promise<Api.messages.TypeStickerSet> {
     return client.invoke(
         new Api.messages.GetStickerSet({
-            stickerset: _toInputStickerSet(set),
+            stickerset: toInputStickerSet(set),
             hash: 0,
         })
     );
@@ -42,7 +39,7 @@ export async function installStickerSet(
 ): Promise<Api.messages.TypeStickerSetInstallResult> {
     return client.invoke(
         new Api.messages.InstallStickerSet({
-            stickerset: _toInputStickerSet(set),
+            stickerset: toInputStickerSet(set),
             archived: params.archived ?? false,
         })
     );
@@ -55,7 +52,7 @@ export async function uninstallStickerSet(
 ): Promise<boolean> {
     return client.invoke(
         new Api.messages.UninstallStickerSet({
-            stickerset: _toInputStickerSet(set),
+            stickerset: toInputStickerSet(set),
         })
     );
 }

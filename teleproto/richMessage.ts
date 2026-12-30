@@ -155,6 +155,11 @@ function codeFence(source: string, shortest: number): string {
     return "`".repeat(length);
 }
 
+function codeBlock(source: string, language?: string): string {
+    const fence = codeFence(source, 3);
+    return `${fence}${language || ""}\n${source}\n${fence}`;
+}
+
 function codeSpan(source: string): string {
     const fence = codeFence(source, 1);
     const pad = fence.length > 1 ? " " : "";
@@ -242,9 +247,7 @@ function renderParagraph(htmlTag: string, text: Api.TypeRichText, mode: RenderMo
 function renderPreformatted(block: Api.PageBlockPreformatted, mode: RenderMode): string {
     if (mode === "html") return `<pre>${renderRichText(block.text, mode)}</pre>`;
     const source = renderRichText(block.text);
-    if (mode !== "md") return source;
-    const fence = codeFence(source, 3);
-    return `${fence}${block.language || ""}\n${source}\n${fence}`;
+    return mode === "md" ? codeBlock(source, block.language) : source;
 }
 
 function renderQuote(inner: string, caption: string, mode: RenderMode): string {
@@ -316,19 +319,16 @@ function renderTable(block: Api.PageBlockTable, mode: RenderMode): string {
     return (title ? `${title}\n` : "") + lines.join("\n");
 }
 
-function placeholder(kind: string, caption: string): string {
+function renderMedia(kind: string, htmlElement: string, block: { caption: Api.TypePageCaption }, mode: RenderMode): string {
+    const caption = renderCaption(block.caption, mode);
+    if (mode === "html") return `<figure>${htmlElement}${tagUnlessEmpty("figcaption", caption)}</figure>`;
     return caption ? `[${kind}: ${caption}]` : `[${kind}]`;
 }
 
-function renderMedia(kind: string, htmlElement: string, block: { caption: Api.TypePageCaption }, mode: RenderMode): string {
-    const caption = renderCaption(block.caption, mode);
-    if (mode !== "html") return placeholder(kind, caption);
-    return `<figure>${htmlElement}${tagUnlessEmpty("figcaption", caption)}</figure>`;
-}
-
 function renderAudio(block: Api.PageBlockAudio, mode: RenderMode): string {
-    const caption = renderCaption(block.caption, mode);
-    return mode === "html" ? `<audio data-document-id="${block.audioId}"></audio>` : placeholder("audio", caption);
+    const audio = `<audio data-document-id="${block.audioId}"></audio>`;
+    const isAlone = mode === "html" && !renderCaption(block.caption, mode);
+    return isAlone ? audio : renderMedia("audio", audio, block, mode);
 }
 
 function renderGallery(block: Api.PageBlockCollage | Api.PageBlockSlideshow, mode: RenderMode): string {
@@ -367,7 +367,7 @@ function renderBlock(block: Api.TypePageBlock, mode: RenderMode): string {
     if (block instanceof Api.PageBlockParagraph || block instanceof Api.PageBlockKicker) return renderParagraph("p", block.text, mode);
     if (block instanceof Api.PageBlockFooter) return renderParagraph("footer", block.text, mode);
     if (block instanceof Api.PageBlockPreformatted) return renderPreformatted(block, mode);
-    if (block instanceof Api.PageBlockMath) return mode === "md" ? "```\n" + block.source + "\n```" : renderMath(block.source, mode);
+    if (block instanceof Api.PageBlockMath) return mode === "md" ? codeBlock(block.source) : renderMath(block.source, mode);
     if (block instanceof Api.PageBlockBlockquote || block instanceof Api.PageBlockPullquote) {
         return renderQuote(renderRichText(block.text, mode), renderRichText(block.caption, mode), mode);
     }

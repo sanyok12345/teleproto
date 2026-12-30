@@ -1,11 +1,11 @@
 import {
-    sha1,
-    toSignedLittleBuffer,
-    readBufferFromBigInt,
     readBigIntFromBuffer,
+    readBufferFromBigInt,
+    sha1,
+    sleep,
+    toSignedLittleBuffer,
 } from "../Helpers";
 import { Reader } from "../tl/binary/Reader";
-import { sleep } from "../Helpers";
 import bigInt from "big-integer";
 import { Buffer } from "../platform";
 
@@ -16,32 +16,26 @@ export class AuthKey {
     keyId?: bigInt.BigInteger;
 
     constructor(value?: Buffer, hash?: Buffer) {
-        if (!hash || !value) {
-            return;
-        }
+        if (!hash || !value) return;
         this._key = value;
-        this._hash = hash;
-        const reader = new Reader(hash);
-        this.auxHash = reader.readLong(false);
-        reader.read(4);
-        this.keyId = reader.readLong(false);
+        this.useHash(hash);
     }
 
     async setKey(value?: Buffer | AuthKey) {
-        if (!value) {
-            this._key = this.auxHash = this.keyId = this._hash = undefined;
-            return;
-        }
-        if (value instanceof AuthKey) {
-            this._key = value._key;
-            this.auxHash = value.auxHash;
-            this.keyId = value.keyId;
-            this._hash = value._hash;
+        if (!value || value instanceof AuthKey) {
+            this._key = value?._key;
+            this._hash = value?._hash;
+            this.auxHash = value?.auxHash;
+            this.keyId = value?.keyId;
             return;
         }
         this._key = value;
-        this._hash = await sha1(this._key);
-        const reader = new Reader(this._hash);
+        this.useHash(await sha1(value));
+    }
+
+    private useHash(hash: Buffer) {
+        this._hash = hash;
+        const reader = new Reader(hash);
         this.auxHash = reader.readLong(false);
         reader.read(4);
         this.keyId = reader.readLong(false);
@@ -60,30 +54,17 @@ export class AuthKey {
         return this._key;
     }
 
-    /**
-     * Calculates the new nonce hash based on the current class fields' values
-     * @param newNonce
-     * @param number
-     * @returns {bigInt.BigInteger}
-     */
+    /** Calculates `newNonceHash1`, `newNonceHash2` or `newNonceHash3`, with which the server ends the key exchange. */
     async calcNewNonceHash(
         newNonce: bigInt.BigInteger,
         number: number
     ): Promise<bigInt.BigInteger> {
-        if (this.auxHash) {
-            const nonce = toSignedLittleBuffer(newNonce, 32);
-            const n = Buffer.alloc(1);
-            n.writeUInt8(number, 0);
-            const data = Buffer.concat([
-                nonce,
-                Buffer.concat([n, readBufferFromBigInt(this.auxHash, 8, true)]),
-            ]);
-
-            // Calculates the message key from the given data
-            const shaData = (await sha1(data)).slice(4, 20);
-            return readBigIntFromBuffer(shaData, true, true);
-        }
-        throw new Error("Auth key not set");
+        if (!this.auxHash) throw new Error("Auth key not set");
+        const nonce = toSignedLittleBuffer(newNonce, 32);
+        const answer = Buffer.alloc(1);
+        answer.writeUInt8(number, 0);
+        const hash = await sha1(Buffer.concat([nonce, answer, readBufferFromBigInt(this.auxHash, 8, true)]));
+        return readBigIntFromBuffer(hash.subarray(4, 20), true, true);
     }
 
     equals(other: AuthKey) {

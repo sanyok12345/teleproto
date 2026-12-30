@@ -22,7 +22,7 @@ interface PasskeyLogin {
 
 const logins = new WeakMap<TelegramClient, PasskeyLogin>();
 
-function authenticator(client: TelegramClient): PasskeyAuthenticator {
+function authenticatorOf(client: TelegramClient): PasskeyAuthenticator {
     const authenticator = client.passkeyAuthenticator ?? (webauthn.available() ? webauthn : undefined);
     if (!authenticator) {
         throw new Error("WebAuthn is not available in this environment: pass the passkeyAuthenticator client option");
@@ -48,6 +48,27 @@ function userDcId(userHandle: Buffer): number | undefined {
     return match ? Number(match[1]) : undefined;
 }
 
+function currentLogin({ session }: TelegramClient): PasskeyLogin {
+    return { dcId: session.dcId, authKeyId: session.authKey?.keyId };
+}
+
+function loginCredential({ id, rawId, response }: PasskeyAssertionJSON, userHandle: Buffer) {
+    return new Api.InputPasskeyCredentialPublicKey({
+        id,
+        rawId,
+        response: new Api.InputPasskeyResponseLogin({
+            clientData: clientData(response.clientDataJSON),
+            authenticatorData: bytes(response.authenticatorData),
+            signature: bytes(response.signature),
+            userHandle: userHandle as unknown as string,
+        }),
+    });
+}
+
+function rethrow(error: Error): never {
+    throw error;
+}
+
 function signedIn(client: TelegramClient, user: Api.TypeUser): Api.User {
     const self = user as Api.User;
     logins.delete(client);
@@ -61,7 +82,7 @@ export async function initPasskeyLogin(client: TelegramClient): Promise<PasskeyR
     const { options } = await client.invoke(
         new Api.auth.InitPasskeyLogin({ apiId: client.apiId, apiHash: client.apiHash })
     );
-    logins.set(client, { dcId: client.session.dcId, authKeyId: client.session.authKey?.keyId });
+    logins.set(client, currentLogin(client));
     return parseOptions(options);
 }
 
@@ -71,49 +92,32 @@ export async function finishPasskeyLogin(
     assertion: PasskeyAssertionJSON,
     authParams: PasskeyAuthParams = {}
 ): Promise<Api.User> {
-    const init = logins.get(client) ?? { dcId: client.session.dcId, authKeyId: client.session.authKey?.keyId };
+    const init = logins.get(client) ?? currentLogin(client);
     const { response } = assertion;
     const userHandle = bytes(response.userHandle ?? "");
     const dcId = userDcId(userHandle) ?? client.session.dcId;
     if (dcId !== client.session.dcId) await client._switchDC(dcId);
-    const fromInitDc = dcId !== init.dcId;
-    let authorization: Api.auth.TypeAuthorization;
+    const from: Partial<PasskeyLogin> = dcId === init.dcId ? {} : init;
     try {
-        authorization = await client.invoke(
+        const authorization = await client.invoke(
             new Api.auth.FinishPasskeyLogin({
-                credential: new Api.InputPasskeyCredentialPublicKey({
-                    id: assertion.id,
-                    rawId: assertion.rawId,
-                    response: new Api.InputPasskeyResponseLogin({
-                        clientData: clientData(response.clientDataJSON),
-                        authenticatorData: bytes(response.authenticatorData),
-                        signature: bytes(response.signature),
-                        userHandle: userHandle as unknown as string,
-                    }),
-                }),
-                fromDcId: fromInitDc ? init.dcId : undefined,
-                fromAuthKeyId: fromInitDc ? init.authKeyId : undefined,
+                credential: loginCredential(assertion, userHandle),
+                fromDcId: from.dcId,
+                fromAuthKeyId: from.authKeyId,
             })
         );
-    } catch (err: any) {
-        if (err?.errorMessage !== "SESSION_PASSWORD_NEEDED") throw err;
-        const user = await client.signInWithPassword(
-            { apiId: client.apiId, apiHash: client.apiHash },
-            {
-                password: authParams.password,
-                onError:
-                    authParams.onError ??
-                    ((error) => {
-                        throw error;
-                    }),
-            }
-        );
-        return signedIn(client, user);
+        if (authorization instanceof Api.auth.AuthorizationSignUpRequired) {
+            throw new Error("The account bound to this passkey does not exist");
+        }
+        return signedIn(client, authorization.user);
+    } catch (error) {
+        if ((error as { errorMessage?: string } | undefined)?.errorMessage !== "SESSION_PASSWORD_NEEDED") throw error;
     }
-    if (authorization instanceof Api.auth.AuthorizationSignUpRequired) {
-        throw new Error("The account bound to this passkey does not exist");
-    }
-    return signedIn(client, authorization.user);
+    const user = await client.signInWithPassword(
+        { apiId: client.apiId, apiHash: client.apiHash },
+        { password: authParams.password, onError: authParams.onError ?? rethrow }
+    );
+    return signedIn(client, user);
 }
 
 /** @hidden */
@@ -121,7 +125,7 @@ export async function signInWithPasskey(
     client: TelegramClient,
     authParams?: PasskeyAuthParams
 ): Promise<Api.User> {
-    const passkeys = authenticator(client);
+    const passkeys = authenticatorOf(client);
     const options = await initPasskeyLogin(client);
     return finishPasskeyLogin(client, await passkeys.getAssertion(options), authParams);
 }
@@ -153,7 +157,7 @@ export async function registerPasskey(
 
 /** @hidden */
 export async function addPasskey(client: TelegramClient): Promise<Api.Passkey> {
-    const passkeys = authenticator(client);
+    const passkeys = authenticatorOf(client);
     const options = await initPasskeyRegistration(client);
     return registerPasskey(client, await passkeys.createCredential(options));
 }

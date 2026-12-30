@@ -3,11 +3,11 @@ import type { AuthKey } from "../crypto/AuthKey";
 import { Api } from "../tl";
 import bigInt = require("big-integer");
 
-import { findInputPeer, getDisplayName, getPeerId } from "../Utils";
+import { getDisplayName, getPeerId, parseID, parsePhone, parseUsername } from "../Utils";
 import { collectEntities } from "../entityCache";
-import { returnBigInt, unionId } from "../Helpers";
-import * as utils from "../Utils";
+import { returnBigInt } from "../Helpers";
 import type { EntityLike } from "../define";
+import { asInputPeer, findIdAndHash, idAndHashOf, NAME, PHONE, toInputPeer, USERNAME, usernameOf } from "./entityRows";
 
 const USERNAME_OR_LINK = /^\s*(?:@|tg:)|\b(?:t\.me|telegram\.(?:me|dog))\b/i;
 
@@ -15,8 +15,15 @@ export interface MemorySessionOptions {
     maxEntities?: number;
 }
 
-function usernameOf({ username, usernames }: { username?: string | null; usernames?: Api.TypeUsername[] | null }): string | undefined {
-    return (username || usernames?.find(({ active }) => active)?.username)?.toLowerCase();
+function findRow(session: MemorySession, key: string, isExact: boolean): any[] | undefined {
+    const phone = parsePhone(key);
+    if (phone) return session.getEntityRowsByPhone(phone);
+    const { username, isInvite } = parseUsername(key);
+    const row = username && !isInvite ? session.getEntityRowsByUsername(username) : undefined;
+    if (row) return row;
+    const id = parseID(key);
+    if (id) return session.getEntityRowsById(id, isExact);
+    return !key || USERNAME_OR_LINK.test(key) ? undefined : session.getEntityRowsByName(key);
 }
 
 /**
@@ -144,6 +151,7 @@ export class MemorySession extends Session {
         this._updateState = undefined;
     }
 
+    /** Custom sessions may override this instead of `_entitiesToRows`. */
     _entityValuesToRow(
         id: bigInt.BigInteger | string,
         hash: bigInt.BigInteger | string,
@@ -151,41 +159,15 @@ export class MemorySession extends Session {
         phone: string,
         name: string
     ) {
-        // While this is a simple implementation it might be overrode by,
-        // other classes so they don't need to implement the plural form
-        // of the method. Don't remove.
         return [id, hash, username, phone, name];
     }
 
     _entityToRow(e: any) {
-        if (e?.classType !== "constructor") {
-            return;
-        }
-        let p;
-        let markedId;
-        try {
-            p = findInputPeer(e, false);
-            if (!p) return;
-            markedId = getPeerId(p);
-        } catch (e) {
-            return;
-        }
-        let pHash;
-        if (
-            p instanceof Api.InputPeerUser ||
-            p instanceof Api.InputPeerChannel
-        ) {
-            pHash = p.accessHash;
-        } else if (p instanceof Api.InputPeerChat) {
-            pHash = bigInt.zero;
-        } else {
-            return;
-        }
-
-        const username = usernameOf(e)!;
-        const phone = e.phone;
-        const name = getDisplayName(e);
-        return this._entityValuesToRow(markedId, pHash, username, phone, name);
+        if (e?.classType !== "constructor") return;
+        const saved = idAndHashOf(e);
+        if (!saved) return;
+        const [markedId, accessHash] = saved;
+        return this._entityValuesToRow(markedId, accessHash, usernameOf(e)!, e.phone, getDisplayName(e));
     }
 
     _entitiesToRows(tlo: any) {
@@ -200,11 +182,10 @@ export class MemorySession extends Session {
     }
 
     processEntities(tlo: any) {
-        const entitiesSet = this._entitiesToRows(tlo);
-        for (const e of entitiesSet) {
-            const key = e[0].toString();
+        for (const row of this._entitiesToRows(tlo)) {
+            const key = row[0].toString();
             if (this.maxEntities) this._entities.delete(key);
-            this._entities.set(key, e);
+            this._entities.set(key, row);
             if (this.maxEntities && this._entities.size > this.maxEntities) {
                 this._entities.delete(this._entities.keys().next().value!);
             }
@@ -212,30 +193,15 @@ export class MemorySession extends Session {
     }
 
     getEntityRowsByPhone(phone: string) {
-        for (const e of this._entities.values()) {
-            // id, hash, username, phone, name
-            if (e[3] === phone) {
-                return [e[0], e[1]];
-            }
-        }
+        return findIdAndHash(this._entities.values(), PHONE, phone);
     }
 
     getEntityRowsByUsername(username: string) {
-        for (const e of this._entities.values()) {
-            // id, hash, username, phone, name
-            if (e[2] === username) {
-                return [e[0], e[1]];
-            }
-        }
+        return findIdAndHash(this._entities.values(), USERNAME, username);
     }
 
     getEntityRowsByName(name: string) {
-        for (const e of this._entities.values()) {
-            // id, hash, username, phone, name
-            if (e[4] === name) {
-                return [e[0], e[1]];
-            }
-        }
+        return findIdAndHash(this._entities.values(), NAME, name);
     }
 
     getEntityRowsById(id: string | bigInt.BigInteger, exact = true) {
@@ -251,85 +217,13 @@ export class MemorySession extends Session {
     }
 
     getInputEntity(key: EntityLike): Api.TypeInputPeer {
-        let exact;
-        if (
-            typeof key === "object" &&
-            !bigInt.isInstance(key) &&
-            key.SUBCLASS_OF_ID
-        ) {
-            if (
-                key.SUBCLASS_OF_ID == unionId("InputPeer") ||
-                key.SUBCLASS_OF_ID == unionId("InputUser") ||
-                key.SUBCLASS_OF_ID == unionId("InputChannel")
-            ) {
-                // @ts-ignore
-                return key;
-            }
-            // Try to early return if this key can be casted as input peer
-            try {
-                return utils.getInputPeer(key);
-            } catch {
-                key = utils.getPeerId(key);
-                exact = true;
-            }
-        } else {
-            // Not a TLObject or can't be cast into InputPeer
-            if (typeof key === "object") {
-                key = utils.getPeerId(key);
-                exact = true;
-            } else {
-                exact = false;
-            }
-        }
-        if (
-            bigInt.isInstance(key) ||
-            typeof key == "bigint" ||
-            typeof key == "number"
-        ) {
-            key = key.toString();
-        }
-        let result = undefined;
-        if (typeof key === "string") {
-            const phone = utils.parsePhone(key);
-            if (phone) {
-                result = this.getEntityRowsByPhone(phone);
-            } else {
-                const { username, isInvite } = utils.parseUsername(key);
-                if (username && !isInvite) {
-                    result = this.getEntityRowsByUsername(username);
-                }
-            }
-            const id = utils.parseID(key);
-            if (!result && id) {
-                result = this.getEntityRowsById(id, exact);
-            }
-            if (!result && !phone && !id && !USERNAME_OR_LINK.test(key)) {
-                result = this.getEntityRowsByName(key);
-            }
-        }
-        if (result) {
-            let entityId = result[0]; // unpack resulting tuple
-            const entityHash = bigInt(result[1]);
-            const resolved = utils.resolveId(returnBigInt(entityId));
-            entityId = resolved[0];
-            const kind = resolved[1];
-            // removes the mark and returns type of entity
-            if (kind === Api.PeerUser) {
-                return new Api.InputPeerUser({
-                    userId: entityId,
-                    accessHash: entityHash,
-                });
-            } else if (kind === Api.PeerChat) {
-                return new Api.InputPeerChat({ chatId: entityId });
-            } else if (kind === Api.PeerChannel) {
-                return new Api.InputPeerChannel({
-                    channelId: entityId,
-                    accessHash: entityHash,
-                });
-            }
-        } else {
-            throw new Error("Could not find input entity with key " + key);
-        }
-        throw new Error("Could not find input entity with key " + key);
+        const isObject = typeof key === "object";
+        const peer = isObject ? asInputPeer(key) : undefined;
+        if (peer) return peer;
+        const wanted: unknown = isObject ? getPeerId(key) : key;
+        const isSearchable = ["string", "number", "bigint"].includes(typeof wanted);
+        const row = isSearchable ? findRow(this, String(wanted), isObject) : undefined;
+        if (!row) throw new Error("Could not find input entity with key " + wanted);
+        return toInputPeer(row);
     }
 }

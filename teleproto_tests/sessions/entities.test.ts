@@ -159,6 +159,12 @@ test("cache and session accept single peers and lists in one response", () => {
     expect(cache.size).toBe(5);
 });
 
+test("an empty name never leads to somebody without a name", () => {
+    const session = new MemorySession();
+    session.processEntities([new Api.User({ id: bigInt(666), accessHash: bigInt(1), deleted: true }), new Api.ChatForbidden({ id: bigInt(5), title: "" })]);
+    expect(() => session.getInputEntity("")).toThrow("Could not find input entity");
+});
+
 test.each(["@durov", " @Durov", "t.me/durov", "https://t.me/durov", "https://telegram.me/durov/", "tg://resolve?domain=durov", "https://durov.t.me", "+79990000000", "123456", 123456])(
     "%s never leads to somebody who only calls himself so",
     (key) => {

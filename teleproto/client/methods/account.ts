@@ -90,11 +90,7 @@ export async function uploadProfilePhoto(
             videoStartTs: params.videoStartTs,
             videoEmojiMarkup: params.videoEmojiMarkup,
             fallback: params.fallback,
-            bot: params.bot
-                ? ((await client.getInputEntity(
-                      params.bot
-                  )) as unknown as Api.TypeInputUser)
-                : undefined,
+            bot: params.bot ? await client.getInputEntity(params.bot) : undefined,
         })
     );
 }
@@ -109,11 +105,7 @@ export async function updateProfilePhoto(
         new Api.photos.UpdateProfilePhoto({
             id: utils.getInputPhoto(photo),
             fallback: params.fallback,
-            bot: params.bot
-                ? ((await client.getInputEntity(
-                      params.bot
-                  )) as unknown as Api.TypeInputUser)
-                : undefined,
+            bot: params.bot ? await client.getInputEntity(params.bot) : undefined,
         })
     );
 }
@@ -146,10 +138,9 @@ export async function getUserPhotos(
     entity: EntityLike,
     params: GetUserPhotosParams = {}
 ): Promise<TotalList<Api.TypePhoto>> {
-    const user = await client.getInputEntity(entity);
     const result = await client.invoke(
         new Api.photos.GetUserPhotos({
-            userId: user as unknown as Api.TypeInputUser,
+            userId: await client.getInputEntity(entity),
             offset: params.offset ?? 0,
             maxId: params.maxId,
             limit: params.limit ?? 100,

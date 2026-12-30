@@ -3,7 +3,7 @@ import type { BigInteger } from "big-integer";
 import { returnBigInt } from "../../Helpers";
 import type { Reader } from "../binary/Reader";
 import type { Writer } from "../binary/Writer";
-import type { FieldDef } from "./schema";
+import type { ClassDef, FieldDef } from "./schema";
 import { Buffer } from "../../platform";
 
 const VECTOR_ID = 0x1cb5c415;
@@ -20,13 +20,24 @@ export interface WritableObject {
     getBytes?(): Buffer;
 }
 
+export type FieldsReader = (reader: Reader) => Record<string, unknown>;
+export type FieldsWriter = (writer: Writer, object: Record<string, unknown>) => void;
+export type FieldsCopier = (target: Record<string, unknown>, source: Record<string, unknown>) => void;
+
 export interface CodecContext {
     bareType(name: string): BareReader | undefined;
     coerce(value: unknown, expectedType: string | null): unknown;
 }
 
+type ItemDef = Pick<FieldDef, "type" | "bare" | "useVectorId">;
+type LongLike = Parameters<typeof returnBigInt>[0];
+
+function isMissing(value: unknown): value is null | undefined {
+    return value === null || value === undefined;
+}
+
 export function isAbsent(field: FieldDef, value: unknown): boolean {
-    return value === null || value === undefined || (value === false && field.type !== "Bool");
+    return isMissing(value) || (value === false && field.type !== "Bool");
 }
 
 export function emptyValue(field: FieldDef): unknown {
@@ -39,14 +50,7 @@ export function emptyValue(field: FieldDef): unknown {
     );
 }
 
-function dateSeconds(value: unknown): number {
-    if (!value) return 0;
-    if (value instanceof Date) return Math.floor(value.getTime() / 1000);
-    if (typeof value === "number") return value;
-    throw new Error(`Cannot interpret "${String(value)}" as a date`);
-}
-
-function readValue(context: CodecContext, reader: Reader, field: FieldDef): unknown {
+function readValue(context: CodecContext, reader: Reader, field: ItemDef): unknown {
     switch (field.type) {
         case "int":
             return reader.readInt();
@@ -66,8 +70,6 @@ function readValue(context: CodecContext, reader: Reader, field: FieldDef): unkn
             return true;
         case "bytes":
             return reader.tgReadBytes();
-        case "date":
-            return reader.tgReadDate();
         default: {
             if (!field.bare) return reader.tgReadObject();
             const bare = context.bareType(field.type as string);
@@ -79,7 +81,10 @@ function readValue(context: CodecContext, reader: Reader, field: FieldDef): unkn
 
 export function readField(context: CodecContext, reader: Reader, field: FieldDef): unknown {
     if (field.isFlagsIndicator) return reader.readInt();
-    if (!field.isVector) return readValue(context, reader, field);
+    return field.isVector ? readVector(context, reader, field) : readValue(context, reader, field);
+}
+
+export function readVector(context: CodecContext, reader: Reader, field: ItemDef): unknown[] {
     const minSize = field.type === "long" || field.type === "double" ? 8 : 4;
     const length = reader.readVectorLength(field.useVectorId, minSize);
     const items = new Array(length);
@@ -93,19 +98,16 @@ function writeValue(writer: Writer, owner: string, field: FieldDef, value: unkno
             writer.int((value as number) ?? 0);
             return;
         case "long":
-            writer.long(value == null ? bigInt.zero : (value as BigInteger));
+            writer.long((value as BigInteger) ?? bigInt.zero);
             return;
         case "int128":
-            writer.largeInt(value == null ? bigInt.zero : (value as BigInteger), 16);
+            writer.largeInt((value as BigInteger) ?? bigInt.zero, 16);
             return;
         case "int256":
-            writer.largeInt(value == null ? bigInt.zero : (value as BigInteger), 32);
+            writer.largeInt((value as BigInteger) ?? bigInt.zero, 32);
             return;
         case "double":
             writer.double((value as number) ?? 0);
-            return;
-        case "date":
-            writer.int(dateSeconds(value));
             return;
         case "Bool":
             writer.uint(value ? BOOL_TRUE : BOOL_FALSE);
@@ -114,7 +116,7 @@ function writeValue(writer: Writer, owner: string, field: FieldDef, value: unkno
             return;
         case "string":
         case "bytes":
-            if (value == null) throw new Error(`Required field "${field.name}" of ${owner} is missing`);
+            if (isMissing(value)) throw new Error(`Required field "${field.name}" of ${owner} is missing`);
             if (typeof value !== "string" && !Buffer.isBuffer(value)) throw new Error(`Bytes or str expected, not ${typeof value}`);
             writer.bytes(value);
             return;
@@ -141,10 +143,34 @@ export function writeField(writer: Writer, owner: string, field: FieldDef, value
     for (const item of list) writeValue(writer, owner, field, item);
 }
 
+function flagsWord(members: readonly FieldDef[], object: Record<string, unknown>): number {
+    let flags = 0;
+    for (const field of members) if (!isAbsent(field, object[field.name])) flags |= 1 << field.flagBit;
+    return flags;
+}
+
+export function fieldsWriter({ fields, fullName }: ClassDef): FieldsWriter {
+    const members = fields.map((_, index) => fields.filter((field) => field.flagField === index));
+    return (writer, object) => {
+        const flags: number[] = [];
+        fields.forEach((field, index) => {
+            const value = object[field.name];
+            if (field.isFlagsIndicator) {
+                flags[index] = flagsWord(members[index], object);
+                writer.uint(flags[index]);
+            } else if (!field.isFlag) {
+                writeField(writer, fullName, field, value);
+            } else if (flags[field.flagField] & (1 << field.flagBit) && field.type !== "true") {
+                writeField(writer, fullName, field, isAbsent(field, value) ? emptyValue(field) : value);
+            }
+        });
+    };
+}
+
 export function normalizeField(context: CodecContext, field: FieldDef, value: unknown): unknown {
-    if (value == null || field.isFlagsIndicator) return value;
+    if (isMissing(value) || field.isFlagsIndicator) return value;
     if (BIG_TYPES.has(field.type ?? "")) {
-        return field.isVector ? (value as Parameters<typeof returnBigInt>[0][]).map(returnBigInt) : returnBigInt(value as never);
+        return field.isVector ? (value as LongLike[]).map(returnBigInt) : returnBigInt(value as LongLike);
     }
     if (typeof value !== "object") return value;
     if (field.isVector) return Array.isArray(value) ? value.map((item) => context.coerce(item, field.type)) : value;
@@ -160,18 +186,13 @@ const INLINE_READS: Record<string, string> = {
     string: "reader.tgReadString()",
     Bool: "reader.tgReadBool()",
     bytes: "reader.tgReadBytes()",
-    date: "reader.tgReadDate()",
 };
 
-export type FieldsReader = (reader: Reader) => Record<string, unknown>;
-export type FieldsCopier = (target: Record<string, unknown>, source: Record<string, unknown>) => void;
-
 function fieldReadExpression(field: FieldDef, index: number): string {
-    if (!field.isVector && field.type && INLINE_READS[field.type]) return INLINE_READS[field.type];
-    if (!field.bare && !(field.type && INLINE_READS[field.type]) && field.type !== "true") {
-        return field.isVector ? `reader.tgReadVector(${field.useVectorId})` : "reader.tgReadObject()";
-    }
-    return `readField(context, reader, fields[${index}])`;
+    const inlined = INLINE_READS[field.type ?? ""];
+    if (inlined && !field.isVector) return inlined;
+    if (inlined || field.bare) return `readField(context, reader, fields[${index}])`;
+    return field.isVector ? `reader.tgReadVector(${field.useVectorId})` : "reader.tgReadObject()";
 }
 
 function interpretFieldsReader(context: CodecContext, fields: FieldDef[], prototype: object, absent: readonly string[]): FieldsReader {

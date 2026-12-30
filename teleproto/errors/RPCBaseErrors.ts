@@ -1,30 +1,21 @@
+import { Api } from "../tl";
+
 /**
  * Base class for all Remote Procedure Call errors.
  */
-import { Api } from "../tl";
-
 export class RPCError extends Error {
     public code: number | undefined;
     public errorMessage: string;
 
     constructor(message: string, request: Api.AnyRequest, code?: number) {
-        super(
-            "{0}: {1}{2}"
-                .replace("{0}", code?.toString() || "")
-                .replace("{1}", message || "")
-                .replace("{2}", RPCError._fmtRequest(request))
-        );
+        super(`${code?.toString() || ""}: ${message || ""}${RPCError._fmtRequest(request)}`);
         this.name = this.constructor.name;
         this.code = code;
         this.errorMessage = message;
     }
 
     static _fmtRequest(request: Api.AnyRequest) {
-        if (request) {
-            return ` (caused by ${request.className})`;
-        } else {
-            return "";
-        }
+        return request ? ` (caused by ${request.className})` : "";
     }
 }
 
@@ -96,9 +87,9 @@ export class FloodError extends RPCError {
 }
 
 /**
- * An internal server error occurred while a request was being processed
+ * An internal server error occurred while a request was being processed,
  * for example, there was a disruption while accessing a database or file
- * storage
+ * storage.
  */
 export class ServerError extends RPCError {
     code = 500; // Also witnessed as -500
@@ -106,8 +97,8 @@ export class ServerError extends RPCError {
 }
 
 /**
- * Clicking the inline buttons of bots that never (or take to long to)
- * call ``answerCallbackQuery`` will result in this "special" RPCError.
+ * Clicking the inline buttons of bots that never (or take too long to)
+ * call `answerCallbackQuery` will result in this "special" RPCError.
  */
 export class TimedOutError extends RPCError {
     code = 503; // Only witnessed as -503

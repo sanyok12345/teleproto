@@ -6,15 +6,20 @@ import { Api } from "../../tl";
 import { _fileToMedia } from "./uploads";
 import { _parseMessageText, _prepareText } from "./messageParse";
 
-async function _toStoryMedia(
+async function toStoryMedia(client: TelegramClient, file: FileLike): Promise<Api.TypeInputMedia> {
+    const { media } = await _fileToMedia(client, { file });
+    if (!media) throw new Error(`Cannot use ${file} as story media`);
+    return media;
+}
+
+async function formatCaption(
     client: TelegramClient,
-    media: FileLike
-): Promise<Api.TypeInputMedia> {
-    const converted = await _fileToMedia(client, { file: media });
-    if (!converted.media) {
-        throw new Error(`Cannot use ${media} as story media`);
-    }
-    return converted.media;
+    caption: string | undefined,
+    entities: Api.TypeMessageEntity[] | undefined,
+    parseMode: SendStoryParams["parseMode"]
+): Promise<[caption?: string, entities?: Api.TypeMessageEntity[]]> {
+    if (caption != undefined && entities == undefined) return _parseMessageText(client, caption, parseMode);
+    return caption && entities ? _prepareText(client, caption, entities) : [caption, entities];
 }
 
 /** Parameters for {@link TelegramClient.sendStory}. */
@@ -56,33 +61,19 @@ export async function sendStory(
     params: SendStoryParams
 ) {
     const peer = await client.getInputEntity(entity);
-    let caption = params.caption;
-    let entities = params.entities;
-    if (caption != undefined && entities == undefined) {
-        [caption, entities] = await _parseMessageText(
-            client,
-            caption,
-            params.parseMode
-        );
-    } else if (caption && entities) {
-        [caption, entities] = await _prepareText(client, caption, entities);
-    }
+    const [caption, entities] = await formatCaption(client, params.caption, params.entities, params.parseMode);
     return client.invoke(
         new Api.stories.SendStory({
-            peer: peer,
-            media: await _toStoryMedia(client, params.media),
-            caption: caption,
-            entities: entities,
-            privacyRules: params.privacyRules ?? [
-                new Api.InputPrivacyValueAllowAll(),
-            ],
+            peer,
+            media: await toStoryMedia(client, params.media),
+            caption,
+            entities,
+            privacyRules: params.privacyRules ?? [new Api.InputPrivacyValueAllowAll()],
             pinned: params.pinned,
             noforwards: params.noforwards,
             period: params.period,
             mediaAreas: params.mediaAreas,
-            fwdFromId: params.fwdFromId
-                ? await client.getInputEntity(params.fwdFromId)
-                : undefined,
+            fwdFromId: params.fwdFromId ? await client.getInputEntity(params.fwdFromId) : undefined,
             fwdFromStory: params.fwdFromStory,
             fwdModified: params.fwdModified,
             albums: params.albums,
@@ -118,26 +109,14 @@ export async function editStory(
     params: EditStoryParams
 ) {
     const peer = await client.getInputEntity(entity);
-    let caption = params.caption;
-    let entities = params.entities;
-    if (caption != undefined && entities == undefined) {
-        [caption, entities] = await _parseMessageText(
-            client,
-            caption,
-            params.parseMode
-        );
-    } else if (caption && entities) {
-        [caption, entities] = await _prepareText(client, caption, entities);
-    }
+    const [caption, entities] = await formatCaption(client, params.caption, params.entities, params.parseMode);
     return client.invoke(
         new Api.stories.EditStory({
-            peer: peer,
+            peer,
             id: storyId,
-            media: params.media
-                ? await _toStoryMedia(client, params.media)
-                : undefined,
-            caption: caption,
-            entities: entities,
+            media: params.media ? await toStoryMedia(client, params.media) : undefined,
+            caption,
+            entities,
             privacyRules: params.privacyRules,
             mediaAreas: params.mediaAreas,
             music: params.music,
@@ -340,6 +319,17 @@ export async function exportStoryLink(
     return client.api.stories.exportStoryLink({ peer: peer, id: storyId });
 }
 
+function toReaction(reaction?: string | BigInteger | Api.TypeReaction): Api.TypeReaction {
+    if (reaction == undefined) return new Api.ReactionEmpty();
+    if (typeof reaction === "string") return new Api.ReactionEmoji({ emoticon: reaction });
+    const isReaction =
+        reaction instanceof Api.ReactionEmoji ||
+        reaction instanceof Api.ReactionCustomEmoji ||
+        reaction instanceof Api.ReactionPaid ||
+        reaction instanceof Api.ReactionEmpty;
+    return isReaction ? reaction : new Api.ReactionCustomEmoji({ documentId: reaction });
+}
+
 /** @hidden */
 export async function sendStoryReaction(
     client: TelegramClient,
@@ -349,28 +339,11 @@ export async function sendStoryReaction(
     params: { addToRecent?: boolean } = {}
 ) {
     const peer = await client.getInputEntity(entity);
-    let resolved: Api.TypeReaction;
-    if (reaction == undefined) {
-        resolved = new Api.ReactionEmpty();
-    } else if (typeof reaction === "string") {
-        resolved = new Api.ReactionEmoji({ emoticon: reaction });
-    } else if (
-        reaction instanceof Api.ReactionEmoji ||
-        reaction instanceof Api.ReactionCustomEmoji ||
-        reaction instanceof Api.ReactionPaid ||
-        reaction instanceof Api.ReactionEmpty
-    ) {
-        resolved = reaction;
-    } else {
-        resolved = new Api.ReactionCustomEmoji({
-            documentId: reaction as BigInteger,
-        });
-    }
     return client.invoke(
         new Api.stories.SendReaction({
-            peer: peer,
-            storyId: storyId,
-            reaction: resolved,
+            peer,
+            storyId,
+            reaction: toReaction(reaction),
             addToRecent: params.addToRecent,
         })
     );

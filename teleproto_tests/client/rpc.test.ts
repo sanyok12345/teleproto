@@ -24,6 +24,11 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+test("the text of an unknown error stays as Telegram sent it", () => {
+    const error = RPCMessageToError(new Api.RpcError({ errorCode: 400, errorMessage: "PRICE_$&_$$5_{2}" }), new Api.help.GetConfig());
+    expect(error.message).toBe("400: PRICE_$&_$$5_{2} (caused by help.GetConfig)");
+});
+
 test("ordinary RPC waits reuse the promise and expose a stable per-call signal", async () => {
     const call = new RpcCallControl({});
     const result = Promise.resolve(42);

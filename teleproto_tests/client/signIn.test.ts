@@ -292,6 +292,17 @@ test("the password is checked against parameters read after it was entered", asy
     expect(seen).toEqual(["account.GetPassword", "password", "account.GetPassword", "auth.CheckPassword"]);
 });
 
+test("a password step cancelled by its callback is not repeated", async () => {
+    const { client, api, failures, onError } = signingIn(() => new Api.account.Password({ hasPassword: true } as ConstructorParameters<typeof Api.account.Password>[0]));
+    const password = vi.fn(async (): Promise<string> => {
+        throw new Error("AUTH_USER_CANCEL");
+    });
+    await expect(client.signInWithPassword(api, { password, onError })).rejects.toThrow("AUTH_USER_CANCEL");
+    expect([password.mock.calls.length, failures]).toEqual([1, []]);
+    password.mockRejectedValue(undefined);
+    await expect(client.signInWithPassword(api, { password, onError: async () => true })).rejects.toThrow("AUTH_USER_CANCEL");
+});
+
 test("a new account is signed in even if the terms cannot be confirmed", async () => {
     const terms = new Api.help.TermsOfService({ id: new Api.DataJSON({ data: "1" }), text: "", entities: [] });
     const { client, api, failures, onError } = signingIn((request) => {

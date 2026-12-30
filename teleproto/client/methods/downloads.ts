@@ -1,16 +1,18 @@
 import { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
-import { strippedPhotoToJpg } from "../../Utils";
 import { EntityLike, OutFile, ProgressCallback } from "../../define";
 import * as utils from "../../Utils";
 import bigInt = require("big-integer");
 import { MediaAbortError } from "../../errors";
+import { CheckedSink } from "../files/CheckedSink";
+import { ChunkQueue } from "../files/ChunkQueue";
 import { FileDownloader } from "../files/FileDownloader";
 import { transferKindFor } from "../files/FileTransfers";
 import { choosePartSize } from "../files/PartsManager";
 import { pathInDirectory } from "../files/pathInDirectory";
-import { isWriter, OrderedSink, openTarget, WriterTarget, type DownloadTarget } from "../files/sinks";
-import { Buffer, crypto, fs } from "../../platform";
+import { isWriter, openTarget, WriterTarget, type DownloadTarget } from "../files/sinks";
+import { TransferAbort } from "../files/TransferAbort";
+import { Buffer, fs } from "../../platform";
 
 export interface progressCallback {
     (
@@ -46,6 +48,7 @@ export interface DownloadProfilePhotoParams extends DownloadCancelParams {
 const MIN_CHUNK_SIZE = 4096;
 const ONE_MB = 1024 * 1024;
 const ITER_AHEAD_BYTES = 4 * ONE_MB;
+const UNKNOWN_PHOTO_SIZE = 512;
 
 function explicitPartSize(partSizeKb?: number): number | undefined {
     if (!partSizeKb || partSizeKb <= 0) return undefined;
@@ -54,154 +57,64 @@ function explicitPartSize(partSizeKb?: number): number | undefined {
     return size;
 }
 
-const HASH_BLOCK = 128 * 1024;
-
-class FileHashChecker {
-    private readonly _hashes = new Map<number, Buffer>();
-    private _unsupported = false;
-    private pending: Buffer = Buffer.alloc(0);
-    private pendingOffset = 0;
-
-    constructor(
-        private readonly client: TelegramClient,
-        private readonly location: Api.TypeInputFileLocation,
-        private readonly dcId: number
-    ) {}
-
-    async verify(absOffset: number, data: Buffer): Promise<void> {
-        if (this._unsupported || !data.length) return;
-        if (absOffset % HASH_BLOCK !== 0) return; // parts are block-aligned
-        for (let o = 0; o < data.length; o += HASH_BLOCK) {
-            const abs = absOffset + o;
-            let expected = this._hashes.get(abs);
-            if (!expected) {
-                await this._fetch(abs);
-                expected = this._hashes.get(abs);
-            }
-            if (!expected) return; // unsupported location or past EOF
-            const block = data.subarray(o, Math.min(o + HASH_BLOCK, data.length));
-            const actual = crypto.hash("sha256", block);
-            if (!actual.equals(expected)) {
-                throw new Error(
-                    `File hash mismatch at offset ${abs} — corrupted part`
-                );
-            }
-        }
-    }
-
-    async feed(offset: number, data: Buffer, final = false): Promise<void> {
-        if (!this.pending.length) this.pendingOffset = offset;
-        this.pending = this.pending.length ? Buffer.concat([this.pending, data]) : data;
-        const whole = final ? this.pending.length : this.pending.length - (this.pending.length % HASH_BLOCK);
-        if (!whole) return;
-        await this.verify(this.pendingOffset, this.pending.subarray(0, whole));
-        this.pendingOffset += whole;
-        this.pending = this.pending.subarray(whole);
-    }
-
-    private async _fetch(absOffset: number): Promise<void> {
-        try {
-            const res = await this.client.invoke(
-                new Api.upload.GetFileHashes({
-                    location: this.location,
-                    offset: bigInt(absOffset),
-                }),
-                this.dcId
-            );
-            for (const h of res) {
-                this._hashes.set(h.offset.toJSNumber(), Buffer.from(h.hash));
-            }
-        } catch (e) {
-            this._unsupported = true;
-            this.client._log.debug(`getFileHashes unsupported: ${e}`);
-        }
-    }
-}
-
 /** @hidden */
 export async function downloadFile(
     client: TelegramClient,
     inputLocation: Api.TypeInputFileLocation,
     {
-        outputFile = undefined,
-        partSizeKb = undefined,
-        fileSize = undefined,
-        progressCallback = undefined,
-        dcId = undefined,
-        msgData = undefined,
-        verifyHashes = false,
-        signal = undefined,
-        requestTimeout = undefined,
+        outputFile,
+        partSizeKb,
+        fileSize,
+        progressCallback,
+        dcId,
+        msgData,
+        verifyHashes,
+        signal,
+        requestTimeout,
     }: DownloadFileParams
 ): Promise<Buffer | string | undefined> {
     const info = utils.getFileInfo(inputLocation);
-    const location = (info.location ?? inputLocation) as Api.TypeInputFileLocation;
+    const { location } = info;
+    const dc = dcId ?? info.dcId ?? client.session.dcId;
     const totalSize = fileSize ?? info.size;
     const size = totalSize && totalSize.greater(0) ? totalSize.toJSNumber() : undefined;
     const partSize = explicitPartSize(partSizeKb) ?? choosePartSize(size, client._files.maxPartSize);
-    const writer = isWriter(outputFile) ? new WriterTarget(outputFile) : undefined;
-    const abort = new AbortController();
-    const forward = () => abort.abort();
-    if (signal?.aborted) abort.abort();
-    else signal?.addEventListener("abort", forward, { once: true });
-    const timer = requestTimeout && requestTimeout > 0 ? setTimeout(forward, requestTimeout) : undefined;
-
-    const dc = dcId ?? info.dcId ?? client.session.dcId;
+    let target: DownloadTarget | undefined = isWriter(outputFile) ? new WriterTarget(outputFile) : undefined;
+    const abort = new TransferAbort(signal, requestTimeout);
     let release: (() => void) | undefined;
-    let target: DownloadTarget;
+    let downloaded = 0;
     try {
         release = await client._files.acquireDownload(dc, size, abort.signal);
-        target = writer ?? (await openTarget(outputFile, size));
-    } catch (error) {
-        release?.();
-        await writer?.abort();
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", forward);
-        throw error;
-    }
-    const hashes = verifyHashes ? new FileHashChecker(client, location, dc) : undefined;
-    const sink = hashes
-        ? new OrderedSink(0, async (offset, data) => {
-              await hashes.feed(offset, data);
-              await target.write(offset, data);
-          })
-        : target;
-    let downloaded = 0;
-    const downloader = new FileDownloader(client._files, {
-        location,
-        dcId: dc,
-        kind: transferKindFor(size),
-        size,
-        partSize,
-        cdn: client._files.cdnEnabled,
-        onCdnUnavailable: (cdnDc, reason) => client._log.info(`CDN dc ${cdnDc} cannot be used (${reason}), downloading directly`),
-        stagger: location instanceof Api.InputDocumentFileLocation && (size ?? 0) > ONE_MB,
-        signal: abort.signal,
-        sink,
-        refreshLocation: msgData ? () => refreshFileLocation(client, location, msgData) : undefined,
-        onBytes: async (bytes) => {
-            downloaded += bytes;
-            if (!progressCallback) return;
-            if (progressCallback.isCanceled) {
-                abort.abort();
-                return;
-            }
-            await progressCallback(bigInt(downloaded), bigInt(size ?? downloaded));
-        },
-    });
-    try {
+        target ??= await openTarget(outputFile, size);
+        const checked = verifyHashes ? new CheckedSink(target, client, location, dc) : undefined;
+        const downloader = new FileDownloader(client._files, {
+            location,
+            dcId: dc,
+            kind: transferKindFor(size),
+            size,
+            partSize,
+            cdn: client._files.cdnEnabled,
+            onCdnUnavailable: (cdnDc, reason) => client._log.info(`CDN dc ${cdnDc} cannot be used (${reason}), downloading directly`),
+            stagger: location instanceof Api.InputDocumentFileLocation && (size ?? 0) > ONE_MB,
+            signal: abort.signal,
+            sink: checked ?? target,
+            refreshLocation: msgData ? () => refreshFileLocation(client, location, msgData) : undefined,
+            onBytes: async (bytes) => {
+                downloaded += bytes;
+                if (progressCallback?.isCanceled) abort.abort();
+                else if (progressCallback) await progressCallback(bigInt(downloaded), bigInt(size ?? downloaded));
+            },
+        });
         await downloader.run();
-        await hashes?.feed(downloaded, Buffer.alloc(0), true);
+        await checked?.finish();
         return await target.close();
     } catch (error) {
-        await target.abort();
-        if (error instanceof MediaAbortError && progressCallback?.isCanceled) return undefined;
+        await target?.abort();
+        if (release && error instanceof MediaAbortError && progressCallback?.isCanceled) return undefined;
         throw error;
     } finally {
-        release();
-        abort.abort();
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", forward);
+        release?.();
+        abort.end();
     }
 }
 
@@ -228,6 +141,11 @@ export interface DownloadMediaInterface extends DownloadCancelParams {
     progressCallback?: ProgressCallback;
 }
 
+function contentOf(media: unknown): unknown {
+    if (!(media instanceof Api.MessageMediaWebPage && media.webpage instanceof Api.WebPage)) return media;
+    return media.webpage.document || media.webpage.photo;
+}
+
 /** @hidden */
 export async function downloadMedia(
     client: TelegramClient,
@@ -237,79 +155,28 @@ export async function downloadMedia(
     progressCallback?: ProgressCallback,
     extra?: DownloadCancelParams
 ): Promise<Buffer | string | undefined> {
-    let msgData: [EntityLike, number] | undefined;
-    let date;
-    let media;
-
-    if (messageOrMedia instanceof Api.Message) {
-        media = messageOrMedia.media;
-        date = messageOrMedia.date;
-        msgData = messageOrMedia.inputChat
-            ? [messageOrMedia.inputChat, messageOrMedia.id]
-            : undefined;
-    } else {
-        media = messageOrMedia;
-        date = Date.now();
-    }
-    if (typeof media == "string") {
-        throw new Error("not implemented");
-    }
-    if (
-        media instanceof Api.UserProfilePhoto ||
-        media instanceof Api.ChatPhoto
-    ) {
+    const message = messageOrMedia instanceof Api.Message ? messageOrMedia : undefined;
+    const date = message ? message.date : Date.now();
+    const msgData: [EntityLike, number] | undefined = message?.inputChat ? [message.inputChat, message.id] : undefined;
+    const media = contentOf(message ? message.media : messageOrMedia);
+    if (typeof media === "string") throw new Error("not implemented");
+    if (media instanceof Api.UserProfilePhoto || media instanceof Api.ChatPhoto) {
         throw new Error(
-            `${
-                (media as any).className
-            } cannot be downloaded from the photo object alone its file location is bound to the owner: use client.downloadProfilePhoto(entity)`
+            `${media.className} cannot be downloaded from the photo object alone its file location is bound to the owner: use client.downloadProfilePhoto(entity)`
         );
-    }
-    if (media instanceof Api.MessageMediaWebPage) {
-        if (media.webpage instanceof Api.WebPage) {
-            media = media.webpage.document || media.webpage.photo;
-        }
     }
     if (media instanceof Api.MessageMediaPhoto || media instanceof Api.Photo) {
-        return _downloadPhoto(
-            client,
-            media,
-            outputFile,
-            date,
-            thumb,
-            progressCallback,
-            extra,
-            msgData
-        );
-    } else if (
-        media instanceof Api.MessageMediaDocument ||
-        media instanceof Api.Document
-    ) {
-        return _downloadDocument(
-            client,
-            media,
-            outputFile,
-            date,
-            thumb,
-            progressCallback,
-            msgData,
-            extra
-        );
-    } else if (media instanceof Api.MessageMediaContact) {
-        return _downloadContact(client, media, { outputFile, ...extra });
-    } else if (
-        media instanceof Api.WebDocument ||
-        media instanceof Api.WebDocumentNoProxy
-    ) {
-        return _downloadWebDocument(client, media, { outputFile, progressCallback, ...extra });
-    } else if (!media) {
-        return undefined;
-    } else {
-        throw new Error(
-            `Cannot download media of type ${
-                (media as any).className ?? typeof media
-            }`
-        );
+        return _downloadPhoto(client, media, outputFile, date, thumb, progressCallback, extra, msgData);
     }
+    if (media instanceof Api.MessageMediaDocument || media instanceof Api.Document) {
+        return _downloadDocument(client, media, outputFile, date, thumb, progressCallback, msgData, extra);
+    }
+    if (media instanceof Api.MessageMediaContact) return _downloadContact(client, media, { outputFile, ...extra });
+    if (media instanceof Api.WebDocument || media instanceof Api.WebDocumentNoProxy) {
+        return _downloadWebDocument(client, media, { outputFile, progressCallback, ...extra });
+    }
+    if (!media) return undefined;
+    throw new Error(`Cannot download media of type ${(media as { className?: string }).className ?? typeof media}`);
 }
 
 /** @hidden */
@@ -323,52 +190,40 @@ export async function _downloadDocument(
     msgData?: [EntityLike, number],
     extra?: DownloadCancelParams
 ): Promise<Buffer | string | undefined> {
-    if (doc instanceof Api.MessageMediaDocument) {
-        if (!doc.document) {
-            return Buffer.alloc(0);
-        }
-        doc = doc.document;
+    const document = doc instanceof Api.MessageMediaDocument ? doc.document : doc;
+    if (!(document instanceof Api.Document)) return Buffer.alloc(0);
+    const { id, accessHash, fileReference, dcId } = document;
+    const isThumb = thumb != undefined;
+    const [kind, extension] = isThumb ? ["photo", ".jpg"] : ["document", `.${utils.getExtension(document) || "bin"}`];
+    const file = getProperFilename(outputFile, kind, extension, date, id);
+    const size = isThumb ? getThumb(document.thumbs || [], thumb) : undefined;
+    if (size instanceof Api.PhotoCachedSize || size instanceof Api.PhotoStrippedSize) return _downloadCachedPhotoSize(size, file);
+    const thumbSize = size && "type" in size ? size.type : "";
+    const thumbBytes = size ? byteCount(size) : 0;
+    return downloadFile(client, new Api.InputDocumentFileLocation({ id, accessHash, fileReference, thumbSize }), {
+        outputFile: file,
+        fileSize: thumbBytes ? bigInt(thumbBytes) : document.size,
+        progressCallback,
+        dcId,
+        msgData,
+        signal: extra?.signal,
+        requestTimeout: extra?.requestTimeout,
+    });
+}
+
+async function saveWhole(data: Buffer, outputFile?: OutFile): Promise<Buffer | string | undefined> {
+    const target = await openTarget(outputFile, data.length);
+    try {
+        await target.write(0, data);
+        return await target.close();
+    } catch (error) {
+        await target.abort();
+        throw error;
     }
-    if (!(doc instanceof Api.Document)) {
-        return Buffer.alloc(0);
-    }
-    let size;
-    if (thumb == undefined) {
-        outputFile = getProperFilename(
-            outputFile,
-            "document",
-            "." + (utils.getExtension(doc) || "bin"),
-            date,
-            doc.id
-        );
-    } else {
-        outputFile = getProperFilename(outputFile, "photo", ".jpg", date, doc.id);
-        size = getThumb(doc.thumbs || [], thumb);
-        if (
-            size instanceof Api.PhotoCachedSize ||
-            size instanceof Api.PhotoStrippedSize
-        ) {
-            return _downloadCachedPhotoSize(size, outputFile);
-        }
-    }
-    return await downloadFile(
-        client,
-        new Api.InputDocumentFileLocation({
-            id: doc.id,
-            accessHash: doc.accessHash,
-            fileReference: doc.fileReference,
-            thumbSize: size && "type" in size ? size.type : "",
-        }),
-        {
-            outputFile: outputFile,
-            fileSize: size && "size" in size ? bigInt(size.size) : doc.size,
-            progressCallback: progressCallback,
-            dcId: doc.dcId,
-            msgData: msgData,
-            signal: extra?.signal,
-            requestTimeout: extra?.requestTimeout,
-        }
-    );
+}
+
+function cardText(text = ""): string {
+    return text.replace(/[\\,;]/g, "\\$&").replace(/\r\n?|\n/g, "\\n");
 }
 
 /** @hidden */
@@ -382,23 +237,44 @@ export async function _downloadContact(
         [
             "BEGIN:VCARD",
             "VERSION:4.0",
-            `N:${media.lastName};${media.firstName};;;`,
-            `FN:${[media.firstName, media.lastName].filter(Boolean).join(" ")}`,
-            `TEL;TYPE=cell:${media.phoneNumber}`,
+            `N:${cardText(media.lastName)};${cardText(media.firstName)};;;`,
+            `FN:${cardText([media.firstName, media.lastName].filter(Boolean).join(" "))}`,
+            `TEL;TYPE=cell:${cardText(media.phoneNumber)}`,
             "END:VCARD",
         ].join("\r\n");
-    const data = Buffer.from(vcard, "utf8");
-    const target = await openTarget(args.outputFile, data.length);
-    try {
-        await target.write(0, data);
-        return await target.close();
-    } catch (error) {
-        await target.abort();
-        throw error;
-    }
+    return saveWhole(Buffer.from(vcard, "utf8"), args.outputFile);
 }
 
 const WEB_FILE_PART = 128 * 1024;
+
+type WebDocumentParams = Pick<DownloadFileParams, "progressCallback" | "signal">;
+
+async function fetchWebDocument(url: string, target: DownloadTarget, args: WebDocumentParams): Promise<void> {
+    const response = await fetch(url, { signal: args.signal });
+    if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`Fetching ${url} failed with HTTP ${response.status}`);
+    }
+    const data = Buffer.from(await response.arrayBuffer());
+    await target.write(0, data);
+    await args.progressCallback?.(bigInt(data.length), bigInt(data.length));
+}
+
+async function readWebDocument(client: TelegramClient, media: Api.WebDocument, target: DownloadTarget, args: WebDocumentParams): Promise<boolean> {
+    if (!client._config) await client.getDC(client.session.dcId);
+    const dcId = client._config?.webfileDcId ?? client.session.dcId;
+    const location = new Api.InputWebFileLocation({ url: media.url, accessHash: media.accessHash });
+    let offset = 0;
+    for (;;) {
+        const nextPart = () => new Api.upload.GetWebFile({ location, offset, limit: WEB_FILE_PART });
+        const { bytes, size } = await client._files.run("download", dcId, nextPart, args.signal);
+        if (bytes.length) await target.write(offset, bytes);
+        offset += bytes.length;
+        await args.progressCallback?.(bigInt(offset), bigInt(size || media.size || offset));
+        if (args.progressCallback?.isCanceled) return false;
+        if (bytes.length < WEB_FILE_PART || (size && offset >= size)) return true;
+    }
+}
 
 /** @hidden */
 export async function _downloadWebDocument(
@@ -409,35 +285,10 @@ export async function _downloadWebDocument(
     const target = await openTarget(args.outputFile, media.size || undefined);
     try {
         if (media instanceof Api.WebDocumentNoProxy) {
-            const response = await fetch(media.url, { signal: args.signal });
-            if (!response.ok) {
-                await response.body?.cancel().catch(() => {});
-                throw new Error(`Fetching ${media.url} failed with HTTP ${response.status}`);
-            }
-            const data = Buffer.from(await response.arrayBuffer());
-            await target.write(0, data);
-            await args.progressCallback?.(bigInt(data.length), bigInt(data.length));
-            return await target.close();
-        }
-        if (!client._config) await client.getDC(client.session.dcId);
-        const dcId = client._config?.webfileDcId ?? client.session.dcId;
-        const location = new Api.InputWebFileLocation({ url: media.url, accessHash: media.accessHash });
-        let offset = 0;
-        for (;;) {
-            const part = await client._files.run(
-                "download",
-                dcId,
-                () => new Api.upload.GetWebFile({ location, offset, limit: WEB_FILE_PART }),
-                args.signal
-            );
-            if (part.bytes.length) await target.write(offset, part.bytes);
-            offset += part.bytes.length;
-            await args.progressCallback?.(bigInt(offset), bigInt(part.size || media.size || offset));
-            if ((args.progressCallback as progressCallback | undefined)?.isCanceled) {
-                await target.abort();
-                return undefined;
-            }
-            if (part.bytes.length < WEB_FILE_PART || (part.size && offset >= part.size)) break;
+            await fetchWebDocument(media.url, target, args);
+        } else if (!(await readWebDocument(client, media, target, args))) {
+            await target.abort();
+            return undefined;
         }
         return await target.close();
     } catch (error) {
@@ -446,55 +297,26 @@ export async function _downloadWebDocument(
     }
 }
 
-/** @hidden */
-function getThumb(
-    thumbs: (Api.TypePhotoSize | Api.TypeVideoSize)[],
-    thumb?: number | string | Api.TypePhotoSize | Api.VideoSize
-) {
-    function sortThumb(thumb: Api.TypePhotoSize | Api.TypeVideoSize) {
-        if (thumb instanceof Api.PhotoStrippedSize) {
-            return thumb.bytes.length;
-        }
-        if (thumb instanceof Api.PhotoCachedSize) {
-            return thumb.bytes.length;
-        }
-        if (thumb instanceof Api.PhotoSize) {
-            return thumb.size;
-        }
-        if (thumb instanceof Api.PhotoSizeProgressive) {
-            return Math.max(...thumb.sizes);
-        }
-        if (thumb instanceof Api.VideoSize) {
-            return thumb.size;
-        }
-        return 0;
-    }
+type AnySize = Api.TypePhotoSize | Api.TypeVideoSize;
 
-    thumbs = thumbs.sort((a, b) => sortThumb(a) - sortThumb(b));
-    const correctThumbs = [];
-    for (const t of thumbs) {
-        if (!(t instanceof Api.PhotoPathSize)) {
-            correctThumbs.push(t);
-        }
-    }
-    if (thumb == undefined) {
-        return correctThumbs.pop();
-    } else if (typeof thumb == "number") {
-        return correctThumbs[thumb];
-    } else if (typeof thumb == "string") {
-        for (const t of correctThumbs) {
-            if ("type" in t && t.type == thumb) {
-                return t;
-            }
-        }
-    } else if (
+function byteCount(size: AnySize): number {
+    if (size instanceof Api.PhotoSizeProgressive) return Math.max(...size.sizes);
+    if (size instanceof Api.PhotoStrippedSize || size instanceof Api.PhotoCachedSize) return size.bytes.length;
+    return size instanceof Api.PhotoSize || size instanceof Api.VideoSize ? size.size : 0;
+}
+
+function getThumb(thumbs: AnySize[], thumb?: number | string | AnySize): AnySize | undefined {
+    const usable = [...thumbs].sort((a, b) => byteCount(a) - byteCount(b)).filter((size) => !(size instanceof Api.PhotoPathSize));
+    if (thumb == undefined) return usable.at(-1);
+    if (typeof thumb === "number") return usable[thumb];
+    if (typeof thumb === "string") return usable.find((size) => "type" in size && size.type === thumb);
+    const isKnown =
         thumb instanceof Api.PhotoSize ||
+        thumb instanceof Api.PhotoSizeProgressive ||
         thumb instanceof Api.PhotoCachedSize ||
         thumb instanceof Api.PhotoStrippedSize ||
-        thumb instanceof Api.VideoSize
-    ) {
-        return thumb;
-    }
+        thumb instanceof Api.VideoSize;
+    return isKnown ? thumb : undefined;
 }
 
 /** @hidden */
@@ -502,20 +324,7 @@ export async function _downloadCachedPhotoSize(
     size: Api.PhotoCachedSize | Api.PhotoStrippedSize,
     outputFile?: OutFile
 ): Promise<string | Buffer | undefined> {
-    let data: Buffer;
-    if (size instanceof Api.PhotoStrippedSize) {
-        data = strippedPhotoToJpg(size.bytes);
-    } else {
-        data = size.bytes;
-    }
-    const target = await openTarget(outputFile, data.length);
-    try {
-        await target.write(0, data);
-        return await target.close();
-    } catch (err) {
-        await target.abort();
-        throw err;
-    }
+    return saveWhole(size instanceof Api.PhotoStrippedSize ? utils.strippedPhotoToJpg(size.bytes) : size.bytes, outputFile);
 }
 
 function getProperFilename(
@@ -525,14 +334,8 @@ function getProperFilename(
     date: number,
     fileId: bigInt.BigInteger
 ) {
-    if (!file || typeof file != "string") {
-        return file;
-    }
-
-    if (fs.isDirectory(file)) {
-        return pathInDirectory(file, fileType + date, extension, fileId.toString());
-    }
-    return file;
+    if (typeof file !== "string" || !fs.isDirectory(file)) return file;
+    return pathInDirectory(file, fileType + date, extension, fileId.toString());
 }
 
 /** @hidden */
@@ -546,56 +349,24 @@ export async function _downloadPhoto(
     extra?: DownloadCancelParams,
     msgData?: [EntityLike, number]
 ): Promise<Buffer | string | undefined> {
-    if (photo instanceof Api.MessageMediaPhoto) {
-        if (photo.photo instanceof Api.PhotoEmpty || !photo.photo) {
-            return Buffer.alloc(0);
-        }
-        photo = photo.photo;
-    }
-    if (!(photo instanceof Api.Photo)) {
-        return Buffer.alloc(0);
-    }
-    const photoSizes = [...(photo.sizes || []), ...(photo.videoSizes || [])];
-    const size = getThumb(photoSizes, thumb);
-    if (!size || size instanceof Api.PhotoSizeEmpty) {
-        return Buffer.alloc(0);
-    }
-    if (!date) {
-        date = Date.now();
-    }
-
-    file = getProperFilename(file, "photo", ".jpg", date, photo.id);
-    if (
-        size instanceof Api.PhotoCachedSize ||
-        size instanceof Api.PhotoStrippedSize
-    ) {
-        return _downloadCachedPhotoSize(size, file);
-    }
-    let fileSize: number;
-    if (size instanceof Api.PhotoSizeProgressive) {
-        fileSize = Math.max(...size.sizes);
-    } else {
-        fileSize = "size" in size ? size.size : 512;
-    }
-
-    return downloadFile(
-        client,
-        new Api.InputPhotoFileLocation({
-            id: photo.id,
-            accessHash: photo.accessHash,
-            fileReference: photo.fileReference,
-            thumbSize: "type" in size ? size.type : "",
-        }),
-        {
-            outputFile: file,
-            fileSize: bigInt(fileSize),
-            progressCallback: progressCallback,
-            dcId: photo.dcId,
-            msgData,
-            signal: extra?.signal,
-            requestTimeout: extra?.requestTimeout,
-        }
-    );
+    const source = photo instanceof Api.MessageMediaPhoto ? photo.photo : photo;
+    if (!(source instanceof Api.Photo)) return Buffer.alloc(0);
+    const { id, accessHash, fileReference, dcId } = source;
+    const size = getThumb([...(source.sizes || []), ...(source.videoSizes || [])], thumb);
+    if (!size || size instanceof Api.PhotoSizeEmpty) return Buffer.alloc(0);
+    const outputFile = getProperFilename(file, "photo", ".jpg", date || Date.now(), id);
+    if (size instanceof Api.PhotoCachedSize || size instanceof Api.PhotoStrippedSize) return _downloadCachedPhotoSize(size, outputFile);
+    const fileSize = "size" in size || size instanceof Api.PhotoSizeProgressive ? byteCount(size) : UNKNOWN_PHOTO_SIZE;
+    const thumbSize = "type" in size ? size.type : "";
+    return downloadFile(client, new Api.InputPhotoFileLocation({ id, accessHash, fileReference, thumbSize }), {
+        outputFile,
+        fileSize: bigInt(fileSize),
+        progressCallback,
+        dcId,
+        msgData,
+        signal: extra?.signal,
+        requestTimeout: extra?.requestTimeout,
+    });
 }
 
 /** @hidden */
@@ -604,39 +375,18 @@ export async function downloadProfilePhoto(
     entity: EntityLike,
     fileParams: DownloadProfilePhotoParams
 ): Promise<string | Buffer | undefined> {
-    let photo;
-    if (typeof entity == "object" && "photo" in entity) {
-        photo = entity.photo;
-    } else {
-        entity = await client.getEntity(entity);
-        if ("photo" in entity) {
-            photo = entity.photo;
-        } else {
-            throw new Error(
-                `Could not get photo from ${
-                    entity ? entity.className : undefined
-                }`
-            );
-        }
-    }
-    let dcId;
-    let loc;
-    if (
-        photo instanceof Api.UserProfilePhoto ||
-        photo instanceof Api.ChatPhoto
-    ) {
-        dcId = photo.dcId;
-        loc = new Api.InputPeerPhotoFileLocation({
-            peer: utils.getInputPeer(entity),
-            photoId: photo.photoId,
-            big: fileParams.isBig,
-        });
-    } else {
-        return Buffer.alloc(0);
-    }
-    return client.downloadFile(loc, {
+    const owner = typeof entity === "object" && "photo" in entity ? entity : await client.getEntity(entity);
+    if (!("photo" in owner)) throw new Error(`Could not get photo from ${owner.className}`);
+    const { photo } = owner;
+    if (!(photo instanceof Api.UserProfilePhoto || photo instanceof Api.ChatPhoto)) return Buffer.alloc(0);
+    const location = new Api.InputPeerPhotoFileLocation({
+        peer: utils.getInputPeer(owner),
+        photoId: photo.photoId,
+        big: fileParams.isBig,
+    });
+    return client.downloadFile(location, {
         outputFile: fileParams.outputFile,
-        dcId,
+        dcId: photo.dcId,
         signal: fileParams.signal,
         requestTimeout: fileParams.requestTimeout,
     });
@@ -669,33 +419,23 @@ export async function* iterDownload(
     params: IterDownloadParams = {}
 ): AsyncGenerator<Buffer, void, unknown> {
     const info = utils.getFileInfo(file);
+    const { location } = info;
     const requestSize = params.requestSize ?? 512 * 1024;
-    if (requestSize % MIN_CHUNK_SIZE !== 0) throw new Error("requestSize must be divisible by 4096");
+    if (!requestSize || requestSize % MIN_CHUNK_SIZE !== 0) throw new Error("requestSize must be divisible by 4096");
     const offset = typeof params.offset === "number" ? params.offset : params.offset?.toJSNumber() ?? 0;
-    const aligned = ONE_MB % requestSize === 0;
-    const origin = aligned ? offset - (offset % requestSize) : offset;
+    const precise = ONE_MB % requestSize !== 0;
+    const origin = precise ? offset : offset - (offset % requestSize);
     let skip = offset - origin;
-    const abort = new AbortController();
-    const forward = () => abort.abort();
-    if (params.signal?.aborted) abort.abort();
-    else params.signal?.addEventListener("abort", forward, { once: true });
-    const ready = new Map<number, Buffer>();
-    let wake: (() => void) | undefined;
-    const notify = () => {
-        const resolve = wake;
-        wake = undefined;
-        resolve?.();
-    };
     const readAhead = Math.max(ITER_AHEAD_BYTES, 4 * requestSize);
-    let next = origin;
     const dc = params.dcId ?? info.dcId ?? client.session.dcId;
     const size = info.size?.toJSNumber();
+    const abort = new TransferAbort(params.signal);
     const place = await client._files.takeDownloadPlace(dc, size, abort.signal).catch((error) => {
-        params.signal?.removeEventListener("abort", forward);
+        abort.end();
         throw error;
     });
-    const location = info.location as Api.TypeInputFileLocation;
     const chat = file instanceof Api.Message ? file.inputChat : undefined;
+    const chunks = new ChunkQueue(origin);
     const downloader = new FileDownloader(client._files, {
         location,
         dcId: dc,
@@ -705,42 +445,22 @@ export async function* iterDownload(
         offset: origin,
         limit: params.limit !== undefined ? params.limit + skip : undefined,
         aheadLimit: offset + readAhead,
-        precise: !aligned,
+        precise,
         signal: abort.signal,
         onActive: (active) => (active ? place.take() : place.give()),
         refreshLocation: chat ? () => refreshFileLocation(client, location, [chat, (file as Api.Message).id]) : undefined,
-        sink: {
-            write(partOffset, data) {
-                ready.set(partOffset, data);
-                notify();
-            },
-        },
+        sink: chunks,
     });
-    let finished = false;
-    let failure: unknown;
-    downloader.run().then(
-        () => (finished = true),
-        (error) => (failure = error)
-    ).finally(notify);
+    downloader.run().then(() => chunks.end(), (error) => chunks.end(error));
     try {
-        for (;;) {
-            const chunk = ready.get(next);
-            if (chunk) {
-                ready.delete(next);
-                next += chunk.length;
-                downloader.setAheadLimit(next + readAhead);
-                const out = skip ? chunk.subarray(skip) : chunk;
-                skip = 0;
-                if (out.length) yield out;
-                continue;
-            }
-            if (failure) throw failure instanceof MediaAbortError ? new MediaAbortError() : failure;
-            if (finished) return;
-            await new Promise<void>((resolve) => (wake = resolve));
+        for (let chunk = await chunks.next(); chunk; chunk = await chunks.next()) {
+            downloader.setAheadLimit(chunks.position + readAhead);
+            const wanted = skip ? chunk.subarray(skip) : chunk;
+            skip = 0;
+            if (wanted.length) yield wanted;
         }
     } finally {
-        abort.abort();
+        abort.end();
         place.give();
-        params.signal?.removeEventListener("abort", forward);
     }
 }

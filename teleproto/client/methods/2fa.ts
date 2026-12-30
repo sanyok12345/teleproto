@@ -3,8 +3,10 @@ import { computeCheck, computeDigest } from "../../Password";
 import type { TelegramClient } from "../TelegramClient";
 import { beforeRetry } from "../beforeRetry";
 import { Api } from "../../tl";
-import * as errors from "../../errors";
+import { EmailUnconfirmedError } from "../../errors";
 import { Buffer } from "../../platform";
+
+const NEW_SALT_LENGTH = 32;
 
 export interface TwoFaParams {
     /** Only verify `currentPassword`, change nothing. */
@@ -21,6 +23,36 @@ export interface TwoFaParams {
     emailCodeCallback?: (length: number) => Promise<string>;
     /** Called when a code from `emailCodeCallback` is rejected. */
     onEmailCodeError?: (err: Error) => void;
+}
+
+async function passwordSettings(
+    newAlgo: Api.TypePasswordKdfAlgo,
+    { newPassword, hint, email }: TwoFaParams
+): Promise<Api.account.PasswordInputSettings> {
+    if (newAlgo instanceof Api.PasswordKdfAlgoUnknown) {
+        throw new Error("Unknown password encryption method");
+    }
+    newAlgo.salt1 = Buffer.concat([newAlgo.salt1, generateRandomBytes(NEW_SALT_LENGTH)]);
+    const newPasswordHash = newPassword ? await computeDigest(newAlgo, newPassword) : Buffer.alloc(0);
+    return new Api.account.PasswordInputSettings({ newAlgo, newPasswordHash, hint, email });
+}
+
+async function confirmEmail(
+    client: TelegramClient,
+    codeLength: number,
+    { emailCodeCallback, onEmailCodeError }: TwoFaParams
+): Promise<void> {
+    for (;;) {
+        try {
+            const code = await emailCodeCallback!(codeLength);
+            if (!code) throw new Error("Code is empty");
+            await client.api.account.confirmPasswordEmail({ code });
+            return;
+        } catch (error) {
+            onEmailCodeError!(error as Error);
+            await beforeRetry(client, error);
+        }
+    }
 }
 
 /**
@@ -54,64 +86,20 @@ export async function updateTwoFaSettings(
         );
     }
 
-    const pwd = await client.api.account.getPassword();
-
-    if (!(pwd.newAlgo instanceof Api.PasswordKdfAlgoUnknown)) {
-        pwd.newAlgo.salt1 = Buffer.concat([
-            pwd.newAlgo.salt1,
-            generateRandomBytes(32),
-        ]);
-    }
-    if (!pwd.hasPassword && currentPassword) {
-        currentPassword = undefined;
-    }
-
-    const password = currentPassword
-        ? await computeCheck(pwd, currentPassword!)
-        : new Api.InputCheckPasswordEmpty();
-
+    const info = await client.api.account.getPassword();
+    const password =
+        info.hasPassword && currentPassword
+            ? await computeCheck(info, currentPassword)
+            : new Api.InputCheckPasswordEmpty();
     if (isCheckPassword) {
         await client.invoke(new Api.auth.CheckPassword({ password }));
         return;
     }
-    if (pwd.newAlgo instanceof Api.PasswordKdfAlgoUnknown) {
-        throw new Error("Unknown password encryption method");
-    }
+    const newSettings = await passwordSettings(info.newAlgo, { newPassword, hint, email });
     try {
-        await client.invoke(
-            new Api.account.UpdatePasswordSettings({
-                password,
-                newSettings: new Api.account.PasswordInputSettings({
-                    newAlgo: pwd.newAlgo,
-                    newPasswordHash: newPassword
-                        ? await computeDigest(pwd.newAlgo, newPassword)
-                        : Buffer.alloc(0),
-                    hint,
-                    email,
-                    // not explained what it does and it seems to always be set to empty in tdesktop
-                    newSecureSettings: undefined,
-                }),
-            })
-        );
-    } catch (e) {
-        if (e instanceof errors.EmailUnconfirmedError) {
-            while (true) {
-                try {
-                    const code = await emailCodeCallback!(e.codeLength);
-
-                    if (!code) {
-                        throw new Error("Code is empty");
-                    }
-
-                    await client.api.account.confirmPasswordEmail({ code });
-                    break;
-                } catch (err: any) {
-                    onEmailCodeError!(err);
-                    await beforeRetry(client, err);
-                }
-            }
-        } else {
-            throw e;
-        }
+        await client.invoke(new Api.account.UpdatePasswordSettings({ password, newSettings }));
+    } catch (error) {
+        if (!(error instanceof EmailUnconfirmedError)) throw error;
+        await confirmEmail(client, error.codeLength, { emailCodeCallback, onEmailCodeError });
     }
 }

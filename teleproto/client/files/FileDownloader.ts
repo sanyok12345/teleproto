@@ -131,7 +131,6 @@ export class FileDownloader implements ResourceConsumer {
     }
 
     private async fetch(part: Part) {
-        let ok = false;
         const location = this.location;
         try {
             await this.waitStagger();
@@ -143,7 +142,6 @@ export class FileDownloader implements ResourceConsumer {
                 await this.opts.sink.write(part.offset, bytes);
                 await this.opts.onBytes?.(bytes.length);
             }
-            ok = true;
         } catch (error) {
             if (this.finished) return;
             this.parts.onPartFailed(part);
@@ -152,7 +150,7 @@ export class FileDownloader implements ResourceConsumer {
             this.inflight--;
             this.resource.stopUse(this.parts.partSize);
             this.manager.update();
-            if (ok || !this.finished) this.loop();
+            this.loop();
         }
     }
 

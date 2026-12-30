@@ -48,13 +48,20 @@ export function definitionName(schema: CompactSchema, index: number): string {
     return schema.strings[schema.definitions[index][0]];
 }
 
-export function decodeDefinition(schema: CompactSchema, index: number): ClassDef {
-    const [fullNameIndex, constructorId, subclassOfId, result, isFunction, fields = []] = schema.definitions[index];
-    const fullName = schema.strings[fullNameIndex];
+export function isRequest(schema: CompactSchema, index: number): boolean {
+    return schema.definitions[index][4] === 1;
+}
+
+export function splitName(fullName: string): { namespace?: string; name: string } {
     const dot = fullName.indexOf(".");
+    return dot < 0 ? { name: fullName } : { namespace: fullName.slice(0, dot), name: fullName.slice(dot + 1) };
+}
+
+export function decodeDefinition(schema: CompactSchema, index: number): ClassDef {
+    const [, constructorId, subclassOfId, result, isFunction, fields = []] = schema.definitions[index];
+    const fullName = definitionName(schema, index);
     return {
-        name: dot < 0 ? fullName : fullName.slice(dot + 1),
-        namespace: dot < 0 ? undefined : fullName.slice(0, dot),
+        ...splitName(fullName),
         fullName,
         constructorId,
         subclassOfId,

@@ -40,6 +40,12 @@ test("built objects own their arguments and read objects derive them", () => {
     expect(JSON.stringify(parsed)).toBe(JSON.stringify(built));
 });
 
+test("a plain object needs no tag for a type with one constructor, even if requests return that type too", () => {
+    const update = (params: object) => new Api.phone.JoinGroupCall({ call: new Api.InputGroupCallInviteMessage({ msgId: 1 }), joinAs: new Api.InputPeerSelf(), params: params as Api.DataJSON });
+    expect(update({ data: "{}" }).getBytes()).toEqual(update(new Api.DataJSON({ data: "{}" })).getBytes());
+    expect(() => new Api.messages.GetHistory({ peer: { chatId: 5 } as never }).getBytes()).toThrow('Ambiguous type "InputPeer"');
+});
+
 test("missing random IDs are still generated", () => {
     const request = new Api.messages.SendMessage({ peer: new Api.InputPeerSelf(), message: "hi" });
     expect(bigInt.isInstance(request.randomId)).toBe(true);

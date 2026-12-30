@@ -3,41 +3,27 @@ import { Api } from "../tl";
 import { RPCError } from "./RPCBaseErrors";
 import { rpcErrorsDict, rpcErrorsRe, baseErrors } from "./RPCErrorList";
 
+function knownError(message: string, request: Api.AnyRequest): RPCError | undefined {
+    const Exact = rpcErrorsDict.get(message);
+    if (Exact) return new Exact({ request });
+    for (const [pattern, Numbered] of rpcErrorsRe) {
+        const match = message.match(pattern);
+        if (match) return new Numbered({ request, capture: match.length > 1 ? parseInt(match[1]) : null });
+    }
+    return undefined;
+}
+
 /**
  * Turns an error of Telegram into an instance of the class that stands for it.
  * @param rpcError the error as Telegram sent it
  * @param request the request that caused this error
  */
-export function RPCMessageToError(
-    rpcError: Api.RpcError,
-    request: Api.AnyRequest
-) {
+export function RPCMessageToError(rpcError: Api.RpcError, request: Api.AnyRequest): RPCError {
     const message = rpcError.errorMessage;
-
-    let error: RPCError;
-    const ExactCls = rpcErrorsDict.get(message);
-    if (ExactCls) {
-        error = new ExactCls({ request });
-    } else {
-        let matched = false;
-        for (const [msgRegex, Cls] of rpcErrorsRe) {
-            const m = message.match(msgRegex);
-            if (m) {
-                const capture = m.length >= 2 ? parseInt(m[1]) : null;
-                error = new Cls({ request, capture });
-                matched = true;
-                break;
-            }
-        }
-        if (!matched) {
-            const BaseCls =
-                baseErrors.get(Math.abs(rpcError.errorCode)) || RPCError;
-            error = new BaseCls(message, request, rpcError.errorCode);
-        }
-    }
-
-    error!.errorMessage = message;
-    return error!;
+    const Base = baseErrors.get(Math.abs(rpcError.errorCode)) ?? RPCError;
+    const error = knownError(message, request) ?? new Base(message, request, rpcError.errorCode);
+    error.errorMessage = message;
+    return error;
 }
 
 export * from "./Common";

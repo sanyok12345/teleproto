@@ -1,8 +1,8 @@
-import { Buffer, crypto } from "../platform";
+import { Buffer, crypto, type BinaryInput, type Hasher, type StreamCipher } from "../platform";
 
 export class CTR {
-    private cipher: any;
-    private decipher: any;
+    private readonly cipher: StreamCipher;
+    private readonly decipher: StreamCipher;
 
     constructor(key: Buffer, iv: Buffer, algorithm: string) {
         this.cipher = crypto.createCipher(algorithm, key, iv);
@@ -23,10 +23,7 @@ export class CTR {
 }
 
 export function createDecipher(algorithm: string, key: Buffer, iv: Buffer) {
-    if (algorithm.includes("ECB")) {
-        throw new Error("ECB mode is not supported");
-    }
-    return new CTR(key, iv, algorithm);
+    return createCipher(algorithm, key, iv);
 }
 
 export function createCipher(algorithm: string, key: Buffer, iv: Buffer) {
@@ -41,7 +38,7 @@ export function randomBytes(count: number): Buffer {
 }
 
 export class Hash {
-    private readonly hash: any;
+    private readonly hash: Hasher;
 
     constructor(algorithm: string) {
         this.hash = crypto.createHash(algorithm);
@@ -57,11 +54,11 @@ export class Hash {
 }
 
 export function pbkdf2Sync(
-    password: any,
-    salt: any,
-    iterations: any,
-    keylen: any,
-    digest: any
+    password: BinaryInput,
+    salt: BinaryInput,
+    iterations: number,
+    keylen: number,
+    digest: string
 ): Buffer {
     return crypto.pbkdf2Sync(password, salt, iterations, keylen, digest);
 }

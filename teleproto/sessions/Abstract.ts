@@ -14,37 +14,26 @@ export interface StoredUpdateState {
     pendingChannels?: string[];
 }
 
+/** Base of all sessions. Extend {@link MemorySession} to store a session in your own way. */
 export abstract class Session {
-    /**
-     * Sets the information of the data center address and port that
-     * the library should connect to, as well as the data center ID,
-     * which is currently unused.
-     * @param dcId {number}
-     * @param serverAddress {string}
-     * @param port {number}
-     */
+    /** Sets the data center to connect to: its ID, address and port. */
     abstract setDC(dcId: number, serverAddress: string, port: number): void;
 
-    /**
-     * Returns the currently-used data center ID.
-     */
+    /** The ID of the current data center. */
     abstract get dcId(): number;
 
-    /**
-     * Returns the server address where the library should connect to.
-     */
+    /** The server address to connect to. */
     abstract get serverAddress(): string;
 
-    /**
-     * Returns the port to which the library should connect to.
-     */
+    /** The port to connect to. */
     abstract get port(): number;
+
+    private __testServers = false;
 
     /**
      * Whether this session is bound to Telegram's test environment.
      * Sessions are not portable between test and production.
      */
-    private __testServers = false;
     get testServers(): boolean {
         return this.__testServers;
     }
@@ -52,39 +41,22 @@ export abstract class Session {
         this.__testServers = value;
     }
 
-    /**
-     * Returns an ``AuthKey`` instance associated with the saved
-     * data center, or `undefined` if a new one should be generated.
-     */
+    /** The auth key of the current data center, or `undefined` if a new one should be generated. */
     abstract get authKey(): AuthKey | undefined;
-
-    /**
-     * Sets the ``AuthKey`` to be used for the saved data center.
-     * @param value
-     */
     abstract set authKey(value: AuthKey | undefined);
 
-    /**
-     * Called before using the session
-     */
+    /** Called before using the session. */
     abstract load(): Promise<void>;
 
-    /**
-     *  sets auth key for a dc
-     */
+    /** Sets the auth key of a data center, the current one if `dcId` is omitted. */
     abstract setAuthKey(authKey?: AuthKey, dcId?: number): void;
 
-    /**
-     *  gets auth key for a dc
-     */
-
+    /** Returns the auth key of a data center, of the current one if `dcId` is omitted. */
     abstract getAuthKey(dcId?: number): AuthKey | undefined;
 
     /**
-     * Turns the given key into an ``InputPeer`` (e.g. ``InputPeerUser``).
-     * The library uses this method whenever an ``InputPeer`` is needed
-     * to suit several purposes (e.g. user only provided its ID or wishes
-     * to use a cached username to avoid extra RPC).
+     * Turns the given key into an input peer, such as {@link Api.InputPeerUser}, or throws if it is not known.
+     * The library calls it before asking Telegram, e.g. for an ID or a cached username, to avoid extra requests.
      */
     abstract getInputEntity(key: EntityLike): Api.TypeInputPeer | Promise<Api.TypeInputPeer>;
 
@@ -105,28 +77,18 @@ export abstract class Session {
      * Frees the resources of the session, if it has any. The client does not call it:
      * call it yourself after `client.destroy()`.
      */
-
     abstract close(): void;
 
-    /**
-     * called whenever important properties change. It should
-     * make persist the relevant session information to disk.
-     */
+    /** Called whenever important properties change. Should save the session. */
     abstract save(): void | string;
 
-    /**
-     * Called upon client.logOut(). Should delete the stored
-     * information from disk since it's not valid anymore.
-     */
-
+    /** Called upon `client.logOut()`. Should delete the saved data, it is not valid anymore. */
     abstract delete(): void | Promise<void>;
 
     /**
-     * Processes the input ``TLObject`` or ``list`` and saves
-     * whatever information is relevant (e.g., ID or access hash).
+     * Saves whatever is relevant (e.g. ID and access hash) of the users and chats in a TL object or a list.
      * May be asynchronous; the library awaits the result where possible,
      * and a storage failure never fails the request that produced it.
-     * @param tlo
      */
     abstract processEntities(tlo: any): void | Promise<void>;
 }

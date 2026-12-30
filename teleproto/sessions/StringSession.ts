@@ -4,84 +4,66 @@ import { AuthKey } from "../crypto/AuthKey";
 import { Buffer } from "../platform";
 
 const CURRENT_VERSION = "1";
+const IPV4_SESSION_LENGTH = 352;
+const MAX_ADDRESS_LENGTH = 100;
 
+function readIpV4(reader: Reader): string {
+    return reader.read(4).join(".");
+}
+
+function readIpV6(reader: Reader): string {
+    const groups = reader.read(16).toString("hex").match(/.{4}/g)!;
+    return groups
+        .map((group) => group.replace(/^0+/, ""))
+        .join(":")
+        .replace(/:{2,}/g, "::");
+}
+
+function readAddress(reader: Reader): string {
+    const length = reader.read(2).readUInt16BE(0);
+    if (length <= MAX_ADDRESS_LENGTH) return reader.read(length).toString();
+    reader.offset -= 2;
+    return readIpV6(reader);
+}
+
+function uint16(value: number): Buffer {
+    const bytes = Buffer.alloc(2);
+    bytes.writeUInt16BE(value, 0);
+    return bytes;
+}
+
+/**
+ * Session that is saved as a string, for when you don't want to create any files.
+ *
+ * The string contains only what is needed to connect and to sign in: the data center, its address and the auth key.
+ * To store it in another form, assign your own functions to `StringSession.encode` and `StringSession.decode`.
+ */
 export class StringSession extends MemorySession {
     _key?: Buffer;
     private _loaded = false;
 
     /**
-     * This session file can be easily saved and loaded as a string. According
-     * to the initial design, it contains only the data that is necessary for
-     * successful connection and authentication, so takeout ID is not stored.
-
-     * It is thought to be used where you don't want to create any on-disk
-     * files but would still like to be able to save and load existing sessions
-     * by other means.
-
-     * You can use custom `encode` and `decode` functions, if present:
-
-     * `encode` definition must be ``function encode(value: Buffer) -> string:``.
-     * `decode` definition must be ``function decode(value: string) -> Buffer:``.
-     * @param session {string|null}
+     * @param session - The string returned by `session.save()`. Omit it to start a new session.
      */
     constructor(session?: string, options?: MemorySessionOptions) {
         super(options);
-        if (session) {
-            if (session[0] !== CURRENT_VERSION) {
-                throw new Error("Not a valid string");
-            }
-            session = session.slice(1);
-            const r = StringSession.decode(session);
-
-            const reader = new Reader(r);
-            this._dcId = reader.read(1).readUInt8(0);
-            if (session.length == 352) {
-                // Telethon session
-                const ip_v4 = reader.read(4);
-                this._serverAddress =
-                    ip_v4[0].toString() +
-                    "." +
-                    ip_v4[1].toString() +
-                    "." +
-                    ip_v4[2].toString() +
-                    "." +
-                    ip_v4[3].toString();
-            } else {
-                const serverAddressLen = reader.read(2).readUInt16BE(0);
-                if (serverAddressLen > 100) {
-                    reader.offset -= 2;
-                    this._serverAddress = reader
-                        .read(16)
-                        .toString("hex")
-                        .match(/.{1,4}/g)!
-                        .map((val) => val.replace(/^0+/, ""))
-                        .join(":")
-                        .replace(/0000\:/g, ":")
-                        .replace(/:{2,}/g, "::");
-                } else {
-                    this._serverAddress = reader
-                        .read(serverAddressLen)
-                        .toString();
-                }
-            }
-            this._port = reader.read(2).readUInt16BE(0);
-            const key = reader.read(-1);
-            this._key = Buffer.alloc(key.length, key);
+        if (!session) return;
+        if (session[0] !== CURRENT_VERSION) {
+            throw new Error("Not a valid string");
         }
+        const encoded = session.slice(1);
+        const reader = new Reader(StringSession.decode(encoded));
+        this._dcId = reader.readByte();
+        this._serverAddress = encoded.length === IPV4_SESSION_LENGTH ? readIpV4(reader) : readAddress(reader);
+        this._port = reader.read(2).readUInt16BE(0);
+        const key = reader.read(-1);
+        this._key = Buffer.alloc(key.length, key);
     }
 
-    /**
-     * @param x {Buffer}
-     * @returns {string}
-     */
     static encode(x: Buffer) {
         return x.toString("base64");
     }
 
-    /**
-     * @param x {string}
-     * @returns {Buffer}
-     */
     static decode(x: string): Buffer {
         return Buffer.from(x, "base64");
     }
@@ -102,31 +84,12 @@ export class StringSession extends MemorySession {
     }
 
     save() {
-        if (!this.authKey || !this.serverAddress || !this.port) {
-            return "";
-        }
-        const key = this.authKey.getKey();
-        if (!key) {
-            return "";
-        }
-        const dcBuffer = Buffer.from([this.dcId]);
-        const addressBuffer = Buffer.from(this.serverAddress);
-        const addressLengthBuffer = Buffer.alloc(2);
-        addressLengthBuffer.writeUInt16BE(addressBuffer.length, 0);
-        const portBuffer = Buffer.alloc(2);
-        portBuffer.writeUInt16BE(this.port, 0);
-
-        return (
-            CURRENT_VERSION +
-            StringSession.encode(
-                Buffer.concat([
-                    dcBuffer,
-                    addressLengthBuffer,
-                    addressBuffer,
-                    portBuffer,
-                    key,
-                ])
-            )
-        );
+        const { serverAddress, port } = this;
+        const key = this.authKey?.getKey();
+        if (!key || !serverAddress || !port) return "";
+        const dcId = Buffer.from([this.dcId]);
+        const address = Buffer.from(serverAddress);
+        const session = Buffer.concat([dcId, uint16(address.length), address, uint16(port), key]);
+        return CURRENT_VERSION + StringSession.encode(session);
     }
 }

@@ -8,7 +8,18 @@ import { Buffer } from "../../platform";
 const BOOL_TRUE = 0x997275b5 | 0;
 const BOOL_FALSE = 0xbc799737 | 0;
 const VECTOR = 0x1cb5c415;
-const LARGE_BUFFER = 8 * 1024;
+const LARGE_PACKET = 8 * 1024;
+
+function holdsLargePacketInMemory(bytes: Buffer): boolean {
+    const packetSize = bytes.buffer.byteLength;
+    return packetSize > LARGE_PACKET && bytes.length <= packetSize / 8;
+}
+
+function copyToOwnMemory(bytes: Buffer): Buffer {
+    const copy = Buffer.allocUnsafeSlow(bytes.length);
+    bytes.copy(copy);
+    return copy;
+}
 
 export class Reader {
     private readonly stream: Buffer;
@@ -67,10 +78,10 @@ export class Reader {
     }
 
     read(length = -1, checkLength = true): Buffer {
-        if (length === -1) length = this.stream.length - this.offset;
-        if (!Number.isSafeInteger(length) || length < 0) throw new RangeError("Invalid read length");
-        if (checkLength) this.ensure(length);
-        const result = this.stream.subarray(this.offset, this.offset + length);
+        const wanted = length === -1 ? this.stream.length - this.offset : length;
+        if (!Number.isSafeInteger(wanted) || wanted < 0) throw new RangeError("Invalid read length");
+        if (checkLength) this.ensure(wanted);
+        const result = this.stream.subarray(this.offset, this.offset + wanted);
         this.offset += result.length;
         return result;
     }
@@ -82,41 +93,34 @@ export class Reader {
     private readBytesLength(): number {
         const first = this.readByte();
         if (first === 255) throw new RangeError("Invalid TL bytes header");
-        let length: number;
-        let header: number;
-        if (first === 254) {
-            this.ensure(3);
-            length = this.stream[this.offset] | (this.stream[this.offset + 1] << 8) | (this.stream[this.offset + 2] << 16);
-            this.offset += 3;
-            header = 4;
-        } else {
-            length = first;
-            header = 1;
-        }
-        const padding = (4 - ((header + length) % 4)) % 4;
-        this.ensure(length + padding);
-        this.offset += length + padding;
+        if (first < 254) return first;
+        this.ensure(3);
+        const length = this.stream.readUIntLE(this.offset, 3);
+        this.offset += 3;
         return length;
     }
 
-    tgReadBytes(): Buffer {
+    private skipPadded(length: number, fieldStart: number): number {
         const start = this.offset;
+        const padding = (4 - ((start + length - fieldStart) % 4)) % 4;
+        this.ensure(length + padding);
+        this.offset += length + padding;
+        return start;
+    }
+
+    tgReadBytes(): Buffer {
+        const fieldStart = this.offset;
         const length = this.readBytesLength();
-        const from = start + (this.stream[start] === 254 ? 4 : 1);
-        const data = this.stream.subarray(from, from + length);
-        const capacity = data.buffer.byteLength;
-        if (capacity <= LARGE_BUFFER || data.length * 8 > capacity) return data;
-        const copy = Buffer.allocUnsafeSlow(data.length);
-        data.copy(copy);
-        return copy;
+        const start = this.skipPadded(length, fieldStart);
+        const bytes = this.stream.subarray(start, start + length);
+        return holdsLargePacketInMemory(bytes) ? copyToOwnMemory(bytes) : bytes;
     }
 
     tgReadString(): string {
-        const start = this.offset;
+        const fieldStart = this.offset;
         const length = this.readBytesLength();
-        if (length === 0) return "";
-        const from = start + (this.stream[start] === 254 ? 4 : 1);
-        return this.stream.toString("utf8", from, from + length);
+        const start = this.skipPadded(length, fieldStart);
+        return this.stream.toString("utf8", start, start + length);
     }
 
     tgReadBool(): boolean {

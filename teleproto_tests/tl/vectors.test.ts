@@ -34,6 +34,7 @@ test("reads primitive vector results with signed values, including wrapped queri
     expect(readResult(request, reader(vector + "02000000ffffffff05000000"))).toEqual([-1, 5]);
     const longs = new Api.messages.ReceivedQueue({});
     expect(readResult(longs, reader(vector + "01000000ffffffffffffffff"))).toEqual([bigInt.minusOne]);
+    expect(readResult(new Api.messages.GetTranscriptionLangs({}), reader(vector + "0200000002656e0002727500"))).toEqual(["en", "ru"]);
 });
 
 test.each(["ffffffff", "ffffff7f", "02000000"])("rejects impossible item counts %s before reading any member", (count) => {

@@ -66,3 +66,45 @@ export async function castInput(utils: TlUtils, client: TlClient, value: unknown
             throw new Error("unsupported peer type : " + cast);
     }
 }
+
+interface Resolvable {
+    resolve(client: TlClient, utils: TlUtils, seen: Set<unknown>): Promise<void>;
+}
+
+interface ResolveContext {
+    client: TlClient;
+    utils: TlUtils;
+    seen: Set<unknown>;
+}
+
+function isResolvable(value: unknown): value is Resolvable {
+    return !!value && typeof value === "object" && typeof (value as Partial<Resolvable>).resolve === "function";
+}
+
+export async function resolveFields(
+    context: { isTlType(type: string): boolean },
+    fields: readonly FieldDef[],
+    object: Record<string, unknown> & { _coerceArgs(): void },
+    { client, utils, seen }: ResolveContext
+): Promise<void> {
+    if (seen.has(object)) return;
+    seen.add(object);
+    object._coerceArgs();
+    const resolved = async (value: unknown, cast?: string): Promise<unknown> => {
+        if (isResolvable(value)) await value.resolve(client, utils, seen);
+        return cast ? castInput(utils, client, value, cast) : value;
+    };
+    for (const field of fields) {
+        const value = object[field.name];
+        if (value === undefined || value === null) continue;
+        const cast = inputCastOf(field);
+        if (!cast && field.type !== "X" && !context.isTlType(field.type ?? "")) continue;
+        if (field.isVector && Array.isArray(value)) {
+            const items: unknown[] = [];
+            for (const item of value) items.push(await resolved(item, cast));
+            object[field.name] = items;
+        } else {
+            object[field.name] = await resolved(value, cast);
+        }
+    }
+}

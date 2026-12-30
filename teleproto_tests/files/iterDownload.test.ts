@@ -124,3 +124,9 @@ test("a file is read to its real end when its announced size is wrong", async ()
         expect((await chunks).equals(content)).toBe(true);
     }
 });
+
+test.each([0, 1000])("a chunk size of %s is refused before the first request", async (requestSize) => {
+    const { client, file, asked } = serving(KB);
+    await expect(client.iterDownload(file, { requestSize }).next()).rejects.toThrow("requestSize must be divisible by 4096");
+    expect(asked).toEqual([]);
+});

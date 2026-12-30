@@ -3,6 +3,8 @@ export const MAX_PART_SIZE = 512 * 1024;
 export const MAX_PART_COUNT = 4000;
 export const MAX_PART_COUNT_PREMIUM = 8000;
 const UNKNOWN_SIZE_PART = 128 * 1024;
+const UNKNOWN_SIZE_WINDOW = 32;
+const UNKNOWN_END_PARTS = 2;
 
 export interface Part {
     id: number;
@@ -34,11 +36,10 @@ export class PartsManager {
     private size?: number;
     private readonly sizeGiven: boolean;
     private readonly origin: number;
-    private readonly firstPart = 0;
     private endPart: number;
     private readonly expectedEnd: number;
     private readonly status: number[] = [];
-    private cursor: number;
+    private cursor = 0;
     private readyBytes = 0;
     private aheadLimit = Infinity;
 
@@ -47,7 +48,6 @@ export class PartsManager {
         this.size = opts.size;
         this.sizeGiven = opts.size !== undefined;
         this.origin = opts.offset ?? 0;
-        this.cursor = 0;
         const windowEnd = opts.limit !== undefined ? Math.ceil(opts.limit / this.partSize) : Infinity;
         const fileEnd = this.size !== undefined ? Math.ceil(Math.max(0, this.size - this.origin) / this.partSize) : Infinity;
         this.endPart = Math.min(windowEnd, fileEnd);
@@ -70,22 +70,23 @@ export class PartsManager {
         this.aheadLimit = offset;
     }
 
-    private firstOpenPart(): number {
+    private readyPrefixPart(): number {
         while (this.cursor < this.endPart && this.status[this.cursor] === READY) this.cursor++;
         return this.cursor;
     }
 
     private plannedEnd(): number {
-        const isEndKnown = Number.isFinite(this.endPart) || this.firstOpenPart() >= this.expectedEnd;
+        const isEndKnown = Number.isFinite(this.endPart) || this.readyPrefixPart() >= this.expectedEnd;
         return isEndKnown ? this.endPart : this.expectedEnd;
     }
 
     startPart(): Part | undefined {
+        const first = this.readyPrefixPart();
         const end = this.plannedEnd();
-        for (let id = this.firstOpenPart(); id < end; id++) {
+        for (let id = first; id < end; id++) {
             const offset = this.origin + id * this.partSize;
             if (offset >= this.aheadLimit) return undefined;
-            if (this.size === undefined && id > this.readyPrefixPart() + 32) return undefined;
+            if (this.size === undefined && id > first + UNKNOWN_SIZE_WINDOW) return undefined;
             if ((this.status[id] ?? EMPTY) !== EMPTY) continue;
             this.status[id] = PENDING;
             const size = this.size !== undefined ? Math.min(this.partSize, this.size - offset) : this.partSize;
@@ -117,23 +118,15 @@ export class PartsManager {
     }
 
     isReady(): boolean {
-        if (!Number.isFinite(this.endPart)) return false;
-        for (let id = this.firstPart; id < this.endPart; id++) if (this.status[id] !== READY) return false;
-        return true;
+        return this.readyPrefixPart() >= this.endPart;
     }
 
     remainingBytes(): number {
         const plannedEnd = this.plannedEnd();
         const end = Math.min(plannedEnd, Math.ceil((this.aheadLimit - this.origin) / this.partSize));
-        const most = Number.isFinite(plannedEnd) ? Infinity : 2;
+        const most = Number.isFinite(plannedEnd) ? Infinity : UNKNOWN_END_PARTS;
         let parts = 0;
         for (let id = this.cursor; id < end && parts < most; id++) if (this.status[id] !== READY) parts++;
         return parts * this.partSize;
-    }
-
-    private readyPrefixPart(): number {
-        let id = this.firstPart;
-        while (this.status[id] === READY) id++;
-        return id;
     }
 }

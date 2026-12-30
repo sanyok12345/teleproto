@@ -50,20 +50,16 @@ export class InvalidChecksumError extends Error {
 
 /**
  * Occurs when the buffer is invalid, and may contain an HTTP error code.
- * For instance, 404 means "forgotten/broken authorization key", while
+ * For instance, 404 means "forgotten/broken authorization key".
  */
 export class InvalidBufferError extends Error {
     code?: number;
     payload: Buffer;
 
     constructor(payload: Buffer) {
-        let code = undefined;
-        if (payload.length === 4) {
-            code = -payload.readInt32LE(0);
-            super(`Invalid response buffer (HTTP code ${code})`);
-        } else {
-            super(`Invalid response buffer (too short ${payload})`);
-        }
+        const code = payload.length === 4 ? -payload.readInt32LE(0) : undefined;
+        const reason = code === undefined ? `too short ${payload}` : `HTTP code ${code}`;
+        super(`Invalid response buffer (${reason})`);
         this.code = code;
         this.payload = payload;
     }
@@ -140,10 +136,9 @@ export class BadMessageError extends Error {
     private errorMessage: string;
 
     constructor(request: Api.AnyRequest, code: number) {
-        let errorMessage =
-            (BadMessageError.ErrorMessages as any)[code] ||
-            `Unknown error code (this should not happen): ${code}.`;
-        errorMessage += `  Caused by ${request.className}`;
+        const reasons: Record<number, string> = BadMessageError.ErrorMessages;
+        const reason = reasons[code] || `Unknown error code (this should not happen): ${code}.`;
+        const errorMessage = `${reason}  Caused by ${request.className}`;
         super(errorMessage);
         this.errorMessage = errorMessage;
         this.code = code;

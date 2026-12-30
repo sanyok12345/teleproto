@@ -95,7 +95,7 @@ function globalSearchRequest(community: Api.TypeInputChannel | undefined, { offs
     return new Api.messages.SearchGlobal({
         community,
         q: search || "",
-        filter,
+        filter: typeof filter === "function" ? new filter() : filter,
         minDate: 0,
         maxDate: offsetDate ?? 0,
         offsetRate: 0,

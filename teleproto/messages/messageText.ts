@@ -47,6 +47,7 @@ export function splitText(
     entities: Api.TypeMessageEntity[] = [],
     limit: number = MAX_MESSAGE_LENGTH
 ): [string, Api.TypeMessageEntity[]][] {
+    if (!(limit >= 1)) throw new RangeError("The limit of a message part must be at least 1");
     if (text.length <= limit) return [[text, entities]];
     const parts: [string, Api.TypeMessageEntity[]][] = [];
     let start = 0;

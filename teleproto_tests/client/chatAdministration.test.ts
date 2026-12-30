@@ -64,3 +64,10 @@ test("the admin log is read from the oldest event of each page on, with usable m
     expect([requests[0].eventsFilter.edit, requests[0].admins]).toEqual([true, [new Api.InputPeerSelf()]]);
     expect(edited.client).toBe(client);
 });
+
+test("somebody is removed from a small group by any name the client can resolve", async () => {
+    const { client, requests } = answering();
+    client.getInputEntity = async (entity) => (entity === "somebody" ? member : inputChat(8));
+    await client.kickParticipant("group", "somebody");
+    expect([requests[0].chatId.toString(), requests[0].userId]).toEqual(["8", member]);
+});

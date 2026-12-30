@@ -14,7 +14,7 @@ export interface StoredUpdateState {
     pendingChannels?: string[];
 }
 
-/** Base of all sessions. Extend {@link MemorySession} to store a session in your own way. */
+/** Base of all sessions. Extend {@link BaseSession} to store a session in your own way. */
 export abstract class Session {
     /** Sets the data center to connect to: its ID, address and port. */
     abstract setDC(dcId: number, serverAddress: string, port: number): void;

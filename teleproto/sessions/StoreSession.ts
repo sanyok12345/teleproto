@@ -1,11 +1,11 @@
-import { MemorySession } from "./Memory";
-import type { StoredUpdateState } from "./Abstract";
+import { BaseSession } from "./BaseSession";
+import type { StoredUpdateState } from "./Session";
 import { AuthKey } from "../crypto/AuthKey";
 import bigInt = require("big-integer");
 import { Buffer, fs, storage, type StorageArea } from "../platform";
 import { Api } from "../tl";
 import { getPeerId, resolveId } from "../Utils";
-import { NAME, PHONE, USERNAME } from "./entityRows";
+import { NAME, PHONE, USERNAME } from "./storage/peerRow";
 
 type EntityRow = [id: string, hash: string, username?: string | null, phone?: string | null, name?: string | null];
 
@@ -27,14 +27,11 @@ class JsonStore {
         }
     }
 
-    set(key: string, value: unknown): void {
+    set(key: string, value: unknown, isUrgent = true): void {
+        const text = value === undefined || typeof value === "function" ? String(value) : JSON.stringify(value);
+        if (isUrgent || (this.saved.get(key) ?? this.area.get(key)) !== text) this.area.set(key, text, isUrgent);
         this.saved.delete(key);
-        this.area.set(key, value === undefined || typeof value === "function" ? String(value) : JSON.stringify(value), true);
-    }
-
-    update(key: string, value: unknown): void {
-        const text = JSON.stringify(value);
-        if ((this.saved.get(key) ?? this.area.get(key)) !== text) this.area.set(key, text, false);
+        if (isUrgent) return;
         if (this.saved.size >= MAX_SAVED) this.saved.clear();
         this.saved.set(key, text);
     }
@@ -76,7 +73,7 @@ async function restoreKeys(saved: unknown, keys: Map<number, AuthKey>): Promise<
  * const client = new TelegramClient(session, apiId, apiHash, {});
  * ```
  */
-export class StoreSession extends MemorySession {
+export class StoreSession extends BaseSession {
     private readonly sessionName: string;
     private store: JsonStore;
     private entityIndex?: Map<string, string>;
@@ -149,7 +146,7 @@ export class StoreSession extends MemorySession {
 
     setUpdateState(state: StoredUpdateState | undefined) {
         super.setUpdateState(state);
-        if (state) this.store.update(this.sessionName + "updateState", state);
+        if (state) this.store.set(this.sessionName + "updateState", state, false);
         else this.store.remove(this.sessionName + "updateState");
     }
 
@@ -170,7 +167,7 @@ export class StoreSession extends MemorySession {
 
     processEntities(tlo: any) {
         for (const row of this._entitiesToRows(tlo) ?? []) {
-            this.store.update(this.sessionName + row[0], row);
+            this.store.set(this.sessionName + row[0], row, false);
             if (this.entityIndex) this.indexEntity(this.entityIndex, row as unknown as EntityRow);
         }
     }

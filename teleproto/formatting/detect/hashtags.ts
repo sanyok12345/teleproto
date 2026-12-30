@@ -1,5 +1,5 @@
 import type { TextRange } from "../model";
-import { codePointBefore, codePointSize, isHashtagLetter, isUsernameCharacter, skipForward, unicodeCategory } from "./characters";
+import { codePointAt, codePointBefore, codePointSize, isHashtagLetter, isUsernameCharacter, skipForward, unicodeCategory } from "./characters";
 
 const MAX_HASHTAG_LENGTH = 256;
 const MAX_USERNAME_LENGTH = 32;
@@ -15,7 +15,7 @@ export function findHashtags(text: string): TextRange[] {
         let end = -1;
         let hasLetter = false;
         while (position < text.length) {
-            const code = text.codePointAt(position)!;
+            const code = codePointAt(text, position);
             if (!isHashtagLetter(code)) break;
             position += codePointSize(code);
             if (size === MAX_HASHTAG_LENGTH - 1) end = position;

@@ -45,7 +45,7 @@ test("a reader that stops reading gives its place to others once it is far enoug
     const { client, file, content, asked } = serving(6000 * KB, () => 120);
     const options = { requestSize: 64 * KB };
     const readers = Array.from({ length: 5 }, () => client.iterDownload(file, options));
-    await settled(Promise.all(readers.map((reader) => reader.next())), 100);
+    await settled(Promise.all(readers.map(async (reader) => [await reader.next(), await reader.next()])), 200);
     const next = client.iterDownload(file, options).next();
     expect(await settled(next, 100)).toBe("waiting");
     expect(await settled(next, 3000)).not.toBe("waiting");
@@ -53,7 +53,7 @@ test("a reader that stops reading gives its place to others once it is far enoug
     await vi.advanceTimersByTimeAsync(1000);
     expect(client._files.manager("download", 2).size).toBe(0);
     const rest = settled(read(readers[0]), 2000);
-    expect(((await rest) as Buffer).equals(content.subarray(64 * KB))).toBe(true);
+    expect(((await rest) as Buffer).equals(content.subarray(128 * KB))).toBe(true);
 });
 
 test("a reader that leaves at any moment gives its place back", async () => {
@@ -105,13 +105,16 @@ test("a message is read on after its file reference has expired", async () => {
     expect((await chunks).equals(content)).toBe(true);
 });
 
-test("a reader of a file whose size is known fills the window and asks for nothing behind the end", async () => {
+test("a file is read with a full window from the second chunk on and never behind its end", async () => {
     const { client, file, content, asked } = serving(5000 * KB, () => 50);
-    const chunks = read(client.iterDownload(file));
+    const reader = client.iterDownload(file);
+    await settled(reader.next(), 100);
+    expect(asked).toHaveLength(2);
+    const rest = read(reader);
     await vi.advanceTimersByTimeAsync(0);
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(6);
     await vi.advanceTimersByTimeAsync(1000);
-    expect((await chunks).equals(content)).toBe(true);
+    expect((await rest).equals(content.subarray(512 * KB))).toBe(true);
     expect(Math.max(...asked)).toBeLessThan(content.length);
 });
 

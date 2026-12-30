@@ -39,6 +39,16 @@ test("a document, its thumbnail and a profile photo are asked from their data ce
     expect([...new Set(asked)]).toEqual(["InputDocumentFileLocation  dc 4", "InputDocumentFileLocation m dc 4", "InputPeerPhotoFileLocation 8 dc 5"]);
 });
 
+test("the photo of somebody known only from a message is downloaded with the hash of that message", async () => {
+    const { client } = serving();
+    const photo = new Api.UserProfilePhoto({ photoId: bigInt(8), dcId: 5 });
+    const build = vi.mocked(client._files.run);
+    await client.downloadProfilePhoto(new Api.User({ id: bigInt(5), min: true, accessHash: bigInt(77), photo }));
+    const { location } = build.mock.calls[0][2]() as unknown as { location: Api.InputPeerPhotoFileLocation };
+    expect(location.peer).toMatchObject({ userId: bigInt(5), accessHash: bigInt(77) });
+    await expect(client.downloadProfilePhoto(new Api.User({ id: bigInt(5), min: true, photo }))).rejects.toThrow("without accessHash");
+});
+
 test("a thumbnail of growing quality is downloaded whole, and a missing one still gives the document", async () => {
     const { client, asked } = serving();
     const progressive = new Api.PhotoSizeProgressive({ type: "y", w: 1, h: 1, sizes: [3, 7] });

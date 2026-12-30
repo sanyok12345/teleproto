@@ -45,16 +45,17 @@ function parseWebLink({ hostname, pathname, searchParams: query }: URL): ParsedM
     if (parts.length < 2) return undefined;
     const msgId = toNumber(parts[parts.length - 1]);
     if (msgId === undefined) return undefined;
-    const thread = toNumber(parts.length >= 3 ? parts[1] : query.get("thread"));
-    const comment = toNumber(query.get("comment"));
-    if (parts[0] === "c") {
-        const channelId = parts[1];
-        if (parts.length < 3 || !/^\d+$/.test(channelId)) return undefined;
-        return { channelId, msgId, thread: parts.length >= 4 ? toNumber(parts[2]) : thread, comment };
-    }
-    const username = parts[0];
-    if (username.startsWith("+") || username.startsWith("joinchat")) return undefined;
-    return { username, msgId, thread, comment };
+    const isPrivate = parts[0] === "c";
+    const path = isPrivate ? parts.slice(1) : parts;
+    const position = {
+        msgId,
+        thread: toNumber(path.length >= 3 ? path[1] : query.get("thread")),
+        comment: toNumber(query.get("comment")),
+    };
+    const [chat] = path;
+    if (isPrivate) return path.length >= 2 && /^\d+$/.test(chat) ? { channelId: chat, ...position } : undefined;
+    if (chat.startsWith("+") || chat.startsWith("joinchat")) return undefined;
+    return { username: chat, ...position };
 }
 
 /** @hidden */

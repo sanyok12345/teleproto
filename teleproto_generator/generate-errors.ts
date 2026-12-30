@@ -1,12 +1,21 @@
-import * as fs from "fs";
-import * as path from "path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { errorClassName, isRenamed } from "./errorClasses";
 
-interface ErrorsJson {
+interface KnownErrors {
     errors: Record<string, Record<string, string[]>>;
     descriptions: Record<string, string>;
 }
 
-const CODE_TO_BASE: Record<number, string> = {
+interface ErrorDefinition {
+    name: string;
+    className: string;
+    baseClass: string;
+    description: string;
+    param?: string;
+}
+
+const BASE_CLASSES: Record<number, string> = {
     303: "InvalidDCError",
     400: "BadRequestError",
     401: "UnauthorizedError",
@@ -18,273 +27,36 @@ const CODE_TO_BASE: Record<number, string> = {
     503: "TimedOutError",
 };
 
-const BASE_IMPORTS = [
-    "RPCError",
-    "InvalidDCError",
-    "BadRequestError",
-    "UnauthorizedError",
-    "ForbiddenError",
-    "NotFoundError",
-    "AuthKeyError",
-    "FloodError",
-    "ServerError",
-    "TimedOutError",
-];
-
-const NAME_OVERRIDES: Record<string, string> = {
-    "2FA_CONFIRM_WAIT_%d": "TwoFaConfirmWait",
-    SLOWMODE_WAIT_d: "SlowModeWait",
-    "FLOOD_PREMIUM_WAIT_%d": "FloodWait",
-    MSG_WAIT_FAILED: "MsgWait",
+const PARAMS: Record<string, string> = {
+    "FLOOD_WAIT_%d": "seconds",
+    "SLOWMODE_WAIT_%d": "seconds",
+    "FLOOD_PREMIUM_WAIT_%d": "seconds",
+    "TAKEOUT_INIT_DELAY_%d": "seconds",
+    "FLOOD_TEST_PHONE_WAIT_%d": "seconds",
+    "USER_MIGRATE_%d": "newDc",
+    "PHONE_MIGRATE_%d": "newDc",
+    "NETWORK_MIGRATE_%d": "newDc",
+    "STATS_MIGRATE_%d": "newDc",
+    "FILE_MIGRATE_%d": "newDc",
+    "EMAIL_UNCONFIRMED_%d": "codeLength",
 };
 
-const ATTR_OVERRIDES: Record<string, string> = {
-    FLOOD_WAIT_d: "seconds",
-    SLOWMODE_WAIT_d: "seconds",
-    FLOOD_PREMIUM_WAIT_d: "seconds",
-    TAKEOUT_INIT_DELAY_d: "seconds",
-    FLOOD_TEST_PHONE_WAIT_d: "seconds",
-    USER_MIGRATE_d: "newDc",
-    PHONE_MIGRATE_d: "newDc",
-    NETWORK_MIGRATE_d: "newDc",
-    STATS_MIGRATE_d: "newDc",
-    FILE_MIGRATE_d: "newDc",
-    EMAIL_UNCONFIRMED_d: "codeLength",
-};
-
-const LEGACY_EXTRA: Array<{
-    name: string;
-    code: number;
-    description: string;
-}> = [
+const UNLISTED_ERRORS = [
     {
         name: "ANONYMOUS_REACTIONS_DISABLED",
         code: 403,
-        description:
-            "Sorry, anonymous administrators cannot leave reactions or participate in polls.",
+        description: "Sorry, anonymous administrators cannot leave reactions or participate in polls.",
     },
     {
         name: "FLOOD_TEST_PHONE_WAIT_%d",
         code: 420,
-        description:
-            "A wait of %d seconds is required in the test servers before repeating the action.",
+        description: "A wait of %d seconds is required in the test servers before repeating the action.",
     },
 ];
 
-interface ErrorDef {
-    raw: string;
-    key: string;
-    code: number;
-    className: string;
-    baseClass: string;
-    description: string;
-    overridden?: boolean;
-    param?: {
-        regex: string;
-        attr: string;
-    };
-}
-
-interface BuildResult {
-    decls: ErrorDef[];
-    dict: Array<[string, string]>;
-    re: Array<[string, string]>;
-}
-
-function normKey(raw: string): string {
-    return raw.replace(/%d/g, "d");
-}
-
-function pascalSegment(seg: string): string {
-    if (!seg) return "";
-    return seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase();
-}
-
-function deriveClassName(raw: string): string {
-    return raw
-        .split("_")
-        .map((seg) => {
-            if (seg === "%d") return "";
-            return pascalSegment(seg.replace(/%d/g, ""));
-        })
-        .join("");
-}
-
-function deriveRegex(raw: string): string {
-    const body = raw
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        .replace(/%d/g, "(\\d+)");
-    return `^${body}$`;
-}
-
-function attrOf(key: string): string {
-    return ATTR_OVERRIDES[key] || "value";
-}
-
-function legacyDesc(raw: string): string | undefined {
-    return LEGACY_EXTRA.find((e) => e.name === raw)?.description;
-}
-
-function buildDefs(data: ErrorsJson): BuildResult {
-    const byRaw = new Map<string, number>();
-    for (const codeStr of Object.keys(data.errors)) {
-        const code = Math.abs(parseInt(codeStr, 10));
-        for (const raw of Object.keys(data.errors[codeStr])) {
-            if (!byRaw.has(raw)) byRaw.set(raw, code);
-        }
-    }
-    for (const extra of LEGACY_EXTRA) {
-        if (!byRaw.has(extra.name)) byRaw.set(extra.name, extra.code);
-    }
-
-    const candidates: ErrorDef[] = [];
-    for (const [raw, code] of byRaw) {
-        const key = normKey(raw);
-        const parametrized = raw.includes("%d");
-
-        let base = CODE_TO_BASE[code];
-        if (!base) {
-            console.warn(`  ! unknown code ${code} for ${raw}, using RPCError`);
-            base = "RPCError";
-        }
-
-        const override = NAME_OVERRIDES[key] || NAME_OVERRIDES[raw];
-        const name = override || deriveClassName(raw);
-        if (!name) {
-            console.warn(`  ! empty class name for ${raw}, skipping`);
-            continue;
-        }
-
-        candidates.push({
-            raw,
-            key,
-            code,
-            className: name + "Error",
-            baseClass: base,
-            description: data.descriptions[raw] || legacyDesc(raw) || raw,
-            overridden: override !== undefined,
-            param: parametrized
-                ? { regex: deriveRegex(raw), attr: attrOf(key) }
-                : undefined,
-        });
-    }
-
-    const groups = new Map<string, ErrorDef[]>();
-    for (const c of candidates) {
-        const list = groups.get(c.className);
-        if (list) list.push(c);
-        else groups.set(c.className, [c]);
-    }
-
-    const decls: ErrorDef[] = [];
-    const dict: Array<[string, string]> = [];
-    const re: Array<[string, string]> = [];
-
-    for (const [className, members] of groups) {
-        const primary =
-            members.find((m) => !m.overridden && m.param) ||
-            members.find((m) => !m.overridden) ||
-            members.find((m) => m.param) ||
-            members[0];
-        decls.push(primary);
-
-        if (members.length > 1) {
-            const others = members
-                .filter((m) => m.raw !== primary.raw)
-                .map((m) => m.raw)
-                .join(", ");
-            console.warn(`  ~ ${className}: ${primary.raw} also covers ${others}`);
-        }
-
-        for (const m of members) {
-            if (m.param) re.push([m.param.regex, className]);
-            else dict.push([m.raw, className]);
-        }
-    }
-
-    return { decls, dict, re };
-}
-
-function messageExpr(def: ErrorDef): string {
-    const fmt = "RPCError._fmtRequest(args.request)";
-    if (!def.param) {
-        return `${JSON.stringify(def.description)} + ${fmt}`;
-    }
-    const pieces = def.description.split("%d").map((p) => JSON.stringify(p));
-    let expr = pieces[0];
-    for (let i = 1; i < pieces.length; i++) {
-        expr += ` + ${def.param.attr} + ${pieces[i]}`;
-    }
-    return `${expr} + ${fmt}`;
-}
-
-function renderClass(def: ErrorDef, declared: Set<string>): string {
-    if (declared.has(def.className)) return "";
-    declared.add(def.className);
-
-    const doc = `/** ${def.description.replace(/\*\//g, "*\\/").replace(/(^|\s)@(?=\w)/g, "$1\\@")} */`;
-
-    if (def.param) {
-        return `${doc}
-export class ${def.className} extends ${def.baseClass} {
-    public ${def.param.attr}: number;
-
-    constructor(args: ErrorArgs) {
-        const ${def.param.attr} = Number(args.capture || 0);
-        const message = ${messageExpr(def)};
-        super(message, args.request);
-        this.message = message;
-        this.${def.param.attr} = ${def.param.attr};
-    }
-}
-`;
-    }
-
-    return `${doc}
-export class ${def.className} extends ${def.baseClass} {
-    constructor(args: ErrorArgs) {
-        const message = ${messageExpr(def)};
-        super(message, args.request);
-        this.message = message;
-        this.errorMessage = ${JSON.stringify(def.raw)};
-    }
-}
-`;
-}
-
-function main(): void {
-    const root = __dirname;
-    const data: ErrorsJson = JSON.parse(
-        fs.readFileSync(
-            path.resolve(root, "static/errors/errors.json"),
-            "utf-8"
-        )
-    );
-
-    const { decls, dict, re } = buildDefs(data);
-
-    const declared = new Set<string>();
-    const classBlocks: string[] = [];
-    for (const def of decls) {
-        const block = renderClass(def, declared);
-        if (block) classBlocks.push(block);
-    }
-
-    const dictEntries = dict
-        .map(([raw, className]) => `    [${JSON.stringify(raw)}, ${className}],`)
-        .join("\n");
-
-    const reLiterals = re
-        .map(([regex, className]) => `    [/${regex}/, ${className}],`)
-        .join("\n");
-
-    const baseEntries = Object.keys(CODE_TO_BASE)
-        .map((c) => `    [${c}, ${CODE_TO_BASE[Number(c)]}],`)
-        .join("\n");
-
-    const header = `/* eslint-disable */
+const HEAD = `/* eslint-disable */
 import {
-${BASE_IMPORTS.map((n) => `    ${n},`).join("\n")}
+${["RPCError", ...Object.values(BASE_CLASSES)].map((name) => `    ${name},`).join("\n")}
 } from "./RPCBaseErrors";
 
 export interface ErrorArgs {
@@ -293,32 +65,89 @@ export interface ErrorArgs {
 }
 `;
 
-    const tables = `
+function readDefinitions(): ErrorDefinition[] {
+    const file = resolve(__dirname, "static/errors/errors.json");
+    const { errors, descriptions }: KnownErrors = JSON.parse(readFileSync(file, "utf8"));
+    const definitions = new Map<string, ErrorDefinition>();
+    const add = (name: string, code: number, description = name) => {
+        if (definitions.has(name)) return;
+        const baseClass = BASE_CLASSES[code] ?? "RPCError";
+        const param = name.includes("%d") ? PARAMS[name] ?? "value" : undefined;
+        definitions.set(name, { name, className: errorClassName(name), baseClass, description, param });
+    };
+    for (const [code, names] of Object.entries(errors)) {
+        for (const name of Object.keys(names)) add(name, Math.abs(Number(code)), descriptions[name] || unlistedDescription(name));
+    }
+    for (const { name, code, description } of UNLISTED_ERRORS) add(name, code, descriptions[name] || description);
+    return [...definitions.values()];
+}
+
+function unlistedDescription(name: string): string | undefined {
+    return UNLISTED_ERRORS.find((error) => error.name === name)?.description;
+}
+
+function groupByClass(definitions: ErrorDefinition[]): ErrorDefinition[][] {
+    const groups = new Map<string, ErrorDefinition[]>();
+    for (const definition of definitions) {
+        const group = groups.get(definition.className);
+        if (group) group.push(definition);
+        else groups.set(definition.className, [definition]);
+    }
+    return [...groups.values()];
+}
+
+function mainErrorOf(group: ErrorDefinition[]): ErrorDefinition {
+    const namesakes = group.filter(({ name }) => !isRenamed(name));
+    const candidates = namesakes.length ? namesakes : group;
+    return candidates.find(({ param }) => param) ?? candidates[0];
+}
+
+function renderClass(definition: ErrorDefinition): string {
+    const { name, className, baseClass, description, param } = definition;
+    const comment = description.replace(/\*\//g, "*\\/").replace(/(^|\s)@(?=\w)/g, "$1\\@");
+    const head = [`/** ${comment} */`, `export class ${className} extends ${baseClass} {`];
+    const field = param && [`    public ${param}: number;`, ""];
+    const body = [
+        "    constructor(args: ErrorArgs) {",
+        param && `        const ${param} = Number(args.capture || 0);`,
+        `        const message = ${renderMessage(description, param)} + RPCError._fmtRequest(args.request);`,
+        "        super(message, args.request);",
+        "        this.message = message;",
+        param ? `        this.${param} = ${param};` : `        this.errorMessage = ${JSON.stringify(name)};`,
+        "    }",
+        "}",
+        "",
+    ];
+    return [...head, ...(field || []), ...body].filter((line) => line !== undefined).join("\n");
+}
+
+function renderMessage(description: string, param?: string): string {
+    const parts = param ? description.split("%d") : [description];
+    return parts.map((part) => JSON.stringify(part)).join(` + ${param} + `);
+}
+
+function renderTables(definitions: ErrorDefinition[]): string {
+    const exact = definitions.filter(({ param }) => !param).map(({ name, className }) => `    [${JSON.stringify(name)}, ${className}],`);
+    const withParam = definitions.filter(({ param }) => param).map(({ name, className }) => `    [/^${name.replaceAll("%d", "(\\d+)")}$/, ${className}],`);
+    const bases = Object.entries(BASE_CLASSES).map(([code, name]) => `    [${code}, ${name}],`);
+    return `
 export const rpcErrorsDict: Map<string, any> = new Map<string, any>([
-${dictEntries}
+${exact.join("\n")}
 ]);
 
 export const rpcErrorsRe: Map<RegExp, any> = new Map<RegExp, any>([
-${reLiterals}
+${withParam.join("\n")}
 ]);
 
 export const rpcErrorRe = rpcErrorsRe;
 
 export const baseErrors: Map<number, any> = new Map<number, any>([
-${baseEntries}
+${bases.join("\n")}
 ]);
 `;
-
-    const out = header + "\n" + classBlocks.join("\n") + "\n" + tables;
-
-    const outPath = path.resolve(root, "../teleproto/errors/RPCErrorList.ts");
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, out);
-
-    console.log(
-        `Generated ${declared.size} error classes ` +
-            `(${dict.length} exact, ${re.length} parametrized) -> ${outPath}`
-    );
 }
 
-main();
+const groups = groupByClass(readDefinitions());
+const classes = groups.map((group) => renderClass(mainErrorOf(group)));
+writeFileSync(resolve(__dirname, "../teleproto/errors/RPCErrorList.ts"), `${HEAD}\n${classes.join("\n")}\n${renderTables(groups.flat())}`);
+console.log(`Generated ${classes.length} error classes`);

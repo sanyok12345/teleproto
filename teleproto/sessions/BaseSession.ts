@@ -1,4 +1,4 @@
-import { Session, type StoredUpdateState } from "./Abstract";
+import { Session, type StoredUpdateState } from "./Session";
 import type { AuthKey } from "../crypto/AuthKey";
 import { Api } from "../tl";
 import bigInt = require("big-integer");
@@ -7,7 +7,7 @@ import { getDisplayName, getPeerId, parseID, parsePhone, parseUsername } from ".
 import { collectEntities } from "../entityCache";
 import { returnBigInt } from "../Helpers";
 import type { EntityLike } from "../define";
-import { asInputPeer, findIdAndHash, idAndHashOf, NAME, PHONE, toInputPeer, USERNAME, usernameOf } from "./entityRows";
+import { asInputPeer, findIdAndHash, idAndHashOf, NAME, PHONE, toInputPeer, USERNAME, usernameOf } from "./storage/peerRow";
 
 const USERNAME_OR_LINK = /^\s*(?:@|tg:)|\b(?:t\.me|telegram\.(?:me|dog))\b/i;
 
@@ -15,7 +15,7 @@ export interface MemorySessionOptions {
     maxEntities?: number;
 }
 
-function findRow(session: MemorySession, key: string, isExact: boolean): any[] | undefined {
+function findRow(session: BaseSession, key: string, isExact: boolean): any[] | undefined {
     const phone = parsePhone(key);
     if (phone) return session.getEntityRowsByPhone(phone);
     const { username, isInvite } = parseUsername(key);
@@ -27,14 +27,12 @@ function findRow(session: MemorySession, key: string, isExact: boolean): any[] |
 }
 
 /**
- * In-memory session storage that keeps all auth and entity data in RAM.
+ * Keeps the data center, the auth keys, the update state and the known users and chats of an account.
  *
- * All data is lost when the process exits. Use {@link StringSession} to export
- * the session to a portable string, or {@link StoreSession} for persistent on-disk storage.
- *
- * Entities are keyed by their peer ID to prevent duplicate accumulation.
+ * Everything is in memory only and lost when the process exits. {@link StringSession} saves the login as a string,
+ * {@link StoreSession} saves everything on disk. Extend this class to store a session in your own way.
  */
-export class MemorySession extends Session {
+export class BaseSession extends Session {
     protected _serverAddress?: string;
     protected _dcId: number;
     protected _port?: number;

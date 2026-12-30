@@ -51,6 +51,8 @@
     "network/connection/TCPObfuscated": "network/connection/Obfuscation",
     "network/connection/WebProxy": "compat/network/connection/WebProxy",
     "network/core_types": "network/dc/dcId",
+    "sessions/Abstract": "sessions/Session",
+    "sessions/Memory": "sessions/index",
     "tl/runtime/helpers": "tl/binary/serialize",
     "tl/runtime/registry": "tl/runtime/Registry"
 }

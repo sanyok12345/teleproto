@@ -1,5 +1,4 @@
-export { MemorySession, type MemorySessionOptions } from "./Memory";
+export { Session, type StoredUpdateState } from "./Session";
+export { BaseSession, BaseSession as MemorySession, type MemorySessionOptions } from "./BaseSession";
 export { StringSession } from "./StringSession";
 export { StoreSession } from "./StoreSession";
-export { Session } from "./Abstract";
-export type { StoredUpdateState } from "./Abstract";

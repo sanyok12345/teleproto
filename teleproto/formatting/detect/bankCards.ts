@@ -1,5 +1,5 @@
 import type { TextRange } from "../model";
-import { codePointBefore, codePoints, isDigit, skipForward, unicodeCategory } from "./characters";
+import { codePointAt, codePointBefore, codePoints, isDigit, skipForward, unicodeCategory } from "./characters";
 
 const SPACE = 0x20;
 const HYPHEN = 0x2d;
@@ -35,7 +35,7 @@ function matchBankCardNumbers(text: string): TextRange[] {
         while (!isDigit(text.charCodeAt(end - 1))) end--;
         if (end - begin > 2 * digits - 1) continue;
         if (end < text.length) {
-            const next = text.codePointAt(end)!;
+            const next = codePointAt(text, end);
             if (BLOCKING_NEXT.has(next) || unicodeCategory(next) === "letter") continue;
         }
         cards.push({ offset: begin, length: end - begin });

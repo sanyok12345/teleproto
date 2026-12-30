@@ -99,13 +99,13 @@ function inputMediaWithoutFile(media: unknown): Api.TypeInputMedia {
         return new Api.InputMediaGame({ id: new Api.InputGameID({ id: media.game.id, accessHash: media.game.accessHash }) });
     }
     if (media instanceof Api.MessageMediaContact) {
-        const { phoneNumber, firstName, lastName } = media;
-        return new Api.InputMediaContact({ phoneNumber, firstName, lastName, vcard: "" });
+        const { phoneNumber, firstName, lastName, vcard } = media;
+        return new Api.InputMediaContact({ phoneNumber, firstName, lastName, vcard });
     }
     if (media instanceof Api.MessageMediaGeo) return new Api.InputMediaGeoPoint({ geoPoint: getInputGeo(media.geo) });
     if (media instanceof Api.MessageMediaVenue) {
-        const { geo, title, address, provider, venueId } = media;
-        return new Api.InputMediaVenue({ geoPoint: getInputGeo(geo), title, address, provider, venueId, venueType: "" });
+        const { geo, title, address, provider, venueId, venueType } = media;
+        return new Api.InputMediaVenue({ geoPoint: getInputGeo(geo), title, address, provider, venueId, venueType });
     }
     if (media instanceof Api.MessageMediaDice) return new Api.InputMediaDice({ emoticon: media.emoticon });
     if (media instanceof Api.MessageMediaPoll) return inputPoll(media);
@@ -124,7 +124,7 @@ function inputMediaWithoutFile(media: unknown): Api.TypeInputMedia {
 }
 
 function inputPoll({ poll, results, attachedMedia }: Api.MessageMediaPoll): Api.InputMediaPoll {
-    const correctAnswers = poll.quiz ? correctOptions(results.results) : undefined;
+    const correctAnswers = poll.quiz ? correctAnswersOf(poll.answers, results.results) : undefined;
     return new Api.InputMediaPoll({
         poll: new Api.Poll({
             id: poll.id,
@@ -139,6 +139,8 @@ function inputPoll({ poll, results, attachedMedia }: Api.MessageMediaPoll): Api.
             shuffleAnswers: poll.shuffleAnswers,
             hideResultsUntilClose: poll.hideResultsUntilClose,
             creator: poll.creator,
+            subscribersOnly: poll.subscribersOnly,
+            countriesIso2: poll.countriesIso2,
             closePeriod: poll.closePeriod,
             closeDate: poll.closeDate,
             hash: poll.hash,
@@ -151,9 +153,11 @@ function inputPoll({ poll, results, attachedMedia }: Api.MessageMediaPoll): Api.
     });
 }
 
-function correctOptions(answers: Api.TypePollAnswerVoters[] | undefined): number[] {
-    if (!answers) throw new Error("Cannot cast unanswered quiz to any kind of InputMedia.");
-    return answers.filter(({ correct }) => correct).map(({ option }) => option as unknown as number);
+function correctAnswersOf(answers: Api.TypePollAnswer[], voters: Api.TypePollAnswerVoters[] | undefined): number[] {
+    if (!voters) throw new Error("Cannot cast unanswered quiz to any kind of InputMedia.");
+    const isCorrect = (answer: Api.TypePollAnswer) =>
+        answer instanceof Api.PollAnswer && voters.some(({ correct, option }) => correct && option.equals(answer.option));
+    return answers.flatMap((answer, index) => (isCorrect(answer) ? [index] : []));
 }
 
 function inputAnswer(answer: Api.TypePollAnswer): Api.TypePollAnswer {

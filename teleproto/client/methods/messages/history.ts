@@ -95,10 +95,8 @@ export async function getMessages(
     entity: EntityLike | undefined,
     params: Partial<IterMessagesParams>
 ): Promise<TotalList<Api.Message>> {
-    if (Object.keys(params).length === 1 && params.limit === undefined) {
-        params.limit = params.minId === undefined && params.maxId === undefined ? undefined : 1;
-    }
-    const messages = client.iterMessages(entity, params);
+    const isBoundAlone = Object.keys(params).length === 1 && (params.minId !== undefined || params.maxId !== undefined);
+    const messages = client.iterMessages(entity, isBoundAlone ? { ...params, limit: 1 } : params);
     if (!params.ids || isArrayLike(params.ids)) return (await messages.collect()) as TotalList<Api.Message>;
     for await (const message of messages) return [message];
     return [];

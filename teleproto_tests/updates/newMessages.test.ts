@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
 import { EditedMessage, NewMessage, Raw } from "../../teleproto/events";
@@ -26,6 +26,15 @@ test.each<[ConstructorParameters<typeof NewMessage>[0], boolean[]]>([
 
 test("neither incoming nor outgoing messages is a mistake", () => {
     expect(() => new NewMessage({ incoming: false, outgoing: false })).toThrow("neither incoming nor outgoing");
+});
+
+test("an error handler that fails while a message is prepared is logged", async () => {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    const logged = vi.spyOn(client._log, "error").mockImplementation(() => {});
+    client._errorHandler = async () => Promise.reject(new Error("no space"));
+    const broken = Object.assign(message(), { _finishInit: () => { throw new Error("broken"); } });
+    new NewMessage({}).build(new Api.UpdateNewMessage({ message: broken, ...steps }), undefined, id(1))!._setClient(client);
+    await vi.waitFor(() => expect(logged).toHaveBeenLastCalledWith("Error in update error handler: Error: no space"));
 });
 
 test("new messages are chosen by sender, forward and text", async () => {

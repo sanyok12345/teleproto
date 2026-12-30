@@ -70,7 +70,8 @@ export async function editMessage(
         ? await _prepareText(client, original.message || "", original.entities ?? [])
         : await formatText(client, text, parseMode, formattingEntities);
     const replyMarkup = original && buttons == undefined ? original.replyMarkup : client.buildReplyMarkup(buttons);
-    const media = original?.media ? getInputMedia(original.media, { forceDocument }) : uploaded;
+    const hasFile = original?.media && !(original.media instanceof Api.MessageMediaWebPage);
+    const media = hasFile ? getInputMedia(original.media, { forceDocument }) : uploaded;
     const place = { scheduleDate: schedule, scheduleRepeatPeriod, quickReplyShortcutId };
     if (original) place.quickReplyShortcutId ??= original.quickReplyShortcutId;
     if (original?.isScheduled) {
@@ -106,7 +107,7 @@ export async function deleteMessages(
     client: TelegramClient,
     entity: EntityLike | undefined,
     messageIds: MessageIDLike[],
-    { revoke = true }
+    { revoke = true } = {}
 ) {
     const peer = entity && (await client.getInputEntity(entity));
     const channel = peer && _entityType(peer) === _EntityType.CHANNEL ? utils.getInputChannel(peer) : undefined;

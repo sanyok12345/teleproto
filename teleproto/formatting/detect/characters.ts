@@ -96,6 +96,10 @@ export function codePointSize(code: number): number {
     return code > 0xffff ? 2 : 1;
 }
 
+export function codePointAt(text: string, index: number): number {
+    return index + 1 < text.length ? text.codePointAt(index)! : text.charCodeAt(index) || 0;
+}
+
 export function codePointBefore(text: string, index: number): number {
     const pair = index >= 2 ? text.codePointAt(index - 2)! : 0;
     return pair > 0xffff ? pair : text.charCodeAt(index - 1);
@@ -103,7 +107,7 @@ export function codePointBefore(text: string, index: number): number {
 
 export function skipForward(text: string, index: number, predicate: (code: number) => boolean): number {
     while (index < text.length) {
-        const code = text.codePointAt(index)!;
+        const code = codePointAt(text, index);
         if (!predicate(code)) break;
         index += codePointSize(code);
     }

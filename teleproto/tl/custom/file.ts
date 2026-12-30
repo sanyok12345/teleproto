@@ -73,12 +73,9 @@ export class File {
     }
 
     _fromAttr(cls: any, field: string) {
-        if (this.media instanceof Api.Document) {
-            for (const attr of this.media.attributes) {
-                if (attr instanceof cls) {
-                    return (attr as typeof cls)[field];
-                }
-            }
-        }
+        if (!(this.media instanceof Api.Document)) return;
+        const kinds: Function[] = [cls].flat();
+        const attribute: any = this.media.attributes.find((candidate) => kinds.some((kind) => candidate instanceof kind));
+        return attribute?.[field];
     }
 }

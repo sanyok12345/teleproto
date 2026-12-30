@@ -15,6 +15,7 @@ for (const [oldPath, path] of Object.entries(oldPaths)) {
     manifest.exports[`./${oldPath}`] = { types: `./${path}.d.ts`, default: `./${path}.js` };
     manifest.exports[`./${oldPath}.js`] = `./${path}.js`;
     manifest.typesVersions["*"][oldPath] = [`${path}.d.ts`];
+    manifest.typesVersions["*"][`${oldPath}.js`] = [`${path}.d.ts`];
 }
 
 writeFileSync("dist/package.json", `${JSON.stringify(manifest, null, 2)}\n`);

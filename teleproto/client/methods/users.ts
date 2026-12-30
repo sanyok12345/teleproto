@@ -302,10 +302,8 @@ export async function _getInputDialog(client: TelegramClient, dialog: any): Prom
     }
     if (dialog?.SUBCLASS_OF_ID === unionId("InputPeer")) return new Api.InputDialogPeer({ peer: dialog });
     if (dialog?.SUBCLASS_OF_ID === unionId("InputDialogPeer")) {
-        try {
-            dialog.peer = await client.getInputEntity(dialog.peer);
-            return dialog;
-        } catch {}
+        dialog.peer = await client.getInputEntity(dialog.peer);
+        return dialog;
     }
     return new Api.InputDialogPeer({ peer: await client.getInputEntity(dialog) });
 }
@@ -324,10 +322,8 @@ export async function _getInputNotify(client: TelegramClient, notify: any): Prom
         return new Api.InputNotifyCommunity({ community: await inputChannelOf(client, community) });
     }
     if (notify?.SUBCLASS_OF_ID === unionId("InputNotifyPeer")) {
-        try {
-            if (notify instanceof Api.InputNotifyPeer) notify.peer = await client.getInputEntity(notify.peer);
-            return notify;
-        } catch {}
+        if (notify instanceof Api.InputNotifyPeer) notify.peer = await client.getInputEntity(notify.peer);
+        return notify;
     }
     return new Api.InputNotifyPeer({ peer: await client.getInputEntity(notify) });
 }

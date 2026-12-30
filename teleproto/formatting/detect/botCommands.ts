@@ -1,5 +1,5 @@
 import type { TextRange } from "../model";
-import { codePointBefore, codePoints, isUsernameCharacter, isWordCharacter, skipForward } from "./characters";
+import { codePointAt, codePointBefore, codePoints, isUsernameCharacter, isWordCharacter, skipForward } from "./characters";
 
 const COMMAND_NEIGHBOURS = codePoints("/<>");
 
@@ -22,7 +22,7 @@ export function findBotCommands(text: string): TextRange[] {
             const usernameSize = position - usernameStart;
             if (usernameSize < 3 || usernameSize > 32) continue;
         }
-        if (blocksCommand(text.codePointAt(position) ?? 0)) continue;
+        if (blocksCommand(codePointAt(text, position))) continue;
         commands.push({ offset: slash, length: position - slash });
     }
     return commands;

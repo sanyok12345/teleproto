@@ -40,3 +40,8 @@ test("a link to a comment is looked up in the discussion group", async () => {
     expect([requests[0].msgId, requests[1].channel.channelId.toString(), requests[1].id]).toEqual([12, "6", [34]]);
     await expect(client.getMessageByLink("t.me/durov")).rejects.toThrow("Cannot parse message link: t.me/durov");
 });
+
+test("the thread of a private link is not its channel", () => {
+    const links = ["https://t.me/c/1234567890/55", "https://t.me/c/1234567890/55?thread=7", "https://t.me/c/1234567890/7/55"];
+    expect(links.map((link) => _parseMessageLink(link)?.thread)).toEqual([undefined, 7, 7]);
+});

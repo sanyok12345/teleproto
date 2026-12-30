@@ -136,6 +136,10 @@ async function refreshFileLocation(
 }
 
 export interface DownloadMediaInterface extends DownloadCancelParams {
+    /**
+     * Where the file goes; without it you get a Buffer. A stream is not waited for: what it has not passed on yet
+     * stays in its memory, so use {@link TelegramClient.iterDownload} for slow readers.
+     */
     outputFile?: OutFile;
     thumb?: number | Api.TypePhotoSize;
     progressCallback?: ProgressCallback;
@@ -379,8 +383,9 @@ export async function downloadProfilePhoto(
     if (!("photo" in owner)) throw new Error(`Could not get photo from ${owner.className}`);
     const { photo } = owner;
     if (!(photo instanceof Api.UserProfilePhoto || photo instanceof Api.ChatPhoto)) return Buffer.alloc(0);
+    const hasHash = "accessHash" in owner && !!owner.accessHash;
     const location = new Api.InputPeerPhotoFileLocation({
-        peer: utils.getInputPeer(owner),
+        peer: utils.getInputPeer(owner, true, !hasHash),
         photoId: photo.photoId,
         big: fileParams.isBig,
     });
@@ -398,7 +403,10 @@ export interface IterDownloadParams extends DownloadCancelParams {
     offset?: bigInt.BigInteger | number;
     /** Stop after this many bytes (approximate — rounded up to whole chunks). */
     limit?: number;
-    /** Size of each downloaded chunk in bytes. Must be divisible by 4096; server caps at 1 MB. Defaults to 512 KB. */
+    /**
+     * Size of each downloaded chunk in bytes: a power of two from 4096 to 1 MB, 512 KB by default. With another multiple
+     * of 4096 Telegram refuses the first chunk that crosses a border of 1 MB.
+     */
     requestSize?: number;
     /** The DC to download from. Auto-corrected on FILE_MIGRATE. */
     dcId?: number;
@@ -444,7 +452,7 @@ export async function* iterDownload(
         partSize: requestSize,
         offset: origin,
         limit: params.limit !== undefined ? params.limit + skip : undefined,
-        aheadLimit: offset + readAhead,
+        aheadLimit: origin + 2 * requestSize,
         precise,
         signal: abort.signal,
         onActive: (active) => (active ? place.take() : place.give()),
@@ -454,10 +462,10 @@ export async function* iterDownload(
     downloader.run().then(() => chunks.end(), (error) => chunks.end(error));
     try {
         for (let chunk = await chunks.next(); chunk; chunk = await chunks.next()) {
-            downloader.setAheadLimit(chunks.position + readAhead);
             const wanted = skip ? chunk.subarray(skip) : chunk;
             skip = 0;
             if (wanted.length) yield wanted;
+            downloader.setAheadLimit(chunks.position + readAhead);
         }
     } finally {
         abort.end();

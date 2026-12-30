@@ -12,5 +12,6 @@ export default defineConfig({
     },
     test: {
         include: ["teleproto_tests/**/*.test.ts"],
+        setupFiles: ["teleproto_tests/onlyLocal.ts"],
     },
 });

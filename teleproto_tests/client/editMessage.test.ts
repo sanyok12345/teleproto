@@ -35,3 +35,10 @@ test("an edit without a message or without anything new is refused", async () =>
     await expect(client.editMessage(chat, { message: "7" as never, text: "new" })).rejects.toThrow("must be either a number or a Api.Message type");
     expect(requests).toEqual([]);
 });
+
+test("a message object with a link preview is written back without media", async () => {
+    const { client, requests } = answering();
+    const media = new Api.MessageMediaWebPage({ webpage: new Api.WebPageEmpty({ id: bigInt(1) }) });
+    await client.editMessage(chat, { message: message(7, { media }) });
+    expect([requests[0].message, requests[0].media, requests[0].noWebpage]).toEqual(["m7", undefined, false]);
+});

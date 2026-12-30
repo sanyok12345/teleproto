@@ -64,6 +64,7 @@ export function findInputPeer(entity: any, allowSelf = true, checkHash = true): 
     if (entity instanceof Api.InputUser) {
         return new Api.InputPeerUser({ userId: entity.userId, accessHash: entity.accessHash });
     }
+    if (entity instanceof Api.InputUserSelf) return new Api.InputPeerSelf();
     if (entity instanceof Api.InputChannel) {
         return new Api.InputPeerChannel({ channelId: entity.channelId, accessHash: entity.accessHash });
     }
@@ -77,12 +78,10 @@ export function _getEntityPair(
     getInputPeerFunction: any = findInputPeer
 ): [Entity?, Api.TypeInputPeer?] {
     const entity = entities.get(entityId);
-    let inputEntity = cache.getMarked(entityId);
-    if (!inputEntity) {
-        try {
-            inputEntity = getInputPeerFunction(entity);
-        } catch (e) {}
-    }
+    let inputEntity: Api.TypeInputPeer | undefined;
+    try {
+        inputEntity = cache.getMarked(entityId) ?? getInputPeerFunction(entity);
+    } catch {}
     return [entity, inputEntity];
 }
 

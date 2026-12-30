@@ -1,6 +1,7 @@
 import { Api } from "../tl";
 import type { Entity, EntityLike } from "../define";
 import { chatPeerOf, EventBuilder, EventCommonSender, fetchUser } from "./common";
+import { getMarkedId } from "../Utils";
 import bigInt = require("big-integer");
 
 export interface UserUpdateInterface {
@@ -96,6 +97,7 @@ export class UserUpdateEvent extends EventCommonSender {
         this.originalUpdate = update;
         if ("userId" in update) this._userId = update.userId;
         else this._userId = update.fromId instanceof Api.PeerUser ? update.fromId.userId : bigInt.zero;
+        this._senderId = "userId" in update ? update.userId : getMarkedId(update.fromId);
         if (update instanceof Api.UpdateUserStatus) this._status = update.status;
         else this._action = update.action;
         if (update instanceof Api.UpdateChatUserTyping) this._chatId = update.chatId;

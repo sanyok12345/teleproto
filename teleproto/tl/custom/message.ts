@@ -82,7 +82,8 @@ function peerIdsOf(action: Api.TypeMessageAction): string[] | undefined {
         return action.users.map((id) => id.toString());
     }
     if (action instanceof Api.MessageActionChatDeleteUser) return [action.userId.toString()];
-    if (action instanceof Api.MessageActionChatJoinedByLink) return [getPeerId(new Api.PeerChannel({ channelId: action.inviterId }))];
+    if (action instanceof Api.MessageActionChatJoinedByLink) return [action.inviterId.toString()];
+    if (action instanceof Api.MessageActionChatMigrateTo) return [getPeerId(new Api.PeerChannel({ channelId: action.channelId }))];
     if (action instanceof Api.MessageActionChannelMigrateFrom) return [getPeerId(new Api.PeerChat({ chatId: action.chatId }))];
 }
 
@@ -161,7 +162,7 @@ function chosenButton({ _buttons: rows = [], _buttonsFlat: buttons = [] }: Custo
 }
 
 function chosenOptions(answers: Api.PollAnswer[], { i, text, filter }: ButtonClickParam): Buffer[] {
-    if (Array.isArray(i)) return i.map((_, place) => answers[place].option);
+    if (Array.isArray(i)) return i.map((index) => answers[index].option);
     if (i != undefined) return [answers[i].option];
     const chosen = answers.find((answer) => {
         if (typeof text === "function") return text(answer.text);
@@ -760,8 +761,10 @@ export class CustomMessage extends SenderGetter {
             const chat = this.isChannel ? await this.getInputChat() : undefined;
             [this._replyMessage] = await client.getMessages(chat, { ids: new Api.InputMessageReplyTo({ id: this.id }) });
         }
-        if (!this._replyMessage) {
-            [this._replyMessage] = await client.getMessages(this.isChannel ? this._inputChat : undefined, { ids: this.replyToMsgId });
+        const { replyToMsgId, replyToPeerId } = this.replyTo;
+        const isInThisChat = !replyToPeerId || getPeerId(replyToPeerId) === this.chatId?.toString();
+        if (!this._replyMessage && replyToMsgId && isInThisChat) {
+            [this._replyMessage] = await client.getMessages(this.isChannel ? this._inputChat : undefined, { ids: replyToMsgId });
         }
         return this._replyMessage;
     }
@@ -777,10 +780,10 @@ export class CustomMessage extends SenderGetter {
 
     async reply(params: SendMessageParams) {
         if (this._client) {
-            params.replyTo = getReplyId(this as unknown as Api.Message, params.quickReplyShortcut);
+            const replyTo = getReplyId(this as unknown as Api.Message, params.quickReplyShortcut);
             return this._client.sendMessage(
                 (await this.getInputChat())!,
-                params
+                { ...params, replyTo }
             );
         }
     }

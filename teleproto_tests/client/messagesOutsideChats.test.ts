@@ -197,3 +197,9 @@ test("the answer to a scheduled reply is looked up in the chat, not among schedu
     expect(requests).toHaveLength(2);
     expect(requests[1].id).toEqual([3]);
 });
+
+test("messages can be deleted without options, for everyone", async () => {
+    const { client, requests } = connected(() => new Api.messages.AffectedMessages({ pts: 1, ptsCount: 1 }));
+    await client.deleteMessages(chat, [5]);
+    expect(requests[0]).toMatchObject({ className: "messages.DeleteMessages", id: [5], revoke: true });
+});

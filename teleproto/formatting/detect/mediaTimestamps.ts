@@ -1,5 +1,5 @@
 import type { TextRange } from "../model";
-import { codePointBefore, isDigit, isWordCharacter, skipForward } from "./characters";
+import { codePointAt, codePointBefore, isDigit, isWordCharacter, skipForward } from "./characters";
 
 export interface MediaTimestamp {
     readonly range: TextRange;
@@ -21,7 +21,7 @@ function matchMediaTimestamps(text: string): TextRange[] {
         position = skipForward(text, colon + 1, isTimestampCharacter);
         if (begin === colon || position === colon + 1 || !isDigit(text.charCodeAt(colon + 1))) continue;
         if (begin > 0 && isWordCharacter(codePointBefore(text, begin))) continue;
-        if (isWordCharacter(text.codePointAt(position) ?? 0)) continue;
+        if (isWordCharacter(codePointAt(text, position))) continue;
         timestamps.push({ offset: begin, length: position - begin });
     }
     return timestamps;

@@ -1,8 +1,8 @@
 import bigInt = require("big-integer");
-import type { EntityLike } from "../define";
-import { returnBigInt, unionId } from "../Helpers";
-import { Api } from "../tl";
-import { findInputPeer, getPeerId, resolveId } from "../Utils";
+import type { EntityLike } from "../../define";
+import { returnBigInt, unionId } from "../../Helpers";
+import { Api } from "../../tl";
+import { findInputPeer, getPeerId, resolveId } from "../../Utils";
 
 const ID = 0;
 const HASH = 1;

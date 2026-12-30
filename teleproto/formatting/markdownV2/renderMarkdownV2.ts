@@ -1,5 +1,5 @@
 import type { FormattedText, TextEntity } from "../model";
-import { entityEnd, withRange } from "../rules";
+import { entityEnd, isPre, withRange } from "../rules";
 import { formatDateFormat } from "../links/dateFormat";
 import { fixEntities, removeEmptyEntities } from "../normalize/nesting";
 
@@ -89,12 +89,14 @@ function prepare(text: string, input: readonly TextEntity[]): TextEntity[] {
         )
     );
     const entities = fixEntities(mergeQuotes(text, usable));
-    const quotes = entities.filter((entity) => entity.type === "blockquote" && text[entityEnd(entity) - 1] === "\n");
+    const quotes = entities.filter((entity) => entity.type === "blockquote");
     if (!quotes.length) return entities;
     const clamped = entities.map((entity) => {
-        if (entity.type === "blockquote") return entity;
-        const quote = quotes.find((q) => q.offset <= entity.offset && entityEnd(entity) === entityEnd(q));
-        return quote ? withRange(entity, entity.offset, entity.length - 1) : entity;
+        const end = entityEnd(entity);
+        if (entity.type === "blockquote" || text[end - 1] !== "\n") return entity;
+        const isBeforeQuote = isPre(entity) && quotes.some((quote) => quote.offset === end);
+        const isLastInQuote = quotes.some((quote) => quote.offset <= entity.offset && entityEnd(quote) === end);
+        return isBeforeQuote || isLastInQuote ? withRange(entity, entity.offset, entity.length - 1) : entity;
     });
     return fixEntities(removeEmptyEntities(clamped));
 }

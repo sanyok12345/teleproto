@@ -1,5 +1,5 @@
 import type { TextRange } from "../model";
-import { codePointBefore, isHashtagLetter, isUsernameCharacter, skipForward } from "./characters";
+import { codePointAt, codePointBefore, isHashtagLetter, isUsernameCharacter, skipForward } from "./characters";
 
 const DOLLAR = 0x24;
 const ONE_INCH = "1INCH";
@@ -26,7 +26,7 @@ export function findCashtags(text: string): TextRange[] {
             const usernameSize = usernameEnd - position - 1;
             if (usernameSize >= 3 && usernameSize <= 32) position = usernameEnd;
         }
-        if (position < text.length && blocksCashtag(text.codePointAt(position)!)) continue;
+        if (position < text.length && blocksCashtag(codePointAt(text, position))) continue;
         cashtags.push({ offset: dollar, length: position - dollar });
     }
     return cashtags;

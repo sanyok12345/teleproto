@@ -10,8 +10,7 @@ const MIN_MARKED_ID = bigInt("-4000000000000");
 const LEGACY_CHANNEL_MARK = /^-100([1-9]\d*)$/;
 
 export function getPeer(peer: EntityLike | any): any {
-    if (!peer) throw castError(peer, "undefined");
-    if (typeof peer === "string") throw castError(peer, "peer");
+    if (!peer || typeof peer === "string") throw castError(peer, "peer");
     if (typeof peer === "number" || typeof peer === "bigint" || bigInt.isInstance(peer)) return peerOfMarkedId(returnBigInt(peer));
     if (peer.SUBCLASS_OF_ID === unionId("Peer")) return peer;
     if (
@@ -86,7 +85,7 @@ export function getPeerId(peer: EntityLike, addMark = true): string {
         case "InputPeerChannel":
             return channelIdOf(entity.channelId, addMark).toString();
         case "InputPeerSelf":
-            throw castError(peer, "int (you might want to use client.get_peer_id)");
+            throw castError(peer, "int (you might want to use client.getPeerId)");
     }
     const markedId = typeof peer === "string" ? parseID(peer) : peer;
     if (bigInt.isInstance(markedId)) {

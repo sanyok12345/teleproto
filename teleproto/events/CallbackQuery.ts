@@ -3,12 +3,12 @@ import { EventBuilder, EventCommonSender } from "./common";
 import { Api } from "../tl";
 import { returnBigInt, toSignedLittleBuffer } from "../Helpers";
 import type { TelegramClient } from "../client/TelegramClient";
-import { _getEntityPair, getInputPeer } from "../Utils";
+import { _getEntityPair } from "../Utils";
 import type { EditMessageParams, SendMessageParams } from "../client/methods/messages";
 
 export interface NewCallbackQueryInterface {
     chats: EntityLike[];
-    func?: { (event: CallbackQuery): boolean };
+    func?: { (event: CallbackQueryEvent & CallbackQuery): boolean };
     fromUsers: EntityLike[];
     blacklistUsers: EntityLike[];
     pattern?: RegExp;
@@ -19,6 +19,12 @@ export const NewCallbackQueryDefaults: NewCallbackQueryInterface = {
     fromUsers: [],
     blacklistUsers: [],
 };
+
+function inlineMessageOf(msgId: Api.TypeInputBotInlineMessageID): [ownerId: Api.long, id: number] {
+    if (msgId instanceof Api.InputBotInlineMessageID64) return [msgId.ownerId, msgId.id];
+    const packed = toSignedLittleBuffer(msgId.id, 8);
+    return [returnBigInt(packed.readInt32LE(4)), packed.readInt32LE(0)];
+}
 
 /**
  * Occurs whenever you sign in as a bot and a user
@@ -58,13 +64,8 @@ export class CallbackQuery extends EventBuilder {
     ) {
         if (update instanceof Api.UpdateBotCallbackQuery) return new CallbackQueryEvent(update, update.peer, update.msgId);
         if (update instanceof Api.UpdateInlineBotCallbackQuery) {
-            const packed = toSignedLittleBuffer(update.msgId.id, 8);
-            const msgId = packed.readInt32LE(0);
-            const peerId = packed.readInt32LE(4);
-            const peer =
-                peerId < 0
-                    ? new Api.PeerChannel({ channelId: returnBigInt(-peerId) })
-                    : new Api.PeerUser({ userId: returnBigInt(peerId) });
+            const [ownerId, msgId] = inlineMessageOf(update.msgId);
+            const peer = ownerId.isNegative() ? new Api.PeerChannel({ channelId: ownerId.negate() }) : new Api.PeerUser({ userId: ownerId });
             return new CallbackQueryEvent(update, peer, msgId);
         }
     }
@@ -78,7 +79,8 @@ export class CallbackQuery extends EventBuilder {
             if (inside === this.blacklistChats) return;
         }
         if (this.match) {
-            const result = this.match.exec(new TextDecoder().decode(event.query.data));
+            const { data } = event;
+            const result = data && this.match.exec(new TextDecoder().decode(data));
             this.match.lastIndex = 0;
             if (!result) return;
             event.patternMatch = result;
@@ -154,20 +156,6 @@ export class CallbackQueryEvent extends EventCommonSender {
         return this._message;
     }
 
-    async _refetchSender() {
-        const senderId = this.senderId!.toString();
-        this._sender = this._entities.get(senderId) ?? this._sender;
-        if (!this._sender) return;
-        this._inputSender = getInputPeer(this._chat);
-        if ("accessHash" in this._inputSender) return;
-        this._inputSender = this._client!._entityCache.getMarked(senderId);
-        if (this._inputSender) return;
-        const message = await this.getMessage();
-        if (!message) return;
-        this._sender = message._sender;
-        this._inputSender = message._inputSender;
-    }
-
     async answer({
         message,
         cacheTime,
@@ -194,9 +182,8 @@ export class CallbackQueryEvent extends EventCommonSender {
 
     async reply(params: SendMessageParams = {}) {
         await this.answer();
-        params.replyTo = this.messageId;
         const inputChat = await this.getInputChat();
-        await this._client!.sendMessage(inputChat!, params);
+        await this._client!.sendMessage(inputChat!, { ...params, replyTo: this.messageId });
     }
 
     async edit(params: EditMessageParams) {

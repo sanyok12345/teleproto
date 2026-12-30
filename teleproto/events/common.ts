@@ -88,7 +88,8 @@ export function finishMessage(message: Api.Message, client: TelegramClient, upda
         message._finishInit(client, update._entities || new Map());
     } catch (error) {
         client._log.error("Got error while trying to finish init message with id " + message.id, error);
-        client._errorHandler?.(error as Error);
+        const reporting = async () => client._errorHandler?.(error as Error);
+        reporting().catch((failure) => client._log.error(`Error in update error handler: ${failure}`));
     }
 }
 
@@ -210,6 +211,8 @@ export class EventCommonSender extends SenderGetter {
 
     _setClient(client: TelegramClient) {
         attachChat(this, client);
+        const { senderId } = this;
+        if (senderId) [this._sender, this._inputSender] = _getEntityPair(senderId.toString(), this._entities, client._entityCache);
     }
 
     get client() {

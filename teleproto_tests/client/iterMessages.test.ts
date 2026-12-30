@@ -93,6 +93,12 @@ test("a search without a chat goes to all of them, and cannot be reversed", asyn
     expect(() => client.iterMessages(channel, { community: channel })).toThrow("Community search requires global search");
 });
 
+test("a filter may be given as a class in a search without a chat too", async () => {
+    const { client, invoke } = history(20);
+    await client.getMessages(undefined, { limit: 5, search: "x", filter: Api.InputMessagesFilterPhotos as never });
+    expect((invoke.mock.lastCall?.[0] as unknown as Api.messages.SearchGlobal).filter).toBeInstanceOf(Api.InputMessagesFilterPhotos);
+});
+
 test("only messages between the bounds are read, and none are asked for if nothing lies between", async () => {
     const { client, invoke } = history(20);
     expect(await idsOf(client, { minId: 3, maxId: 7 })).toEqual([6, 5, 4]);
@@ -102,10 +108,26 @@ test("only messages between the bounds are read, and none are asked for if nothi
     expect(invoke).not.toHaveBeenCalled();
 });
 
+test("the options of getMessages stay as they are", async () => {
+    const { client } = history(20);
+    for (const options of [{ minId: 3 }, { search: "x" }]) {
+        const before = { ...options };
+        await client.getMessages(channel, options);
+        expect(Object.entries(options)).toEqual(Object.entries(before));
+    }
+});
+
 test("with a limit of 0 only the messages are counted", async () => {
     const { client, invoke } = history(20);
     const counted = await client.getMessages(channel, { limit: 0 });
     expect([counted.length, counted.total, invoke.mock.calls.length]).toEqual([0, 20, 1]);
+});
+
+test("reading IDs in reverse leaves the list of the caller as it is", async () => {
+    const { client } = history(20);
+    const ids = Object.freeze([1, 2, 3]) as number[];
+    await client.getMessages(channel, { ids, reverse: true });
+    expect(ids).toEqual([1, 2, 3]);
 });
 
 test("messages asked by their IDs keep their places, missing ones and those of other chats are undefined", async () => {

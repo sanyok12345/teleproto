@@ -340,6 +340,7 @@ export class InlineQueryEvent extends EventCommonSender {
         super({});
 
         this.originalUpdate = update;
+        this._senderId = update.userId;
         this._isChosen = update instanceof Api.UpdateBotInlineSend;
 
         if (update instanceof Api.UpdateBotInlineQuery) {

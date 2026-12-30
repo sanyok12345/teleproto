@@ -1,5 +1,5 @@
 import type { TextRange } from "../model";
-import { asciiLowerCase, codePointBefore, isUsernameCharacter, isWordCharacter, skipForward } from "./characters";
+import { asciiLowerCase, codePointAt, codePointBefore, isUsernameCharacter, isWordCharacter, skipForward } from "./characters";
 
 const SHORT_USERNAMES = new Set(["gif", "nft", "pic", "ufc", "vid"]);
 
@@ -11,7 +11,7 @@ function matchMentions(text: string): TextRange[] {
         if (at > 0 && isWordCharacter(codePointBefore(text, at))) continue;
         position = skipForward(text, position, isUsernameCharacter);
         const size = position - at - 1;
-        if (size < 2 || size > 32 || isWordCharacter(text.codePointAt(position) ?? 0)) continue;
+        if (size < 2 || size > 32 || isWordCharacter(codePointAt(text, position))) continue;
         mentions.push({ offset: at, length: position - at });
     }
     return mentions;

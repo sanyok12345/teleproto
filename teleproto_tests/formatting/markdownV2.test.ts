@@ -110,6 +110,13 @@ describe("render", () => {
         );
     });
 
+    test("a quote right after a code block that ends with a line break stays a quote", () => {
+        const text = "code\nquote";
+        const markdown = renderMarkdownV2({ text, entities: [toEntity(["Pre", 0, 5]), toEntity(["BlockQuote", 5, 5])] });
+        assert.equal(markdown, "```\ncode```\n>quote");
+        assert.deepEqual(parsed(markdown, true), { text, entities: [["Pre", 0, 4], ["BlockQuote", 5, 5]] });
+    });
+
     test("parsing rendered MarkdownV2 gives back the same normalized text", () => {
         const random = seededRandom(2);
         const alphabet = ["a", "b", " ", "\n", "_", "*", "`", "\\", "[", "]", "(", ")", ">", "|", "~", "!", "👍"];

@@ -1,7 +1,7 @@
 import bigInt = require("big-integer");
 import { Api } from "../../tl";
 import * as utils from "../../Utils";
-import type { StoredUpdateState } from "../../sessions/Abstract";
+import type { StoredUpdateState } from "../../sessions/Session";
 import { PtsSequence } from "./PtsSequence";
 import { UpdateGap } from "./UpdateGap";
 import {

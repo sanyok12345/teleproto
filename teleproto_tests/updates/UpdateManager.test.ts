@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
 import { UpdateManager } from "../../teleproto/client/updates/UpdateManager";
-import type { StoredUpdateState } from "../../teleproto/sessions/Abstract";
+import type { StoredUpdateState } from "../../teleproto/sessions/Session";
 import { TelegramClient } from "../../teleproto";
 import { MemorySession } from "../../teleproto/sessions";
 import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";

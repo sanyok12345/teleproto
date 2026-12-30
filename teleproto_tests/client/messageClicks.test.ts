@@ -39,6 +39,7 @@ test.each<[Parameters<Api.Message["click"]>[0], string | undefined]>([
 
 test.each<[Parameters<Api.Message["click"]>[0], string[]]>([
     [{ i: 1 }, ["B"]],
+    [{ i: [1, 2] }, ["B", "C"]],
     [{ text: "C" }, ["C"]],
     [{ text: ({ text }: Api.TextWithEntities) => text > "A" }, ["B"]],
     [{ filter: ({ text }: any) => text.text === "C" }, ["C"]],

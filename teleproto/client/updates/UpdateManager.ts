@@ -2,7 +2,7 @@ import { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
 import { TypeNotFoundError } from "../../errors";
 import { UpdateConnectionState } from "../../network";
-import type { StoredUpdateState } from "../../sessions/Abstract";
+import type { StoredUpdateState } from "../../sessions/Session";
 import { ChannelUpdates, type ChannelPollingState } from "./ChannelUpdates";
 import { MessageBox, type DifferenceRequest, type UpdateState } from "./MessageBox";
 import { ANSWER_DEADLINE_MS, isSequenced, nextRetryDelaySeconds, updatesOf, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";

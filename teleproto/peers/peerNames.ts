@@ -2,7 +2,7 @@ import type { EntityLike } from "../define";
 import { Api } from "../tl/api";
 
 const USERNAME_RE =
-    /^(?:@|tg:\/\/resolve\?domain=|(?:https?:\/\/)?(?:www\.)?(?:telegram\.(?:me|dog)|t\.me)\/(?:s\/)?(@|joinchat\/|\+(?!\d*\/?$))?)/i;
+    /^(?:@|tg:\/\/resolve\?domain=|(?:https?:\/\/)?(?:www\.)?(?:telegram\.(?:me|dog)|t\.me)\/(?:s\/|@)?(joinchat\/|\+(?!\d*\/?$))?)/i;
 const USERNAME_HOST_RE = /^(?:https?:\/\/)?(\w+)\.t\.me\/?$/i;
 const TG_JOIN_RE = /^tg:\/\/(join)\?invite=/i;
 const VALID_USERNAME_RE = /^(?:[a-z](?:(?!__)\w){2,30}[a-z\d]|gif|vid|pic|bing|wiki|imdb|bold|vote|like|coub)$/i;

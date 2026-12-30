@@ -2,6 +2,7 @@ import type { TextRange } from "../model";
 import { utf8Length } from "../unicode";
 import {
     asciiLowerCase,
+    codePointAt,
     codePointBefore,
     codePointSize,
     codePoints,
@@ -108,7 +109,7 @@ function matchUrls(text: string): TextRange[] {
         let domainEnd = dot;
         let lastAt = -1;
         while (domainEnd < text.length) {
-            const code = text.codePointAt(domainEnd)!;
+            const code = codePointAt(text, domainEnd);
             if (code === AT) lastAt = domainEnd;
             else if (!isDomainSymbol(code)) break;
             domainEnd += codePointSize(code);

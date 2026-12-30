@@ -1,5 +1,6 @@
-import type { TelegramClient } from "../TelegramClient";
+import type { EntityLike } from "../../define";
 import { Api } from "../../tl";
+import type { TelegramClient } from "../TelegramClient";
 
 /** @hidden */
 export async function getDialogFilters(
@@ -32,4 +33,17 @@ export async function updateDialogFiltersOrder(
     order: number[]
 ): Promise<boolean> {
     return client.api.messages.updateDialogFiltersOrder({ order: order });
+}
+
+/** @hidden */
+export async function editPeerFolders(
+    client: TelegramClient,
+    entity: EntityLike | EntityLike[],
+    folderId: number
+) {
+    const folderPeers: Api.InputFolderPeer[] = [];
+    for (const item of Array.isArray(entity) ? entity : [entity]) {
+        folderPeers.push(new Api.InputFolderPeer({ peer: await client.getInputEntity(item), folderId }));
+    }
+    return client.invoke(new Api.folders.EditPeerFolders({ folderPeers }));
 }

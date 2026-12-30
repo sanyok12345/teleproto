@@ -830,7 +830,7 @@ export class TelegramClient<
     /**
      * Sends a message to the specified user, chat or channel.
      * The default parse mode is the same as the official applications (a custom flavour of markdown). `**bold**`, `` `code` `` or `__italic__` are available.
-     * In addition you can send links as `[links](https://example.com)` and mentions as `[mentions](@username)` (or using IDs like in the Bot API: `[mention](tg://user?id=123456789)`) and pre blocks with three backticks.
+     * In addition you can send links as `[links](https://example.com)`, mentions as `[mention](tg://user?id=123456789)` and pre blocks with three backticks.
      *
      * Sending a /start command with a parameter (like ?start=data) is also done through this method. Simply send '/start data' to the bot.
      *
@@ -963,7 +963,7 @@ export class TelegramClient<
     deleteMessages(
         entity: EntityLike | undefined,
         messageIds: MessageIDLike[],
-        { revoke = true }
+        { revoke = true } = {}
     ) {
         return messageMethods.deleteMessages(this, entity, messageIds, {
             revoke: revoke,
@@ -2839,8 +2839,12 @@ export class TelegramClient<
      * @example
      * ```ts
      * for await (const chunk of client.iterDownload(message)) {
-     *     stream.write(chunk);
+     *     hash.update(chunk);
      * }
+     * // pass a file on to a slow reader without loading all of it
+     * import { Readable } from "node:stream";
+     * import { pipeline } from "node:stream/promises";
+     * await pipeline(Readable.from(client.iterDownload(message)), response);
      * ```
      * @category Messages
      */

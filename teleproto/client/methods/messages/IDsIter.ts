@@ -22,7 +22,7 @@ export class _IDsIter extends RequestIter {
 
     async _init({ entity, ids }: IDsIterInterface) {
         this.total = ids.length;
-        this._ids = this.reverse ? ids.reverse() : ids;
+        this._ids = this.reverse ? [...ids].reverse() : ids;
         this._offset = 0;
         this._entity = entity ? await this.client.getInputEntity(entity) : undefined;
         this._ty = this._entity ? _entityType(this._entity) : undefined;

@@ -81,11 +81,9 @@ export function* chunks<T>(arr: T[], size = 100): Generator<T[]> {
 
 import TypeInputFile = Api.TypeInputFile;
 
-const USERNAME_RE = new RegExp(
-    "@|(?:https?:\\/\\/)?(?:www\\.)?" +
-        "(?:telegram\\.(?:me|dog)|t\\.me)\\/(@|joinchat\\/)?",
-    "i"
-);
+const USERNAME_RE =
+    /^(?:@|tg:\/\/resolve\?domain=|(?:https?:\/\/)?(?:www\.)?(?:telegram\.(?:me|dog)|t\.me)\/(?:s\/)?(@|joinchat\/|\+(?!\d*\/?$))?)/i;
+const USERNAME_HOST_RE = /^(?:https?:\/\/)?(\w+)\.t\.me\/?$/i;
 
 const JPEG_HEADER = Buffer.from(
     "ffd8ffe000104a46494600010100000100010000ffdb004300281c1e231e19282321232d2b28303c64413c37373c7b585d4964918099968f808c8aa0b4e6c3a0aadaad8a8cc8ffcbdaeef5ffffff9bc1fffffffaffe6fdfff8ffdb0043012b2d2d3c353c76414176f8a58ca5f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8ffc00011080000000003012200021101031101ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffc4001f0100030101010101010101010000000000000102030405060708090a0bffc400b51100020102040403040705040400010277000102031104052131061241510761711322328108144291a1b1c109233352f0156272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a636465666768696a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8f9faffda000c03010002110311003f00",
@@ -93,7 +91,7 @@ const JPEG_HEADER = Buffer.from(
 );
 const JPEG_FOOTER = Buffer.from("ffd9", "hex");
 
-const TG_JOIN_RE = new RegExp("tg:\\/\\/(join)\\?invite=", "i");
+const TG_JOIN_RE = /^tg:\/\/(join)\?invite=/i;
 
 const VALID_USERNAME_RE = new RegExp(
     "^([a-z]((?!__)[\\w\\d]){2,30}[a-z\\d]|gif|vid|" +
@@ -141,25 +139,26 @@ export function getInputPeer(
             _raiseCastFail(entity, "InputPeer");
         }
     }
-    if (entity.SUBCLASS_OF_ID === unionId("InputPeer")) {
-
-        return entity;
+    const peer = findInputPeer(entity, allowSelf, checkHash);
+    if (peer) return peer;
+    if (entity instanceof Api.User) throw new Error("User without accessHash or min cannot be input");
+    if (entity instanceof Api.Channel || entity instanceof Api.Community) {
+        throw new TypeError("Channel without accessHash or min info cannot be input");
     }
+    _raiseCastFail(entity, "InputPeer");
+}
 
+/** @hidden */
+export function findInputPeer(entity: any, allowSelf = true, checkHash = true): Api.TypeInputPeer | undefined {
+    if (entity?.SUBCLASS_OF_ID === unionId("InputPeer")) return entity;
     if (entity instanceof Api.User) {
-        if (entity.self && allowSelf) {
-            return new Api.InputPeerSelf();
-        } else if (
-            (entity.accessHash != null && !entity.min) ||
-            !checkHash
-        ) {
-            return new Api.InputPeerUser({
-                userId: entity.id,
-                accessHash: entity.accessHash || bigInt(0),
-            });
-        } else {
-            throw new Error("User without accessHash or min cannot be input");
-        }
+        if (entity.self && allowSelf) return new Api.InputPeerSelf();
+        if (checkHash && (entity.accessHash == null || entity.min)) return undefined;
+        return new Api.InputPeerUser({ userId: entity.id, accessHash: entity.accessHash || bigInt(0) });
+    }
+    if (entity instanceof Api.Channel || entity instanceof Api.Community) {
+        if (checkHash && (entity.accessHash == null || entity.min)) return undefined;
+        return new Api.InputPeerChannel({ channelId: entity.id, accessHash: entity.accessHash || bigInt(0) });
     }
     if (
         entity instanceof Api.Chat ||
@@ -167,18 +166,6 @@ export function getInputPeer(
         entity instanceof Api.ChatForbidden
     ) {
         return new Api.InputPeerChat({ chatId: entity.id });
-    }
-    if (entity instanceof Api.Channel || entity instanceof Api.Community) {
-        if ((entity.accessHash != null && !entity.min) || !checkHash) {
-            return new Api.InputPeerChannel({
-                channelId: entity.id,
-                accessHash: entity.accessHash || bigInt(0),
-            });
-        } else {
-            throw new TypeError(
-                "Channel without accessHash or min info cannot be input"
-            );
-        }
     }
     if (
         entity instanceof Api.ChannelForbidden ||
@@ -207,10 +194,6 @@ export function getInputPeer(
     if (entity instanceof Api.UserEmpty) {
         return new Api.InputPeerEmpty();
     }
-    if (entity instanceof Api.UserFull) {
-        return getInputPeer(entity.id);
-    }
-
     if (entity instanceof Api.ChatFull) {
         return new Api.InputPeerChat({ chatId: entity.id });
     }
@@ -220,8 +203,7 @@ export function getInputPeer(
             chatId: entity.chatId,
         });
     }
-
-    _raiseCastFail(entity, "InputPeer");
+    return undefined;
 }
 
 export function _photoSizeByteCount(size: Api.TypePhotoSize) {
@@ -247,13 +229,11 @@ export function _getEntityPair(
     entityId: string,
     entities: Map<string, Entity>,
     cache: EntityCache,
-    getInputPeerFunction: any = getInputPeer
+    getInputPeerFunction: any = findInputPeer
 ): [Entity?, Api.TypeInputPeer?] {
     const entity = entities.get(entityId);
-    let inputEntity;
-    try {
-        inputEntity = cache.get(entityId);
-    } catch (e: any) {
+    let inputEntity = cache.getMarked(entityId);
+    if (!inputEntity) {
         try {
             inputEntity = getInputPeerFunction(entity);
         } catch (e) {}
@@ -375,10 +355,6 @@ export function getInputUser(entity: EntityLike): Api.TypeInputUser {
     ) {
         return new Api.InputUserEmpty();
     }
-    if (entity instanceof Api.UserFull) {
-        return getInputUser(entity);
-    }
-
     if (entity instanceof Api.InputPeerUser) {
         return new Api.InputUser({
             userId: entity.userId,
@@ -395,33 +371,6 @@ export function getInputUser(entity: EntityLike): Api.TypeInputUser {
     _raiseCastFail(entity, "InputUser");
 }
 
-/**
- Similar to :meth:`get_input_peer`, but for dialogs
- * @param dialog
- */
-
-/*CONTEST
-function getInputDialog(dialog) {
-    try {
-        if (dialog.SUBCLASS_OF_ID === unionId("InputDialogPeer")) {
-            return dialog
-        }
-        if (dialog.SUBCLASS_OF_ID === unionId("InputPeer")) {
-            return new Api.InputDialogPeer({ peer: dialog })
-        }
-    } catch (e) {
-        _raiseCastFail(dialog, 'InputDialogPeer')
-    }
-
-    try {
-        return new Api.InputDialogPeer(getInputPeer(dialog))
-        // eslint-disable-next-line no-empty
-    } catch (e) {
-
-    }
-    _raiseCastFail(dialog, 'InputDialogPeer')
-}
-*/
 /**
  *  Similar to :meth:`get_input_peer`, but for input messages.
  */
@@ -479,7 +428,6 @@ export function getInputChatPhoto(photo: any): Api.TypeInputChatPhoto {
  * @returns the JPG image bytes
  */
 export function strippedPhotoToJpg(stripped: Buffer): Buffer {
-    // Note: Changes here should update _stripped_real_length
     if (stripped.length < 3 || stripped[0] !== 1) {
         return stripped;
     }
@@ -489,59 +437,6 @@ export function strippedPhotoToJpg(stripped: Buffer): Buffer {
     return Buffer.concat([header, stripped.slice(3), JPEG_FOOTER]);
 }
 
-/*CONTEST
-function getInputLocation(location) {
-    try {
-        if (!location.SUBCLASS_OF_ID) {
-            throw new Error()
-        }
-        if (location.SUBCLASS_OF_ID === unionId("InputFileLocation")) {
-            return {
-                dcId: null,
-                inputLocation: location
-            }
-        }
-    } catch (e) {
-        _raiseCastFail(location, 'InputFileLocation')
-    }
-    if (location instanceof Api.Message) {
-        location = location.media
-    }
-
-    if (location instanceof Api.MessageMediaDocument) {
-        location = location.document
-    } else if (location instanceof Api.MessageMediaPhoto) {
-        location = location.photo
-    }
-
-    if (location instanceof Api.Document) {
-        return {
-            dcId: location.dcId,
-            inputLocation: new Api.InputDocumentFileLocation({
-                id: location.id,
-                accessHash: location.accessHash,
-                fileReference: location.fileReference,
-                thumbSize: '', // Presumably to download one of its thumbnails
-            }),
-        }
-    } else if (location instanceof Api.Photo) {
-        return {
-            dcId: location.dcId,
-            inputLocation: new Api.InputPhotoFileLocation({
-                id: location.id,
-                accessHash: location.accessHash,
-                fileReference: location.fileReference,
-                thumbSize: location.sizes[location.sizes.length - 1].type,
-            }),
-        }
-    }
-
-    if (location instanceof Api.FileLocationToBeDeprecated) {
-        throw new Error('Unavailable location cannot be used as input')
-    }
-    _raiseCastFail(location, 'InputFileLocation')
-}
-*/
 /**
  *  Similar to :meth:`get_input_peer`, but for photos
  */
@@ -648,18 +543,15 @@ interface GetAttributesParams {
     thumb?: any;
 }
 
+function hasMimeType(file: any, prefix: string): boolean {
+    return (mime.getType("a" + _getExtension(file)) || "").startsWith(prefix);
+}
+
 /**
  *  Returns `True` if the file has an audio mime type.
  */
 export function isAudio(file: any): boolean {
-    const ext = _getExtension(file);
-    if (!ext) {
-        const metadata = _getMetadata(file);
-        return (metadata.get("mimeType") || "").startsWith("audio/");
-    } else {
-        file = "a" + ext;
-        return (mime.getType(file) || "").startsWith("audio/");
-    }
+    return hasMimeType(file, "audio/");
 }
 
 /**
@@ -718,26 +610,6 @@ function _getExtension(file: any): string {
     }
 }
 
-function _getMetadata(file: any): Map<string, string> {
-    //TODO Return nothing for now until we find a better way
-    return new Map<string, string>();
-}
-
-function isVideo(file: any): boolean {
-    const ext = _getExtension(file);
-    if (!ext) {
-        const metadata = _getMetadata(file);
-        if (metadata.has("mimeType")) {
-            return metadata.get("mimeType")?.startsWith("video/") || false;
-        } else {
-            return false;
-        }
-    } else {
-        file = "a" + ext;
-        return (mime.getType(file) || "").startsWith("video/");
-    }
-}
-
 /**
  Get a list of attributes for the given file and
  the mime type as a tuple ([attribute], mime_type).
@@ -751,7 +623,6 @@ export function getAttributes(
         voiceNote = false,
         videoNote = false,
         supportsStreaming = false,
-        thumb = null,
     }: GetAttributesParams
 ) {
     const name: string =
@@ -771,42 +642,22 @@ export function getAttributes(
         })
     );
     if (isAudio(file)) {
-        const m = _getMetadata(file);
         attrObj.set(
             Api.DocumentAttributeAudio,
-            new Api.DocumentAttributeAudio({
-                voice: voiceNote,
-                title: m.has("title") ? m.get("title") : undefined,
-                performer: m.has("author") ? m.get("author") : undefined,
-                duration: Number.parseInt(m.get("duration") ?? "0"),
-            })
+            new Api.DocumentAttributeAudio({ voice: voiceNote, duration: 0 })
         );
     }
-    if (!forceDocument && isVideo(file)) {
-        let doc;
-        if (thumb) {
-            const t_m = _getMetadata(thumb);
-            const width = Number.parseInt(t_m?.get("width") || "1");
-            const height = Number.parseInt(t_m?.get("height") || "1");
-            doc = new Api.DocumentAttributeVideo({
+    if (!forceDocument && hasMimeType(file, "video/")) {
+        attrObj.set(
+            Api.DocumentAttributeVideo,
+            new Api.DocumentAttributeVideo({
+                roundMessage: videoNote,
+                w: 1,
+                h: 1,
                 duration: 0,
-                h: height,
-                w: width,
-                roundMessage: videoNote,
                 supportsStreaming: supportsStreaming,
-            });
-        } else {
-            const m = _getMetadata(file);
-            doc = new Api.DocumentAttributeVideo({
-                roundMessage: videoNote,
-                w: Number.parseInt(m.get("width") ?? "1"),
-                h: Number.parseInt(m.get("height") ?? "1"),
-                duration: Number.parseInt(m.get("duration") ?? "0"),
-                supportsStreaming: supportsStreaming,
-            });
-        }
-
-        attrObj.set(Api.DocumentAttributeVideo, doc);
+            })
+        );
     }
     if (videoNote) {
         if (attrObj.has(Api.DocumentAttributeAudio)) {
@@ -1169,6 +1020,8 @@ export function getPeer(peer: EntityLike | any) {
             peer instanceof Api.DialogPeer
         ) {
             return peer.peer;
+        } else if (peer instanceof Api.UserFull) {
+            return new Api.PeerUser({ userId: peer.id });
         } else if (peer instanceof Api.ChannelFull || peer instanceof Api.CommunityFull) {
             return new Api.PeerChannel({ channelId: peer.id });
         } else if (
@@ -1221,57 +1074,72 @@ export function getPeer(peer: EntityLike | any) {
  * @param addMark
  */
 export function getPeerId(peer: EntityLike, addMark = true): string {
+    const entity = peer as Exclude<EntityLike, bigInt.BigInteger | string | number> | undefined;
+    switch (entity?.className) {
+        case "User":
+            return entity.id.toString();
+        case "PeerUser":
+        case "InputPeerUser":
+            return entity.userId.toString();
+        case "PeerChat":
+        case "InputPeerChat":
+            return chatIdOf(entity.chatId, addMark).toString();
+        case "Channel":
+            return channelIdOf(entity.id, addMark).toString();
+        case "PeerChannel":
+        case "InputPeerChannel":
+            return channelIdOf(entity.channelId, addMark).toString();
+        // Tell the user to use their client to resolve InputPeerSelf if we got one
+        case "InputPeerSelf":
+            _raiseCastFail(peer, "int (you might want to use client.get_peer_id)");
+    }
     if (typeof peer == "string" && parseID(peer)) {
         peer = returnBigInt(peer);
     }
-    // First we assert it's a Peer TLObject, or early return for integers
     if (bigInt.isInstance(peer)) {
         const [id, kind] = resolveId(peer);
         if (!addMark) return id.toString();
-        return kind === Api.PeerChannel ? markChannelId(id) : peer.toString();
+        return (kind === Api.PeerChannel ? markChannelId(id) : peer).toString();
     }
-    if (peer instanceof Api.PeerUser || peer instanceof Api.InputPeerUser) return peer.userId.toString();
-    if (peer instanceof Api.User) return peer.id.toString();
-    // Tell the user to use their client to resolve InputPeerSelf if we got one
-    if (peer instanceof Api.InputPeerSelf) {
-        _raiseCastFail(peer, "int (you might want to use client.get_peer_id)");
+    try {
+        peer = getPeer(peer);
+    } catch (e) {
+        _raiseCastFail(peer, "int");
     }
-
-    if (peer instanceof Api.Channel) return formatChannelId(peer.id, addMark);
-    if (!(peer instanceof Api.PeerChannel || peer instanceof Api.PeerChat)) {
-        try {
-            peer = getPeer(peer);
-        } catch (e) {
-            _raiseCastFail(peer, "int");
-        }
-    }
-    if (peer instanceof Api.PeerUser) {
-        return peer.userId.toString();
-    } else if (peer instanceof Api.PeerChat) {
-        const chatId = resolveId(returnBigInt(peer.chatId))[0];
-        return addMark ? chatId.negate().toString() : chatId.toString();
-    } else if (typeof peer == "object" && "channelId" in peer) {
-        return formatChannelId(peer.channelId, addMark);
-    }
+    if (peer instanceof Api.PeerUser) return peer.userId.toString();
+    if (peer instanceof Api.PeerChat) return chatIdOf(peer.chatId, addMark).toString();
+    if (typeof peer == "object" && "channelId" in peer) return channelIdOf(peer.channelId, addMark).toString();
     _raiseCastFail(peer, "int");
 }
 
-function formatChannelId(value: bigInt.BigInteger, addMark: boolean): string {
-    const channelId = resolveId(returnBigInt(value))[0];
-    return addMark ? markChannelId(channelId) : channelId.toString();
+function chatIdOf(value: bigInt.BigInteger, addMark: boolean): bigInt.BigInteger {
+    const chatId = unmarkedId(value);
+    return addMark ? chatId.negate() : chatId;
+}
+
+function channelIdOf(value: bigInt.BigInteger, addMark: boolean): bigInt.BigInteger {
+    const channelId = unmarkedId(value);
+    return addMark ? markChannelId(channelId) : channelId;
+}
+
+function unmarkedId(value: bigInt.BigInteger): bigInt.BigInteger {
+    const id = returnBigInt(value);
+    return id.isNegative() ? resolveId(id)[0] : id;
 }
 
 /** @hidden */
 export function getMarkedId(peer: EntityLike): bigInt.BigInteger {
-    return peer instanceof Api.PeerUser ? returnBigInt(peer.userId) : returnBigInt(getPeerId(peer));
+    if (peer instanceof Api.PeerUser) return returnBigInt(peer.userId);
+    if (peer instanceof Api.PeerChannel) return channelIdOf(peer.channelId, true);
+    return returnBigInt(getPeerId(peer));
 }
 
 const CHANNEL_ID_OFFSET = bigInt("1000000000000");
 const MIN_MARKED_ID = bigInt("-4000000000000");
 const LEGACY_CHANNEL_MARK = /^-100([1-9]\d*)$/;
 
-function markChannelId(channelId: bigInt.BigInteger): string {
-    return channelId.add(CHANNEL_ID_OFFSET).negate().toString();
+function markChannelId(channelId: bigInt.BigInteger): bigInt.BigInteger {
+    return channelId.add(CHANNEL_ID_OFFSET).negate();
 }
 
 /**
@@ -1300,35 +1168,6 @@ export function resolveId(
 export function isPosted(message: { isScheduled?: boolean; quickReplyShortcutId?: number }): boolean {
     return !message.isScheduled && !message.quickReplyShortcutId;
 }
-
-/**
- * returns an entity pair
- * @param entityId
- * @param entities
- * @param cache
- * @param getInputPeer
- * @returns {{inputEntity: *, entity: *}}
- * @private
- */
-
-/*CONTEST
-
-export function  _getEntityPair(entityId, entities, cache, getInputPeer = getInputPeer) {
-    const entity = entities.get(entityId)
-    let inputEntity = cache[entityId]
-    if (inputEntity === undefined) {
-        try {
-            inputEntity = getInputPeer(inputEntity)
-        } catch (e) {
-            inputEntity = null
-        }
-    }
-    return {
-        entity,
-        inputEntity
-    }
-}
-*/
 
 export function getMessageId(
     message: number | Api.TypeMessage | MessageIDLike | undefined
@@ -1407,7 +1246,8 @@ export function resolveInviteLink(link: string): string | undefined {
  Parses the given username or channel access hash, given
  a string, username or URL. Returns a tuple consisting of
  both the stripped, lowercase username and whether it is
- a joinchat/ hash (in which case is not lowercase'd).
+ an invite hash (`t.me/+hash`, `t.me/joinchat/hash` or
+ `tg://join?invite=hash`, in which case is not lowercase'd).
 
  Returns ``(undefined, false)`` if the ``username`` or link is not valid.
 
@@ -1419,18 +1259,11 @@ export function parseUsername(
 ):
     | { username: string; isInvite: true }
     | { username?: string; isInvite: false } {
-    username = username.trim();
+    username = username.trim().replace(USERNAME_HOST_RE, "$1");
     const m = username.match(USERNAME_RE) || username.match(TG_JOIN_RE);
     if (m) {
-        username = username.replace(m[0], "");
-        if (m[1]) {
-            return {
-                username: username,
-                isInvite: true,
-            };
-        } else {
-            username = rtrim(username, "/");
-        }
+        username = rtrim(username.replace(m[0], ""), "/");
+        if (m[1]) return { username, isInvite: true };
     }
     if (username.match(VALID_USERNAME_RE)) {
         return {
@@ -1483,12 +1316,7 @@ export function getDisplayName(entity: EntityLike) {
  * Returns `True` if the file is a GIF.
  */
 export function isGif(file: any): boolean {
-    const ext = _getExtension(file).toLowerCase();
-    if (ext === ".gif") {
-        return true;
-    }
-    const metadata = _getMetadata(file);
-    return (metadata.get("mimeType") || "") === "image/gif";
+    return _getExtension(file).toLowerCase() === ".gif";
 }
 
 /**
@@ -1879,26 +1707,3 @@ export function packBotFileId(
         return undefined;
     }
 }
-
-/**
- * check if a given item is an array like or not
- * @param item
- * @returns {boolean}
- */
-
-/*CONTEST
-Duplicate ?
-export function  isListLike(item) {
-    return (
-        Array.isArray(item) ||
-        (!!item &&
-            typeof item === 'object' &&
-            typeof (item.length) === 'number' &&
-            (item.length === 0 ||
-                (item.length > 0 &&
-                    (item.length - 1) in item)
-            )
-        )
-    )
-}
-*/

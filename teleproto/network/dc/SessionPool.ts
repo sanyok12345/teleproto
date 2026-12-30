@@ -4,6 +4,7 @@ import type { TelegramBaseClient } from "../../client/TelegramBaseClient";
 import { tempKeyLifetime } from "../mtproto/tempKeyBinding";
 import type { ConnectionBreakReason, Session } from "../session/Session";
 import { UnknownServerKeyError } from "../mtproto/authKeyExchange";
+import { ConnectThrottle } from "../session/ConnectThrottle";
 import type { DcState } from "./DcState";
 import { SessionSlot } from "./SessionSlot";
 import { bareDcId, isDownloadDcId, isDownloadSmallDcId, isMediaDcId, serverDcId, type ShiftedDcId } from "./dcId";
@@ -22,6 +23,7 @@ export class SessionPool {
     private readonly slots = new Map<ShiftedDcId, SessionSlot>();
     private readonly keyCreation = new Map<number, Promise<unknown>>();
     private readonly lastStartAt = new Map<ShiftedDcId, number>();
+    private readonly throttles = new Map<ShiftedDcId, ConnectThrottle>();
     private closed = false;
 
     constructor(
@@ -66,6 +68,7 @@ export class SessionPool {
     }
 
     async purge() {
+        this.throttles.clear();
         await this.retire("manual");
     }
 
@@ -96,6 +99,12 @@ export class SessionPool {
             },
         });
         return slot;
+    }
+
+    private throttle(shiftedDcId: ShiftedDcId): ConnectThrottle {
+        let throttle = this.throttles.get(shiftedDcId);
+        if (!throttle) this.throttles.set(shiftedDcId, (throttle = new ConnectThrottle()));
+        return throttle;
     }
 
     private hasKey(dc: DcState) {
@@ -142,11 +151,14 @@ export class SessionPool {
                     if (error instanceof UnknownServerKeyError) this.client._reloadCdnKeys();
                     const addresses = this.client._addresses;
                     return addresses.cdn(dcId) ?? addresses.resolve(dcId, mediaCluster && !!dc.authKey.getKey());
-                }
+                },
+                this.throttle(shiftedDcId)
             );
             const offDeath = slot.onDeath(() => void session.disconnect());
             try {
-                return await this.client._connectSender(session, dcId, undefined, mediaCluster);
+                const sender = await this.client._connectSender(session, dcId, undefined, mediaCluster);
+                this.throttles.delete(shiftedDcId);
+                return sender;
             } finally {
                 offDeath();
             }

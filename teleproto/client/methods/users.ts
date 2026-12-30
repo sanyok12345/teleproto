@@ -9,7 +9,6 @@ import {
     unionId,
     TotalList,
 } from "../../Helpers";
-import * as errors from "../../errors";
 import * as utils from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
 import { rememberSelf } from "../rememberSelf";
@@ -143,7 +142,7 @@ export async function getEntity(
         } else if (!(x instanceof Api.InputPeerSelf)) {
             result.push(idEntity.get(peerUtils(x)));
         } else {
-            for (const [key, u] of idEntity.entries()) {
+            for (const u of idEntity.values()) {
                 if (u instanceof Api.User && u.self) {
                     result.push(u);
                     break;
@@ -184,6 +183,23 @@ async function _getChannelsWithCommunityFallback(
     return resolved;
 }
 
+function findKnown({ _entityCache: cache }: TelegramClient, peer: EntityLike): Api.TypeInputPeer | undefined {
+    const isNumeric = typeof peer === "number" || typeof peer === "bigint" || bigInt.isInstance(peer);
+    if (isNumeric || (typeof peer === "string" && parseID(peer))) {
+        const id = peer.toString();
+        return cache.has(id) ? cache.get(id) : undefined;
+    }
+    if (typeof peer !== "object") return undefined;
+    if ((peer as Api.TypePeer | null)?.SUBCLASS_OF_ID === unionId("Peer")) {
+        return cache.getMarked(utils.getPeerId(peer)) ?? utils.findInputPeer(peer);
+    }
+    try {
+        return utils.getInputPeer(peer);
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * Resolves an entity-like value into an {@link Api.TypeInputPeer}, using (in order):
  * 1. Direct InputPeer conversion
@@ -202,46 +218,8 @@ export async function getInputEntity(
     client: TelegramClient,
     peer: EntityLike
 ): Promise<Api.TypeInputPeer> {
-    // Short-circuit if the input parameter directly maps to an InputPeer
-
-    try {
-        return utils.getInputPeer(peer);
-        // eslint-disable-next-line no-empty
-    } catch (e) {}
-    // Next in priority is having a peer (or its ID) cached in-memory
-    try {
-        if (typeof peer == "string") {
-            const valid = parseID(peer);
-            if (valid) {
-                const res = client._entityCache.get(peer);
-                if (res) {
-                    return res;
-                }
-            }
-        }
-        if (
-            typeof peer === "number" ||
-            typeof peer === "bigint" ||
-            bigInt.isInstance(peer)
-        ) {
-            const res = client._entityCache.get(peer.toString());
-            if (res) {
-                return res;
-            }
-        }
-        // unionId("Peer") == crc32(b'Peer')
-        if (
-            typeof peer == "object" &&
-            !bigInt.isInstance(peer) &&
-            peer.SUBCLASS_OF_ID === unionId("Peer")
-        ) {
-            const res = client._entityCache.get(utils.getPeerId(peer));
-            if (res) {
-                return res;
-            }
-        }
-        // eslint-disable-next-line no-empty
-    } catch (e) {}
+    const known = findKnown(client, peer);
+    if (known) return known;
     // Then come known strings that take precedence
     if (typeof peer == "string") {
         if (["me", "this", "self"].includes(peer)) {
@@ -254,7 +232,6 @@ export async function getInputEntity(
         if (peer != undefined) {
             return await client.session.getInputEntity(peer);
         }
-        // eslint-disable-next-line no-empty
     } catch (e) {}
     // Only network left to try
     if (typeof peer === "string") {

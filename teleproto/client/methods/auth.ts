@@ -274,7 +274,7 @@ export async function signInUser(
     authParams: UserAuthParams
 ): Promise<Api.TypeUser> {
     try {
-        while (1) {
+        for (;;) {
             const request = await requestLoginCode(
                 client,
                 apiCredentials,
@@ -299,7 +299,6 @@ export async function signInUser(
         }
         throw err;
     }
-    return undefined!;
 }
 
 const RESTART_SIGN_IN_ERRORS = new Set([
@@ -462,7 +461,7 @@ async function setUpLoginEmail(
         );
     }
 
-    while (1) {
+    for (;;) {
         let sentEmailCode: SentEmailCodeResult;
         try {
             const email = await authParams.emailAddress();
@@ -485,7 +484,7 @@ async function setUpLoginEmail(
             continue;
         }
 
-        while (1) {
+        for (;;) {
             try {
                 const verification = await authParams.emailVerification({
                     googleSigninAllowed: type.googleSigninAllowed,
@@ -514,7 +513,6 @@ async function setUpLoginEmail(
             }
         }
     }
-    return undefined;
 }
 
 async function signInWithEmailCode(
@@ -533,7 +531,7 @@ async function signInWithEmailCode(
         );
     }
 
-    while (1) {
+    for (;;) {
         try {
             const verification = await authParams.emailVerification({
                 googleSigninAllowed: type.googleSigninAllowed,
@@ -563,7 +561,6 @@ async function signInWithEmailCode(
             }
         }
     }
-    return undefined;
 }
 
 async function signInWithPhoneCode(
@@ -591,7 +588,7 @@ async function signInWithPhoneCode(
         return info;
     };
 
-    while (1) {
+    for (;;) {
         try {
             const info = toSentCodeInfo(current, resend);
             let phoneCode: string;
@@ -642,7 +639,6 @@ async function signInWithPhoneCode(
             }
         }
     }
-    return undefined;
 }
 
 async function finishAuthorization(
@@ -668,7 +664,7 @@ async function finishAuthorization(
         }
     }
 
-    while (1) {
+    for (;;) {
         try {
             const [firstName, lastName] = await authParams.firstAndLastNames();
             if (!firstName) {
@@ -708,7 +704,6 @@ async function finishAuthorization(
             }
         }
     }
-    return undefined;
 }
 
 function qrAbortError(): Error {
@@ -741,7 +736,7 @@ export async function signInUserWithQrCode(
         const request = new Api.auth.ExportLoginToken({ apiId: Number(apiId), apiHash, exceptIds: [] });
         const result = await unlessAborted(client.invoke(request));
         if (!(result instanceof Api.auth.LoginTokenMigrateTo)) return result;
-        await client._switchDC(result.dcId);
+        await unlessAborted(client._switchDC(result.dcId));
         return client.invoke(new Api.auth.ImportLoginToken({ token: result.token }));
     };
 
@@ -1036,16 +1031,12 @@ export async function signInWithPassword(
     apiCredentials: ApiCredentials,
     authParams: UserPasswordAuthParams
 ): Promise<Api.TypeUser> {
-    let emptyPassword = false;
-    while (1) {
+    for (;;) {
         try {
             const passwordSrpResult = await client.invoke(
                 new Api.account.GetPassword()
             );
-            if (!authParams.password) {
-                emptyPassword = true;
-                break;
-            }
+            if (!authParams.password) break;
 
             const password = await authParams.password(passwordSrpResult.hint);
             if (!password) {
@@ -1071,10 +1062,7 @@ export async function signInWithPassword(
             await beforeRetry(client, err);
         }
     }
-    if (emptyPassword) {
-        throw new Error("Account has 2FA enabled.");
-    }
-    return undefined!; // Never reached (TypeScript fix)
+    throw new Error("Account has 2FA enabled.");
 }
 
 /** @hidden */

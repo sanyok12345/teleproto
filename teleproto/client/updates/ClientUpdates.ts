@@ -6,12 +6,13 @@ import type { EventBuilder } from "../../events/common";
 import { _intoIdSet } from "../../events/common";
 import { Album, type AlbumEvent } from "../../events/Album";
 import { isArrayLike } from "../../Helpers";
-import { events } from "../../platform";
 import type { UpdateState, ChannelPollingState } from "./UpdateManager";
 import { UpdateConnectionState } from "../../network";
 import { UpdateContext, type WithUpdateContext } from "./UpdateContext";
 import type { UpdateGap } from "./UpdateGap";
-import { peerIdOf } from "./updateKinds";
+import { ChannelWatch } from "./ChannelWatch";
+import { buildEvent } from "./buildEvent";
+import { messageOfShort, peerIdOf, senderOfShort } from "./updateKinds";
 
 const LOST_AUTHORIZATION = new Set([
     "AUTH_KEY_UNREGISTERED", "AUTH_KEY_INVALID", "AUTH_KEY_DUPLICATED",
@@ -72,17 +73,6 @@ export type UpdateOf<Name extends UpdateName> = WithUpdateContext<
     Name extends keyof UpdateByName ? UpdateByName[Name] : Name extends "gap" ? UpdateGap : UpdateConnectionState
 >;
 
-interface WatchEntry {
-    chats: EntityLike[];
-    channels: Set<string>;
-    backfill: number;
-    stopped: boolean;
-    arming?: Promise<void>;
-    controller: AbortController;
-    retryTimer?: ReturnType<typeof setTimeout>;
-    retryDelay: number;
-}
-
 /** Options of {@link ClientUpdates.watch}. */
 export interface WatchOptions {
     /** Receives matching updates independently of the middleware chain. Defaults to false. */
@@ -138,31 +128,8 @@ function expandShortMessage(
         update instanceof Api.UpdateShortMessage ||
         update instanceof Api.UpdateShortChatMessage;
     if (!short) return undefined;
-    const peerId =
-        update instanceof Api.UpdateShortMessage
-            ? new Api.PeerUser({ userId: update.userId })
-            : new Api.PeerChat({ chatId: update.chatId });
-    const fromUser =
-        update instanceof Api.UpdateShortMessage ? update.userId : update.fromId;
     return new Api.UpdateNewMessage({
-        message: new Api.Message({
-            out: update.out,
-            mentioned: update.mentioned,
-            mediaUnread: update.mediaUnread,
-            silent: update.silent,
-            id: update.id,
-            peerId,
-            fromId: new Api.PeerUser({
-                userId: update.out && selfId ? selfId : fromUser,
-            }),
-            message: update.message,
-            date: update.date,
-            fwdFrom: update.fwdFrom,
-            viaBotId: update.viaBotId,
-            replyTo: update.replyTo,
-            entities: update.entities,
-            ttlPeriod: update.ttlPeriod,
-        }),
+        message: messageOfShort(update, selfId ?? senderOfShort(update)),
         pts: update.pts,
         ptsCount: update.ptsCount,
     });
@@ -216,7 +183,7 @@ export class ClientUpdates {
     private readonly chain: UpdateMiddleware[] = [];
     private readonly independent = new Set<UpdateMiddleware>();
     private readonly registrations = new Map<UpdateMiddleware, UpdateMiddleware[]>();
-    private readonly watches = new Set<WatchEntry>();
+    private readonly watches = new Set<ChannelWatch>();
     private onError?: (error: Error, update?: AnyUpdate) => unknown;
     private blockedAuthorization?: Error;
 
@@ -244,6 +211,7 @@ export class ClientUpdates {
             throw new TypeError("Update middleware must be a function");
         }
         this.chain.push(middleware as UpdateMiddleware);
+        this.client._updateDispatcher.handlerAdded();
         return () => this.remove(middleware as UpdateMiddleware);
     }
 
@@ -366,138 +334,30 @@ export class ClientUpdates {
         const wanted = isArrayLike(chats)
             ? (chats as EntityLike[])
             : [chats as EntityLike];
-        let offHandler: Unsubscribe | undefined;
-        if (handler) {
-            const events = options.events ?? ["newMessage", "newChannelMessage"];
-            offHandler =
-                typeof events === "string" || Array.isArray(events)
-                    ? this.on(events as UpdateName[], handler as UpdateMiddleware, {
-                        chats: wanted,
-                        func: options.func,
-                        independent: options.independent,
-                    })
-                    : this.on(events, handler as UpdateMiddleware, {
-                        chats: wanted,
-                        func: options.func,
-                        independent: options.independent,
-                    });
-        }
-
-        const entry: WatchEntry = {
-            chats: wanted,
-            channels: new Set(),
-            backfill,
-            stopped: false,
-            controller: watchController(),
-            retryDelay: 1000,
-        };
-        this.watches.add(entry);
-        void this.arm(entry);
+        const events = options.events ?? ["newMessage", "newChannelMessage"];
+        const { func, independent } = options;
+        const offHandler = handler && this.on(events as UpdateName[], handler as UpdateMiddleware, { chats: wanted, func, independent });
+        const watch = new ChannelWatch(this.client, wanted, backfill, (error) => this.reportError(error));
+        this.watches.add(watch);
+        void watch.start();
 
         return () => {
-            if (entry.stopped) return;
-            entry.stopped = true;
-            this.watches.delete(entry);
+            if (!this.watches.delete(watch)) return;
             offHandler?.();
-            entry.controller.abort();
-            if (entry.retryTimer) clearTimeout(entry.retryTimer);
-            entry.channels.clear();
+            watch.stop();
         };
-    }
-
-    private async arm(entry: WatchEntry): Promise<void> {
-        if (entry.stopped || entry.arming || this.blockedAuthorization || !this.client.updateManager.isRunning) return;
-        const controller = entry.controller;
-        const active = () => !controller.signal.aborted && !entry.stopped;
-        const task = (async () => {
-            await this.client._connectedDeferred.promise;
-            if (!active() || !this.client.updateManager.isRunning) return;
-            let retry = false;
-            const pending: Promise<void>[] = [];
-            const pendingChannels = new Set<string>();
-            const failed = async (error: unknown) => {
-                if (!active()) return;
-                if (this._suspendAuthorization(error)) return;
-                const code = (error as { errorMessage?: string }).errorMessage;
-                retry ||= !(error instanceof TypeError || error instanceof RangeError) &&
-                    !["CHANNEL_PRIVATE", "CHANNEL_INVALID", "USERNAME_INVALID", "USERNAME_NOT_OCCUPIED", "PEER_ID_INVALID"].includes(code ?? "");
-                await this.reportError(error as Error, undefined);
-            };
-            const inputs: Api.InputPeerChannel[] = [];
-            for (const chat of entry.chats) {
-                if (!active()) return;
-                try {
-                    const input = await this.client.getInputEntity(chat);
-                    if (input instanceof Api.InputPeerChannel) inputs.push(input);
-                } catch (error) {
-                    await failed(error);
-                }
-            }
-            if (!active()) return;
-            for (const input of inputs) {
-                const channelId = input.channelId.toString();
-                if (entry.channels.has(channelId) || pendingChannels.has(channelId)) continue;
-                pendingChannels.add(channelId);
-                const subscription = this.client.updateManager.watchChannel(
-                    channelId,
-                    new Api.InputChannel({
-                        channelId: input.channelId,
-                        accessHash: input.accessHash,
-                    }),
-                    controller.signal,
-                    { backfill: entry.backfill },
-                );
-                pending.push(subscription.then(() => {
-                    if (active()) entry.channels.add(channelId);
-                }).catch(failed));
-            }
-            await Promise.all(pending);
-            if (retry && active()) {
-                entry.retryTimer = setTimeout(() => {
-                    entry.retryTimer = undefined;
-                    void this.arm(entry);
-                }, entry.retryDelay);
-                entry.retryTimer.unref?.();
-                entry.retryDelay = Math.min(entry.retryDelay * 2, 64000);
-            } else {
-                entry.retryDelay = 1000;
-            }
-        })();
-        entry.arming = task;
-        try {
-            await task;
-        } catch (error) {
-            this.client._log.error(`Error arming channel watch: ${error}`);
-        } finally {
-            if (entry.arming === task) entry.arming = undefined;
-        }
     }
 
     /** @hidden */
     _pause(): void {
-        for (const entry of this.watches) {
-            entry.controller.abort();
-            entry.controller = watchController();
-            entry.channels.clear();
-            entry.arming = undefined;
-            if (entry.retryTimer) clearTimeout(entry.retryTimer);
-            entry.retryTimer = undefined;
-        }
+        for (const watch of this.watches) watch.pause();
     }
 
     /** @hidden */
     _resume(): void {
         if (this.blockedAuthorization) return;
-        const alive = new Set(this.client.updateManager.watchedChannelIds());
-        for (const entry of this.watches) {
-            if (entry.stopped) continue;
-            for (const channelId of [...entry.channels]) {
-                if (!alive.has(channelId)) entry.channels.delete(channelId);
-            }
-            if (entry.retryTimer) clearTimeout(entry.retryTimer);
-            entry.retryTimer = undefined;
-            if (entry.channels.size < entry.chats.length) void this.arm(entry);
-        }
+        const watched = new Set(this.client.updateManager.watchedChannelIds());
+        for (const watch of this.watches) watch.resume(watched);
     }
 
     /** Permanent authorization error that suspended polling; cleared after successful authorization. */
@@ -559,12 +419,7 @@ export class ClientUpdates {
 
     /** @hidden */
     _destroy(): void {
-        for (const entry of this.watches) {
-            entry.stopped = true;
-            entry.controller.abort();
-            if (entry.retryTimer) clearTimeout(entry.retryTimer);
-            entry.channels.clear();
-        }
+        for (const watch of this.watches) watch.stop();
         this.watches.clear();
         this.chain.length = 0;
         this.independent.clear();
@@ -658,6 +513,7 @@ export class ClientUpdates {
         this.registrations.set(middleware, Array.isArray(handler) ? handler.slice() : [handler]);
         if (independent) {
             this.independent.add(middleware);
+            this.client._updateDispatcher.handlerAdded();
             return () => this.remove(middleware);
         }
         return this.use(middleware);
@@ -744,21 +600,8 @@ export class ClientUpdates {
                 await this.reportError(error as Error, update);
                 return next();
             }
-            builder.client = this.client;
-            const event = builder.build(
-                update,
-                builder instanceof Album ? handleAlbum : undefined,
-                this.client._selfInputPeer
-                    ? this.client._selfInputPeer.userId
-                    : undefined,
-            );
+            const event = buildEvent(this.client, builder, update, builder instanceof Album ? handleAlbum : undefined);
             if (!event) return next();
-            event._client = this.client;
-            if ("_eventName" in event) {
-                event.originalUpdate = update;
-                event._entities = update._entities ?? new Map();
-                event._setClient(this.client);
-            }
             await handle(event, update, next);
         };
     }
@@ -793,10 +636,4 @@ async function runChain(
         await handlers[index]!(update, () => run(index + 1));
     };
     await run(0);
-}
-
-function watchController(): AbortController {
-    const controller = new AbortController();
-    events.setMaxListeners(0, controller.signal);
-    return controller;
 }

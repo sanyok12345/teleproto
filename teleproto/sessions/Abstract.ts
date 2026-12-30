@@ -16,17 +16,6 @@ export interface StoredUpdateState {
 
 export abstract class Session {
     /**
-     * Creates a clone of this session file
-     * @param toInstance {Session|null}
-     * @returns {Session}
-     */
-
-    /* CONTEST
-    clone(toInstance = null) {
-        return toInstance || new this.constructor()
-    }*/
-
-    /**
      * Sets the information of the data center address and port that
      * the library should connect to, as well as the data center ID,
      * which is currently unused.
@@ -99,24 +88,6 @@ export abstract class Session {
      */
     abstract getInputEntity(key: EntityLike): Api.TypeInputPeer | Promise<Api.TypeInputPeer>;
 
-    /**
-     * Returns an ID of the takeout process initialized for this session,
-     * or `None` if there's no were any unfinished takeout requests.
-     */
-    /*CONTEST
-    get takeoutId() {
-        throw new Error('Not Implemented')
-    }
-    */
-    /**
-     * Sets the ID of the unfinished takeout process for this session.
-     * @param value
-     */
-    /*CONTEST
-    set takeoutId(value) {
-        throw new Error('Not Implemented')
-    }
-    */
     /**
      * Returns the update state saved by {@link setUpdateState}, if any.
      */

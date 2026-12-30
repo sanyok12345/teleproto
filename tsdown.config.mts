@@ -9,7 +9,6 @@ export default defineConfig({
     unbundle: true,
     fixedExtension: false,
     hash: false,
-    cjsDefault: false,
     dts: false,
     deps: { neverBundle: [/^#platform\//] },
     copy: [

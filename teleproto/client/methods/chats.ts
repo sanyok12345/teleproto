@@ -4,7 +4,6 @@ import type {
     Entity,
     EntityLike,
     FileLike,
-    ValueOf,
 } from "../../define";
 import { _fileToMedia } from "./uploads";
 import { _parseInviteHash } from "./inviteLinks";
@@ -24,115 +23,34 @@ import { getPeerId } from "../../Utils";
 
 const _MAX_PARTICIPANTS_CHUNK_SIZE = 200;
 const _MAX_ADMIN_LOG_CHUNK_SIZE = 100;
-const _MAX_PROFILE_PHOTO_CHUNK_SIZE = 100;
 
 export type UserWithParticipant = Api.User & {
     participant?: Api.TypeChannelParticipant | Api.TypeChatParticipant;
 };
 
-interface ChatActionInterface {
-    delay: number;
-    autoCancel: boolean;
-}
+const CHAT_ACTIONS = {
+    typing: () => new Api.SendMessageTypingAction(),
+    contact: () => new Api.SendMessageChooseContactAction(),
+    game: () => new Api.SendMessageGamePlayAction(),
+    location: () => new Api.SendMessageGeoLocationAction(),
 
-/**
- * Sends a chat action (e.g. "typing…") that repeats at a fixed interval until stopped.
- *
- * Supported action strings: `"typing"`, `"contact"`, `"game"`, `"location"`,
- * `"record-audio"` / `"record-voice"`, `"record-round"`, `"record-video"`,
- * `"audio"` / `"voice"` / `"song"`, `"round"`, `"video"`, `"photo"`,
- * `"document"` / `"file"`, `"cancel"`.
- * @internal
- */
-class _ChatAction {
-    static _str_mapping = {
-        typing: new Api.SendMessageTypingAction(),
-        contact: new Api.SendMessageChooseContactAction(),
-        game: new Api.SendMessageGamePlayAction(),
-        location: new Api.SendMessageGeoLocationAction(),
+    "record-audio": () => new Api.SendMessageRecordAudioAction(),
+    "record-voice": () => new Api.SendMessageRecordAudioAction(),
+    "record-round": () => new Api.SendMessageRecordRoundAction(),
+    "record-video": () => new Api.SendMessageRecordVideoAction(),
 
-        "record-audio": new Api.SendMessageRecordAudioAction(),
-        "record-voice": new Api.SendMessageRecordAudioAction(), //alias
-        "record-round": new Api.SendMessageRecordRoundAction(),
-        "record-video": new Api.SendMessageRecordVideoAction(),
+    audio: () => new Api.SendMessageUploadAudioAction({ progress: 1 }),
+    voice: () => new Api.SendMessageUploadAudioAction({ progress: 1 }),
+    song: () => new Api.SendMessageUploadAudioAction({ progress: 1 }),
+    round: () => new Api.SendMessageUploadRoundAction({ progress: 1 }),
+    video: () => new Api.SendMessageUploadVideoAction({ progress: 1 }),
 
-        audio: new Api.SendMessageUploadAudioAction({ progress: 1 }),
-        voice: new Api.SendMessageUploadAudioAction({ progress: 1 }), // alias
-        song: new Api.SendMessageUploadAudioAction({ progress: 1 }), // alias
-        round: new Api.SendMessageUploadRoundAction({ progress: 1 }),
-        video: new Api.SendMessageUploadVideoAction({ progress: 1 }),
+    photo: () => new Api.SendMessageUploadPhotoAction({ progress: 1 }),
+    document: () => new Api.SendMessageUploadDocumentAction({ progress: 1 }),
+    file: () => new Api.SendMessageUploadDocumentAction({ progress: 1 }),
 
-        photo: new Api.SendMessageUploadPhotoAction({ progress: 1 }),
-        document: new Api.SendMessageUploadDocumentAction({ progress: 1 }),
-        file: new Api.SendMessageUploadDocumentAction({ progress: 1 }), // alias
-
-        cancel: new Api.SendMessageCancelAction(),
-    };
-
-    private _client: TelegramClient;
-    private readonly _chat: EntityLike;
-    private readonly _action: ValueOf<typeof _ChatAction._str_mapping>;
-    private readonly _delay: number;
-    private readonly autoCancel: boolean;
-    private _request?: Api.AnyRequest;
-    private _task: null;
-    private _running: boolean;
-
-    constructor(
-        client: TelegramClient,
-        chat: EntityLike,
-        action: ValueOf<typeof _ChatAction._str_mapping>,
-        params: ChatActionInterface = {
-            delay: 4,
-            autoCancel: true,
-        }
-    ) {
-        this._client = client;
-        this._chat = chat;
-        this._action = action;
-        this._delay = params.delay;
-        this.autoCancel = params.autoCancel;
-        this._request = undefined;
-        this._task = null;
-        this._running = false;
-    }
-
-    async start() {
-        this._request = new Api.messages.SetTyping({
-            peer: this._chat,
-            action: this._action,
-        });
-        this._running = true;
-        this._update();
-    }
-
-    async stop() {
-        this._running = false;
-        if (this.autoCancel) {
-            await this._client.invoke(
-                new Api.messages.SetTyping({
-                    peer: this._chat,
-                    action: new Api.SendMessageCancelAction(),
-                })
-            );
-        }
-    }
-
-    async _update() {
-        while (this._running) {
-            if (this._request != undefined) {
-                await this._client.invoke(this._request);
-            }
-            await sleep(this._delay * 1000);
-        }
-    }
-
-    progress(current: number, total: number) {
-        if ("progress" in this._action) {
-            this._action.progress = 100 * Math.round(current / total);
-        }
-    }
-}
+    cancel: () => new Api.SendMessageCancelAction(),
+};
 
 interface ParticipantsIterInterface {
     entity: EntityLike;
@@ -1013,7 +931,7 @@ export async function editPeerFolders(
 // endregion
 
 /** Chat action names accepted by {@link TelegramClient.setTyping}. */
-export type ChatActionType = keyof typeof _ChatAction._str_mapping;
+export type ChatActionType = keyof typeof CHAT_ACTIONS;
 
 /** @hidden */
 export async function setTyping(
@@ -1023,15 +941,8 @@ export async function setTyping(
     params: { topMsgId?: number } = {}
 ): Promise<boolean> {
     const peer = await client.getInputEntity(entity);
-    let resolved: Api.TypeSendMessageAction;
-    if (typeof action === "string") {
-        resolved = _ChatAction._str_mapping[action];
-        if (!resolved) {
-            throw new Error(`Unknown chat action: ${action}`);
-        }
-    } else {
-        resolved = action;
-    }
+    const resolved = typeof action === "string" ? CHAT_ACTIONS[action]?.() : action;
+    if (!resolved) throw new Error(`Unknown chat action: ${action}`);
     return client.invoke(
         new Api.messages.SetTyping({
             peer: peer,

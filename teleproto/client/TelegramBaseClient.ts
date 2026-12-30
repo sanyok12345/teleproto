@@ -21,10 +21,10 @@ import { Session as MTProtoSender, type ConnectionBreakReason, type SenderTempBi
 import { DcStateRegistry } from "../network/dc/DcState";
 import { SessionPool } from "../network/dc/SessionPool";
 import type { SessionLease } from "../network/dc/SessionPool";
-import { DC_PORT, DcAddressBook, isTestDcAddress, type DcAddress } from "../network/dc/DcAddressBook";
+import type { ConnectThrottle } from "../network/session/ConnectThrottle";
+import { DcAddressBook, isTestDcAddress, type DcAddress } from "../network/dc/DcAddressBook";
 import { serverDcId } from "../network/dc/dcId";
 import { FileTransfers, type TransferBalance } from "./files/FileTransfers";
-import { LAYER } from "../tl/runtime/Registry";
 import { LogLevel } from "../extensions/Logger";
 import Deferred from "../extensions/Deferred";
 import { UpdateManager } from "./updates/UpdateManager";
@@ -277,7 +277,10 @@ export interface TelegramClientParams {
     downloadPool?: DownloadPoolOptions;
     /** Channel polling fallback in milliseconds when Telegram omits timeout. Defaults to 1000. */
     channelPollInterval?: number;
-    /** Minimum spacing in milliseconds between scheduled channel RPCs. Defaults to 250; not a Telegram rate guarantee. */
+    /**
+     * Minimum spacing in milliseconds between scheduled channel RPCs. Defaults to 250; not a Telegram rate guarantee.
+     * Missed updates of channels are fetched without it, unless Telegram asked to slow down.
+     */
     channelPollRequestInterval?: number;
     /** Maximum concurrent scheduled channel RPCs. Defaults to 10. More watched channels increase polling latency. */
     channelPollConcurrency?: number;
@@ -319,7 +322,6 @@ const clientParamsDefault = {
     channelPollRequestInterval: 250,
     channelPollConcurrency: 10,
     channelGapBackfill: 0,
-    _securityChecks: true,
 };
 
 export abstract class TelegramBaseClient<S extends Session = Session> {
@@ -791,7 +793,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             loggers: this._log,
             socket: this._transport.socket,
             keepAliveInterval: this._keepAliveInterval,
-            testServers: this._testServers,
+            testServers: isTestDcAddress(address.ipAddress) ?? this._testServers,
         });
     }
 
@@ -824,7 +826,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             if (sender.userDisconnected) throw new Error("Connection attempt cancelled");
             return sender.connect(to);
         };
-        const media = mediaCluster && !!sender.authKey.getKey();
+        const media = mediaCluster && !!this._dcenters.get(dcId).authKey.getKey();
         try {
             if (!connection && this._addresses.isCdn(dcId)) {
                 await this._ensureCdnKeys();
@@ -968,7 +970,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         authKey?: AuthKey,
         autoReconnect = true,
         tempBinding?: SenderTempBinding,
-        nextAddress?: (error: unknown) => DcAddress
+        nextAddress?: (error: unknown) => DcAddress,
+        throttle?: ConnectThrottle
     ): MTProtoSender {
         const dc = this._dcenters.get(dcId);
         return new MTProtoSender(authKey ?? this.session.getAuthKey(dcId), {
@@ -984,6 +987,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             authKeyCallback: this._authKeyCallback.bind(this),
             onConnectionBreak: onBreak,
             dcenter: dc,
+            throttle,
             nextConnection: nextAddress && ((failed, error) => {
                 this._addresses.countFailure({ ipAddress: failed.ip, port: failed.port });
                 return this._createConnection(nextAddress(error));

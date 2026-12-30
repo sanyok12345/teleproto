@@ -567,7 +567,6 @@
     "devDependencies": {
         "@types/mime": "^3.0.4",
         "@types/node": "^22.15.18",
-        "@types/write-file-atomic": "^4.0.3",
         "ts-node": "^9.1.1",
         "tsdown": "^0.23.4",
         "typedoc": "^0.28.7",
@@ -579,7 +578,6 @@
         "buffer": "^6.0.3",
         "cifrante": "0.8.1",
         "mime": "^3.0.0",
-        "socks": "^2.8.0",
-        "write-file-atomic": "^5.0.1"
+        "socks": "^2.8.0"
     }
 }

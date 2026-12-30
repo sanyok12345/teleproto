@@ -83,6 +83,61 @@ test("a name that could not be looked up offline is looked up at the next update
     expect([seen.mock.calls.length, resolved.length]).toEqual([1, 2]);
 });
 
+test("a lookup that says nothing about the name is repeated with the next update", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const troubles = [{ code: 401 }, { code: 500 }];
+    const { client, resolved } = listening({
+        news: () => {
+            const trouble = troubles.shift();
+            if (trouble) throw Object.assign(new Error("not now"), trouble);
+            return found(7)();
+        },
+    });
+    const seen = vi.fn();
+    client.addEventHandler(seen, new NewMessage({ chats: ["news"] }));
+    for (let update = 1; update <= 4; update++) await client.updates.dispatch(post(7));
+    expect([seen.mock.calls.length, resolved.length]).toEqual([2, 3]);
+});
+
+test("a lookup without an answer does not silence the handler for ever", async () => {
+    vi.useFakeTimers({ now: 0 });
+    let asked = 0;
+    const { client } = listening({ news: () => (++asked === 1 ? new Promise(() => {}) : found(7)()) });
+    const seen = vi.fn();
+    client.addEventHandler(seen, new NewMessage({ chats: ["news"] }));
+    void client.updates.dispatch(post(7));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await client.updates.dispatch(post(7));
+    expect([seen.mock.calls.length, asked]).toEqual([1, 2]);
+});
+
+test("a chat that becomes known while its name cannot be asked for is heard at once", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const refused = () => {
+        throw Object.assign(new Error("wait"), { code: 420, seconds: 3600 });
+    };
+    for (const answer of [refused, () => new Promise(() => {})]) {
+        const { client, resolved } = listening({ news: answer });
+        const seen = vi.fn();
+        client.addEventHandler(seen, new NewMessage({ chats: ["news"] }));
+        void client.updates.dispatch(post(8));
+        await vi.advanceTimersByTimeAsync(1000);
+        client.session.processEntities([Object.assign(channel(7), { username: "news" })]);
+        await client.updates.dispatch(post(7));
+        expect([seen.mock.calls.length, resolved.length]).toEqual([1, 1]);
+    }
+});
+
+test("a filter for the own chat does not take a contact called me", async () => {
+    const { client } = listening();
+    client.session.processEntities([new Api.User({ id: bigInt(9), accessHash: bigInt(1), firstName: "me" })]);
+    const seen = vi.fn();
+    client.addEventHandler(seen, new NewMessage({ chats: ["me"] }));
+    const own = (id: number) => new Api.UpdateNewMessage({ message: new Api.Message({ id, peerId: new Api.PeerUser({ userId: bigInt(1) }), date: 1, message: "" }), pts: id, ptsCount: 1 });
+    await Promise.all([1, 2, 3].map((id) => client.updates.dispatch(own(id))));
+    expect(seen).toHaveBeenCalledTimes(3);
+});
+
 test("a filter takes entities and numbers of any kind", async () => {
     const { client, resolved } = listening();
     const foreign = { toString: () => "-1000000000007" };

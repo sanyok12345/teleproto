@@ -128,7 +128,12 @@ export class FileTransfers {
             : this.appNumber("upload_max_fileparts_default", DEFAULT_MAX_FILE_PARTS);
     }
 
-    async acquireDownload(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<DownloadPlace> {
+    async acquireDownload(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<() => void> {
+        const place = await this.takeDownloadPlace(dcId, size, signal);
+        return () => place.give();
+    }
+
+    async takeDownloadPlace(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<DownloadPlace> {
         const large = size !== undefined && size > SMALL_QUEUE_FILE_SIZE;
         const limit = large
             ? await this.appNumber("large_queue_max_active_operations_count", DEFAULT_LARGE_QUEUE)

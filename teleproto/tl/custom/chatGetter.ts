@@ -2,7 +2,6 @@ import type { Entity, EntityLike } from "../../define";
 import type { TelegramClient } from "../../client/TelegramClient";
 import { getMarkedId, getPeerId } from "../../Utils";
 import { Api } from "../api";
-import { returnBigInt } from "../../Helpers";
 
 export interface ChatGetterConstructorParams {
     chatPeer?: EntityLike;
@@ -53,7 +52,7 @@ export class ChatGetter {
     get inputChat() {
         if (!this._inputChat && this._chatPeer && this._client) {
             try {
-                this._inputChat = this._client._entityCache.get(
+                this._inputChat = this._client._entityCache.getMarked(
                     getPeerId(this._chatPeer)
                 );
             } catch (e) {}

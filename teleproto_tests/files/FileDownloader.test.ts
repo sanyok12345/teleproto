@@ -50,6 +50,17 @@ test("a target that takes parts in any order does not wait", async () => {
     expect(offsets.size).toBe(200);
 });
 
+test("the hashes of a file are asked for at its data center", async () => {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    const file = new Api.upload.File({ type: new Api.storage.FileUnknown(), mtime: 1, bytes: Buffer.alloc(1000) });
+    Object.assign(client, { _getAppConfig: async () => ({}) });
+    vi.spyOn(client._files, "run").mockResolvedValue(file as never);
+    const wrong = new Api.FileHash({ offset: bigInt(0), limit: 1000, hash: Buffer.alloc(32) });
+    const invoke = vi.spyOn(client, "invoke").mockResolvedValue([wrong] as never);
+    await expect(client.downloadFile(location, { dcId: 4, fileSize: bigInt(1000), verifyHashes: true })).rejects.toThrow("hash mismatch");
+    expect(invoke.mock.calls.map(([request, dcId]) => [request.className, dcId])).toEqual([["upload.GetFileHashes", 4]]);
+});
+
 test("an iterator left after its last part does not hold a place in the queue", async () => {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
     const file = new Api.upload.File({ type: new Api.storage.FileUnknown(), mtime: 1, bytes: part.subarray(0, 4096) });

@@ -5,7 +5,6 @@ import { InlineKeyboard, ReplyKeyboard } from "../../tl/custom/keyboard";
 import { MessageButton } from "../../tl/custom/messageButton";
 import { isArrayLike, unionId } from "../../Helpers";
 
-// ButtonMethods
 /**
  * Converts a flexible button input into a Telegram {@link Api.TypeReplyMarkup}.
  *

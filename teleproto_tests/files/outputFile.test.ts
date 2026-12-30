@@ -60,7 +60,7 @@ test("a stream destroyed by the application ends the download", async () => {
 
 test("a stream is closed when its download never begins", async () => {
     const { client, download } = serving();
-    const places = await Promise.all(Array.from({ length: 5 }, () => client._files.acquireDownload(2, 1)));
+    const releases = await Promise.all(Array.from({ length: 5 }, () => client._files.acquireDownload(2, 1)));
     const controller = new AbortController();
     const streams = ["early", "queued"].map((name) => createWriteStream(join(home, name)));
     const early = expect(download({ outputFile: streams[0], signal: AbortSignal.abort() })).rejects.toThrow("Media operation aborted");
@@ -69,7 +69,7 @@ test("a stream is closed when its download never begins", async () => {
     controller.abort();
     await queued;
     expect(streams.map(({ destroyed }) => destroyed)).toEqual([true, true]);
-    for (const place of places) place.give();
+    for (const release of releases) release();
 });
 
 test("a wrong part size takes no place and creates no file", async () => {
@@ -78,7 +78,7 @@ test("a wrong part size takes no place and creates no file", async () => {
         await expect(download({ partSizeKb: 3, outputFile: join(home, "file.bin") })).rejects.toThrow("partSizeKb must be a multiple of 4");
     }
     expect(existsSync(join(home, "file.bin"))).toBe(false);
-    (await client._files.acquireDownload(2, 1)).give();
+    (await client._files.acquireDownload(2, 1))();
 });
 
 test("the other parts of a failed download are not repeated", async () => {

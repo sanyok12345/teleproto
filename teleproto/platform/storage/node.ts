@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { sync as writeFile } from "write-file-atomic";
+import { replaceFile } from "./replaceFile";
 import type { StorageArea } from "./types";
 
 function fileNames(key: string): string[] {
@@ -38,7 +38,7 @@ export function open(directory: string): StorageArea {
             }
             return null;
         },
-        set: (key, value, durable) => writeFile(pathsOf(key)[0], value, { encoding: "utf8", fsync: durable }),
+        set: (key, value, durable) => replaceFile(pathsOf(key)[0], value, durable),
         remove(key) {
             for (const path of pathsOf(key)) rmSync(path, { force: true });
         },

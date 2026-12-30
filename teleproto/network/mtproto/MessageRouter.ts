@@ -3,7 +3,7 @@ import { Api } from "../../tl";
 import { GZIPPacked, MessageContainer, RPCResult, TLMessage } from "../../tl/core";
 import { Reader } from "../../tl/binary/Reader";
 import type { Logger } from "../../extensions/Logger";
-import { BadMessageError, RPCMessageToError, type RPCError } from "../../errors";
+import { BadMessageError, RPCMessageToError, TypeNotFoundError, type RPCError } from "../../errors";
 import { unionId } from "../../Helpers";
 import type { SessionState } from "./SessionState";
 import type { PendingRequests } from "./PendingRequests";
@@ -15,6 +15,7 @@ const UPDATES_ID = unionId("Updates");
 const RESEND_CODES = new Set([16, 20]);
 const NEW_SESSION_CODES = new Set([17, 32, 33, 34, 35]);
 const INIT_ERRORS = new Set(["CONNECTION_NOT_INITED", "CONNECTION_LAYER_INVALID"]);
+const MAX_INIT_REFUSALS = 100;
 export const AUTH_LOST_ERRORS = new Set(["AUTH_KEY_UNREGISTERED", "SESSION_REVOKED", "SESSION_EXPIRED", "AUTH_KEY_INVALID"]);
 
 export interface RouterHost {
@@ -58,7 +59,9 @@ export class MessageRouter {
     route(message: TLMessage): void {
         if (message.seqNo & 1) this.host.ack(message.msgId);
         const body = message.obj;
-        if (body instanceof Error) {
+        if (isUpdates(body)) {
+            if (this.host.state.isNewUpdate(message.msgId)) this.host.update(body);
+        } else if (body instanceof Error) {
             this.host.unreadable(body);
         } else if (body instanceof MessageContainer) {
             for (const inner of body.messages) this.route(inner);
@@ -99,8 +102,6 @@ export class MessageRouter {
             this.host.stateInfo(body.reqMsgId, body.info);
         } else if (body instanceof Api.MsgsAllInfo) {
             return;
-        } else if (isUpdates(body)) {
-            if (this.host.state.isNewUpdate(message.msgId)) this.host.update(body);
         } else {
             this.host.log.warn(`Ignoring unexpected ${(body as { className?: string })?.className ?? typeof body}`);
         }
@@ -116,7 +117,8 @@ export class MessageRouter {
             const error = RPCMessageToError(result.error, state.request as Api.AnyRequest);
             if (INIT_ERRORS.has(error.errorMessage)) {
                 this.host.requireInit();
-                this.host.requeue([state]);
+                if (++state.initRefusals < MAX_INIT_REFUSALS) this.host.requeue([state]);
+                else state.reject(error);
                 return;
             }
             if (error.errorMessage === "AUTH_KEY_PERM_EMPTY" && this.host.tempKeyRejected()) {
@@ -134,6 +136,7 @@ export class MessageRouter {
             state.resolve(value);
         } catch (error) {
             this.host.log.error(`Failed to read result for ${state.request.className}`, error);
+            if (error instanceof TypeNotFoundError) this.host.requireInit();
             state.reject(error);
         }
     }
@@ -143,7 +146,10 @@ export class MessageRouter {
         const code = notice.errorCode;
         this.host.log.debug(`bad_msg_notification ${code} for ${notice.badMsgId}`);
         if (code === 16 || code === 17) this.host.state.updateTimeOffset(bigInt(serverMsgId));
-        if (RESEND_CODES.has(code)) {
+        const isBinding = states.some((state) => state.forcedMsgId);
+        if (isBinding && (RESEND_CODES.has(code) || NEW_SESSION_CODES.has(code))) {
+            this.host.tempKeyRejected();
+        } else if (RESEND_CODES.has(code)) {
             this.host.requeue(states);
         } else if (NEW_SESSION_CODES.has(code)) {
             this.host.requeue(states);

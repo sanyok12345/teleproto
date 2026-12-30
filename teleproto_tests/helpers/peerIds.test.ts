@@ -7,7 +7,7 @@ import { Api, type TelegramClient } from "../../teleproto";
 import { EntityCache } from "../../teleproto/entityCache";
 import { _intoIdSet } from "../../teleproto/events/common";
 import { MemorySession, StoreSession } from "../../teleproto/sessions";
-import { getPeer, getPeerId, resolveId } from "../../teleproto/Utils";
+import { _getEntityPair, getPeer, getPeerId, resolveId } from "../../teleproto/Utils";
 
 const user = (id: string) => new Api.PeerUser({ userId: bigInt(id) });
 const chat = (id: string) => new Api.PeerChat({ chatId: bigInt(id) });
@@ -109,4 +109,14 @@ test("reads the peers known only from a message", () => {
     const origin = { peer: new Api.InputPeerEmpty(), msgId: 1 };
     expect(getPeerId(new Api.InputPeerUserFromMessage({ ...origin, userId: bigInt(5) }))).toBe("5");
     expect(getPeerId(new Api.InputPeerChannelFromMessage({ ...origin, channelId: bigInt(5) }))).toBe("-1000000000005");
+});
+
+test("a message of an unknown person never leads to a chat or a channel with the same number", () => {
+    const cache = new EntityCache();
+    cache.add([new Api.InputPeerChat({ chatId: bigInt(7) }), new Api.InputPeerChannel({ channelId: bigInt(7), accessHash: bigInt(15) })]);
+    const peers = ["7", "-7", "-1000000000007"].map((mark) => _getEntityPair(mark, new Map(), cache)[1]?.className);
+    expect(peers).toEqual([undefined, "InputPeerChat", "InputPeerChannel"]);
+    const message = new Api.Message({ id: 1, peerId: user("7"), date: 1, message: "hi" });
+    message._finishInit({ _entityCache: cache } as TelegramClient, new Map());
+    expect([message.inputChat, message.inputSender]).toEqual([undefined, undefined]);
 });

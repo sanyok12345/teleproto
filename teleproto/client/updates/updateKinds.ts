@@ -21,29 +21,32 @@ export interface UpdateEnvelope {
     missed: boolean;
 }
 
+const COMMON_PTS_UPDATES = new Set<Api.TypeUpdate["className"]>([
+    "UpdateNewMessage",
+    "UpdateDeleteMessages",
+    "UpdateReadHistoryInbox",
+    "UpdateReadHistoryOutbox",
+    "UpdateWebPage",
+    "UpdateReadMessagesContents",
+    "UpdateEditMessage",
+    "UpdatePinnedMessages",
+    "UpdateMessageWidgetData",
+]);
+
+const CHANNEL_PTS_UPDATES = new Set<Api.TypeUpdate["className"]>([
+    "UpdateNewChannelMessage",
+    "UpdateEditChannelMessage",
+    "UpdateDeleteChannelMessages",
+    "UpdateChannelWebPage",
+    "UpdatePinnedChannelMessages",
+]);
+
 export function isCommonPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate {
-    return (
-        update instanceof Api.UpdateNewMessage ||
-        update instanceof Api.UpdateDeleteMessages ||
-        update instanceof Api.UpdateReadHistoryInbox ||
-        update instanceof Api.UpdateReadHistoryOutbox ||
-        update instanceof Api.UpdateWebPage ||
-        update instanceof Api.UpdateReadMessagesContents ||
-        update instanceof Api.UpdateEditMessage ||
-        update instanceof Api.UpdatePinnedMessages ||
-        update instanceof Api.UpdateMessageWidgetData ||
-        (update instanceof Api.UpdateFolderPeers && update.pts > 0)
-    );
+    return COMMON_PTS_UPDATES.has(update.className) || (update.className === "UpdateFolderPeers" && update.pts > 0);
 }
 
 export function isChannelPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate {
-    return (
-        update instanceof Api.UpdateNewChannelMessage ||
-        update instanceof Api.UpdateEditChannelMessage ||
-        update instanceof Api.UpdateDeleteChannelMessages ||
-        update instanceof Api.UpdateChannelWebPage ||
-        update instanceof Api.UpdatePinnedChannelMessages
-    );
+    return CHANNEL_PTS_UPDATES.has(update.className);
 }
 
 export function hasQts(update: Api.TypeUpdate): update is Api.TypeUpdate & { qts: number } {
@@ -141,8 +144,40 @@ export function collectEntities(users: Api.TypeUser[], chats: Api.TypeChat[]): E
     return entities;
 }
 
+type ShortMessage = Api.UpdateShortMessage | Api.UpdateShortChatMessage;
+
+export function senderOfShort(update: ShortMessage): bigInt.BigInteger {
+    return update instanceof Api.UpdateShortMessage ? update.userId : update.fromId;
+}
+
+export function messageOfShort(update: ShortMessage, selfId?: bigInt.BigInteger): Api.Message {
+    const isPrivate = update instanceof Api.UpdateShortMessage;
+    return new Api.Message({
+        out: update.out,
+        mentioned: update.mentioned,
+        mediaUnread: update.mediaUnread,
+        silent: update.silent,
+        id: update.id,
+        peerId: isPrivate ? new Api.PeerUser({ userId: update.userId }) : new Api.PeerChat({ chatId: update.chatId }),
+        fromId: new Api.PeerUser({ userId: update.out ? selfId! : senderOfShort(update) }),
+        message: update.message,
+        date: update.date,
+        fwdFrom: update.fwdFrom,
+        viaBotId: update.viaBotId,
+        replyTo: update.replyTo,
+        entities: update.entities,
+        ttlPeriod: update.ttlPeriod,
+    });
+}
+
 export function isMessage(message: Api.TypeMessage): message is Api.Message | Api.MessageService {
     return message instanceof Api.Message || message instanceof Api.MessageService;
+}
+
+export function newMessageIdOf(update: unknown): number | undefined {
+    if (update instanceof Api.UpdateShortSentMessage) return update.id;
+    const isNew = update instanceof Api.UpdateNewMessage || update instanceof Api.UpdateNewChannelMessage;
+    return isNew ? update.message.id : undefined;
 }
 
 export const ANSWER_DEADLINE_MS = 120_000;

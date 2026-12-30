@@ -1,11 +1,9 @@
 import type { EntityLike } from "../../define";
 import { Api } from "../../tl";
 import { InlineResults } from "../../tl/custom/inlineResults";
-import GetInlineBotResults = Api.messages.GetInlineBotResults;
 import type { TelegramClient } from "../TelegramClient";
 import { _parseMessageText, type ParseInterface } from "./messageParse";
 
-// BotMethods
 /** @hidden */
 export async function inlineQuery(
     client: TelegramClient,
@@ -21,7 +19,7 @@ export async function inlineQuery(
         peer = await client.getInputEntity(entity);
     }
     const result = await client.invoke(
-        new GetInlineBotResults({
+        new Api.messages.GetInlineBotResults({
             bot: bot,
             peer: peer,
             query: query,

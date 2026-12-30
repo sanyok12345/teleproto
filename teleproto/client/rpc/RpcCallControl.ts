@@ -1,3 +1,4 @@
+import { timers } from "../../platform";
 import type { Api } from "../../tl";
 import { untilAborted } from "../untilAborted";
 
@@ -51,6 +52,11 @@ export class RpcCallControl {
 
     wait<T>(promise: PromiseLike<T> | T): Promise<T> {
         return untilAborted(promise, this.controller?.signal);
+    }
+
+    async sleep(ms: number): Promise<void> {
+        const signal = this.controller?.signal;
+        await timers.sleep(ms, { signal }).catch(() => signal?.throwIfAborted());
     }
 
     dispose(): void {

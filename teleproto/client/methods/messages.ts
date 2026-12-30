@@ -1145,11 +1145,7 @@ export async function editMessage(
     let entities: Api.TypeMessageEntity[] | undefined;
     let inputMedia: Api.TypeInputMedia | undefined;
     if (file) {
-        const { fileHandle, media, image } = await _fileToMedia(client, {
-            file,
-            forceDocument,
-        });
-        inputMedia = media;
+        ({ media: inputMedia } = await _fileToMedia(client, { file, forceDocument }));
     }
     if (message instanceof Api.Message) {
         id = message.id;
@@ -1398,16 +1394,19 @@ export async function markAsRead(
     }
 }
 
+function messageIdOf(message: MessageIDLike): number {
+    const id = getMessageId(message);
+    if (id == undefined) throw new Error(`Cannot convert ${message} to a message ID`);
+    return id;
+}
+
 /** @hidden */
 export async function getCommentData(
     client: TelegramClient,
     entity: EntityLike,
     message: number | Api.Message
 ) {
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     const result = await client.api.messages.getDiscussionMessage({
         peer: entity,
         msgId,
@@ -1430,8 +1429,6 @@ export async function getCommentData(
         replyTo: relevantMessage.id,
     };
 }
-
-// TODO do the rest
 
 /** @hidden */
 export async function sendReaction(
@@ -1610,10 +1607,7 @@ async function _getMessagePoll(
     let msg: Api.Message | undefined =
         message instanceof Api.Message ? message : undefined;
     if (!msg || !(msg.media instanceof Api.MessageMediaPoll)) {
-        const id = utils.getMessageId(message);
-        if (id == undefined) {
-            throw new Error(`Cannot convert ${message} to a message ID`);
-        }
+        const id = messageIdOf(message);
         msg = (await getMessages(client, entity, { ids: id }))[0];
     }
     if (!msg || !(msg.media instanceof Api.MessageMediaPoll)) {
@@ -1630,10 +1624,7 @@ export async function vote(
     options: number | number[] | Buffer | Buffer[]
 ) {
     const peer = await client.getInputEntity(entity);
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     const list = Array.isArray(options) ? options : [options];
     let bytes: Buffer[];
     if (list.every((option) => typeof option === "number")) {
@@ -1664,10 +1655,7 @@ export async function closePoll(
     message: MessageIDLike
 ): Promise<Api.Poll> {
     const peer = await client.getInputEntity(entity);
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     const poll = await _getMessagePoll(client, peer, message);
     const request = new Api.messages.EditMessage({
         peer: peer,
@@ -2075,10 +2063,7 @@ export async function getOutboxReadDate(
     message: MessageIDLike
 ): Promise<Api.TypeOutboxReadDate> {
     const peer = await client.getInputEntity(entity);
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     return client.api.messages.getOutboxReadDate({
         peer: peer,
         msgId: msgId,
@@ -2092,10 +2077,7 @@ export async function getMessageReadParticipants(
     message: MessageIDLike
 ): Promise<Api.TypeReadParticipantDate[]> {
     const peer = await client.getInputEntity(entity);
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     return client.api.messages.getMessageReadParticipants({
         peer: peer,
         msgId: msgId,
@@ -2113,10 +2095,7 @@ export async function getRichMessage(
     message: MessageIDLike
 ): Promise<Api.Message | undefined> {
     const peer = await client.getInputEntity(entity);
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     const result = await client.api.messages.getRichMessage({
         peer: peer,
         id: msgId,
@@ -2140,10 +2119,7 @@ export async function getDiscussionMessage(
     message: MessageIDLike
 ): Promise<Api.Message | undefined> {
     const peer = await client.getInputEntity(entity);
-    const msgId = utils.getMessageId(message);
-    if (msgId == undefined) {
-        throw new Error(`Cannot convert ${message} to a message ID`);
-    }
+    const msgId = messageIdOf(message);
     const result = await client.api.messages.getDiscussionMessage({
         peer: peer,
         msgId: msgId,

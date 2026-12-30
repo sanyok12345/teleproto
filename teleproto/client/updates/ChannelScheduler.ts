@@ -3,6 +3,7 @@ const GAP_RECOVERY = 0.9;
 
 interface Job {
     channelId: string;
+    urgent: boolean;
     run: () => Promise<unknown>;
     resolve: (value: any) => void;
     reject: (error: unknown) => void;
@@ -22,6 +23,7 @@ export class ChannelScheduler {
     private running = false;
     private nextStartAt = 0;
     private pausedUntil = 0;
+    private flooded = false;
     private gap: number;
 
     constructor(
@@ -58,8 +60,10 @@ export class ChannelScheduler {
     }
 
     pause(milliseconds: number): void {
-        this.pausedUntil = Math.max(this.pausedUntil, Date.now() + milliseconds);
-        this.gap = Math.min(this.gap * 2, Math.max(this.interval, 1) * MAX_GAP_FACTOR);
+        const now = Date.now();
+        if (now >= this.pausedUntil) this.gap = Math.min(this.gap * 2, Math.max(this.interval, 1) * MAX_GAP_FACTOR);
+        this.flooded = true;
+        this.pausedUntil = Math.max(this.pausedUntil, now + milliseconds);
         this.pump();
     }
 
@@ -72,10 +76,10 @@ export class ChannelScheduler {
         };
     }
 
-    schedule<T>(channelId: string, run: () => Promise<T>): Promise<T> {
+    schedule<T>(channelId: string, run: () => Promise<T>, urgent = false): Promise<T> {
         if (!this.running) return Promise.reject(new ChannelPollCancelledError());
         return new Promise<T>((resolve, reject) => {
-            this.queue.push({ channelId, run, resolve, reject });
+            this.queue.push({ channelId, urgent, run, resolve, reject });
             this.pump();
         });
     }
@@ -84,11 +88,10 @@ export class ChannelScheduler {
         if (this.timer) clearTimeout(this.timer);
         this.timer = undefined;
         if (!this.running || !this.queue.length || this.active.size >= this.concurrency) return;
-        const index = this.queue.findIndex((job) =>
-            ![...this.active].some((active) => active.channelId === job.channelId),
-        );
+        const index = this.nextIndex();
         if (index < 0) return;
-        const delay = Math.max(this.nextStartAt, this.pausedUntil) - Date.now();
+        const isPaced = this.flooded || !this.queue[index].urgent;
+        const delay = Math.max(isPaced ? this.nextStartAt : 0, this.pausedUntil) - Date.now();
         if (delay > 0) {
             this.timer = setTimeout(() => {
                 this.timer = undefined;
@@ -107,8 +110,15 @@ export class ChannelScheduler {
             job.resolve(value);
         }, job.reject).finally(() => {
             this.active.delete(job);
+            if (!this.queue.length && !this.active.size) this.flooded = false;
             this.pump();
         });
         this.pump();
+    }
+
+    private nextIndex(): number {
+        const busy = new Set([...this.active].map(({ channelId }) => channelId));
+        const urgent = this.queue.findIndex((job) => job.urgent && !busy.has(job.channelId));
+        return urgent < 0 ? this.queue.findIndex((job) => !busy.has(job.channelId)) : urgent;
     }
 }

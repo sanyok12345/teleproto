@@ -1364,8 +1364,8 @@ export class CustomMessage extends SenderGetter {
                         if (!bot) throw new Error("No input sender");
                         return bot;
                     } else {
-                        const ent = this.client!._entityCache.get(
-                            this.viaBotId
+                        const ent = this.client!._entityCache.getMarked(
+                            this.viaBotId.toString()
                         );
                         if (!ent) throw new Error("No input sender");
                         return ent;
@@ -1374,8 +1374,6 @@ export class CustomMessage extends SenderGetter {
             }
         }
     }
-
-    // TODO fix this
 
     _documentByAttribute(kind: Function, condition?: Function) {
         const doc = this.document;

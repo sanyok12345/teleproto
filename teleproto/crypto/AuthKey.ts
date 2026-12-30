@@ -60,8 +60,6 @@ export class AuthKey {
         return this._key;
     }
 
-    // TODO : This doesn't really fit here, it's only used in authentication
-
     /**
      * Calculates the new nonce hash based on the current class fields' values
      * @param newNonce

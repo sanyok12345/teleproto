@@ -2,6 +2,8 @@ import type { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
 
 const PAUSE_MS = 30_000;
+const ANSWER_WAIT_MS = 10_000;
+const OWN_NAMES = ["me", "this", "self"];
 
 interface Lookup {
     task: Promise<Api.TypeInputPeer>;
@@ -10,19 +12,26 @@ interface Lookup {
 
 const lookups = new WeakMap<TelegramClient, Map<string, Lookup>>();
 
-export function lookUpChat(client: TelegramClient, name: string): Promise<Api.TypeInputPeer> {
+async function savedPeer(client: TelegramClient, name: string): Promise<Api.TypeInputPeer> {
+    return client.session.getInputEntity(name);
+}
+
+function pauseAfter({ code = 400, seconds = 0 }: { code?: number; seconds?: number }): number {
+    const isAboutName = code >= 400 && code < 500 && code !== 401;
+    return isAboutName ? Math.max(PAUSE_MS, seconds * 1000) : 0;
+}
+
+export async function lookUpChat(client: TelegramClient, name: string): Promise<Api.TypeInputPeer> {
+    if (OWN_NAMES.includes(name)) return client.getInputEntity(name);
     let names = lookups.get(client);
     if (!names) lookups.set(client, (names = new Map()));
     const last = names.get(name);
-    if (last && Date.now() < last.retryAt) return last.task;
-    const lookup: Lookup = { task: client.getInputEntity(name), retryAt: Infinity };
+    if (last && Date.now() < last.retryAt) return savedPeer(client, name).catch(() => last.task);
+    const lookup: Lookup = { task: client.getInputEntity(name), retryAt: Date.now() + ANSWER_WAIT_MS };
     names.set(name, lookup);
     lookup.task.then(
         () => names.delete(name),
-        (error) => {
-            const waitMs = ((error as { seconds?: number })?.seconds ?? 0) * 1000;
-            lookup.retryAt = client.connected ? Date.now() + Math.max(PAUSE_MS, waitMs) : 0;
-        }
+        (error) => (lookup.retryAt = client.connected ? Date.now() + pauseAfter(error) : 0)
     );
     return lookup.task;
 }

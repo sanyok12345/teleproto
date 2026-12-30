@@ -252,10 +252,6 @@ class PartParser {
         return this.resultText.length;
     }
 
-    get begin(): number {
-        return this.partBegin;
-    }
-
     take(entity: TextEntity): void {
         this.partEntities.push(withRange(entity, entity.offset - this.partBegin, entity.length));
     }

@@ -377,7 +377,7 @@ export class Session implements LinkHost, RouterHost {
         }
         if (this.authKey.getKey()) return;
         this.log.debug(`Creating ${temp ? "a temporary" : "an"} auth key for dc ${this.dcId}`);
-        const dc = temp?.dcParam ?? serverDcId(this.dcId, this.opts.client._testServers);
+        const dc = serverDcId(this.dcId, connection.testServers, !!temp && temp.dcParam < 0);
         const result = await doAuthentication(
             new PlainSender(connection, this.log),
             this.log,

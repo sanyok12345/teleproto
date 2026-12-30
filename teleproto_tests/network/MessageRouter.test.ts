@@ -98,3 +98,33 @@ test("a key that is not temporary is not replaced because of its request", async
     assert.equal(await refuse(401, "AUTH_KEY_PERM_EMPTY", 1), "waits");
     assert.equal(heard.requeued, 1);
 });
+
+test("a request whose init header is refused again and again is given back", async () => {
+    const { heard, refuse } = listener();
+    for (const message of ["CONNECTION_NOT_INITED", "CONNECTION_LAYER_INVALID"]) {
+        heard.requeued = 0;
+        assert.deepEqual([await refuse(400, message, 99), heard.requeued], ["waits", 99]);
+        assert.deepEqual([await refuse(400, message, 100), heard.requeued], [message, 198]);
+    }
+});
+
+test("the binding of a temporary key is not repeated under a refused message ID", () => {
+    const handled: string[] = [];
+    const answerTo = (errorCode: number, forcedMsgId?: bigInt.BigInteger) => {
+        const state = Object.assign(new RequestState(new Api.help.GetConfig()), { forcedMsgId });
+        const host = {
+            log: new Logger("none" as never),
+            state: { updateTimeOffset() {} },
+            pending: { takeMessage: () => [state] },
+            ack() {},
+            requeue: () => handled.push("again"),
+            restartSession: () => handled.push("new session"),
+            tempKeyRejected: () => handled.push("new key"),
+        } as unknown as RouterHost;
+        new MessageRouter(host).route(new TLMessage(bigInt(1), 1, new Api.BadMsgNotification({ badMsgId: bigInt(4), badMsgSeqno: 1, errorCode })));
+    };
+    for (const code of [16, 17]) answerTo(code, bigInt(4));
+    assert.deepEqual(handled.splice(0), ["new key", "new key"]);
+    for (const code of [16, 17]) answerTo(code);
+    assert.deepEqual(handled, ["again", "again", "new session"]);
+});

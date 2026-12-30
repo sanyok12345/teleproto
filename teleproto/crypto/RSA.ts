@@ -7,6 +7,7 @@ import {
     sha1,
 } from "../Helpers";
 import { Buffer, crypto } from "../platform";
+import { serializeBytes } from "../tl/binary/serialize";
 
 const PUBLIC_KEYS = [
     {
@@ -70,15 +71,9 @@ export async function encrypt(fingerprint: bigInt.BigInteger, data: Buffer): Pro
     return readBufferFromBigInt(encrypted, 256, false);
 }
 
-function tlBytes(data: Buffer): Buffer {
-    const header = data.length < 254 ? Buffer.from([data.length]) : Buffer.from([254, data.length & 255, (data.length >> 8) & 255, (data.length >> 16) & 255]);
-    const padding = (4 - ((header.length + data.length) % 4)) % 4;
-    return Buffer.concat([header, data, Buffer.alloc(padding)]);
-}
-
 export async function addServerKey(pem: string, keys = _serverKeys): Promise<bigInt.BigInteger> {
     const { n, e } = crypto.rsaPublicKey(pem);
-    const digest = await sha1(Buffer.concat([tlBytes(n), tlBytes(e)]));
+    const digest = await sha1(Buffer.concat([serializeBytes(n), serializeBytes(e)]));
     const fingerprint = readBigIntFromBuffer(digest.subarray(12, 20), true, true);
     keys.set(fingerprint.toString(), { n: readBigIntFromBuffer(n, false), e: readBigIntFromBuffer(e, false).toJSNumber() });
     return fingerprint;

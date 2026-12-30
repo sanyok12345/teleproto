@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { afterEach, expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
-import { SessionSlot, downloadDcId, type MTProtoSender } from "../../teleproto/network";
+import { SessionSlot, downloadDcId, uploadDcId, type MTProtoSender } from "../../teleproto/network";
 import { AuthKey } from "../../teleproto/crypto/AuthKey";
 import { _serverKeys } from "../../teleproto/crypto/RSA";
 import { UnknownServerKeyError } from "../../teleproto/network/mtproto/authKeyExchange";
@@ -104,6 +104,67 @@ test("every session at a data center has its own pauses and avoids a dead addres
     await vi.advanceTimersByTimeAsync(1000);
     expect(server.dialed.slice(3)).toEqual(["10.0.1.2:443", "10.0.1.2:443", "10.0.1.2:443"]);
     expect((await Promise.all(sessions)).every((session) => session.isConnected())).toBe(true);
+    await client.destroy();
+});
+
+test("downloads with temporary keys use the media address as well", async () => {
+    vi.useFakeTimers();
+    const server = new FakeServer();
+    const client = clientOf(server, { pfs: true });
+    client._log.setLevel("none" as never);
+    client._addresses.setOptions(config([{ id: 2, ip: "10.0.0.2" }, { id: 2, ip: "10.0.1.2", mediaOnly: true }]).dcOptions);
+    server.accept = () => new Promise(() => {});
+    for (const dcId of [downloadDcId(2, 0), uploadDcId(2, 0)]) client._network.getSession(dcId).ensureConnected().catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.dialed).toEqual(["10.0.1.2:443", "10.0.0.2:443"]);
+    await client.destroy();
+});
+
+test("a session that replaces one without a connection keeps its pauses until one connects", async () => {
+    vi.useFakeTimers();
+    const server = new FakeServer();
+    const client = clientOf(server, { connectionRetries: 1 });
+    client._log.setLevel("none" as never);
+    const startedAt = Date.now();
+    const seconds = () => Math.floor((Date.now() - startedAt) / 1000);
+    const dialedAt: number[] = [];
+    server.accept = () => {
+        dialedAt.push(seconds());
+        if (seconds() < 60) throw new Error("ECONNREFUSED");
+    };
+    const connect = () => client._network.getSession(downloadDcId(2, 0)).ensureConnected().catch(() => undefined);
+    const untilConnected = async () => {
+        while (!(await connect()));
+    };
+    const connecting = untilConnected();
+    await vi.advanceTimersByTimeAsync(70_000);
+    await connecting;
+    expect(dialedAt).toEqual([0, 1, 4, 8, 16, 32, 48, 64]);
+    client._network.removeSession(downloadDcId(2, 0));
+    const again = untilConnected();
+    await vi.advanceTimersByTimeAsync(1000);
+    await again;
+    expect(dialedAt).toHaveLength(9);
+    await client.destroy();
+});
+
+test("a client that was disconnected forgets the pauses of its sessions", async () => {
+    vi.useFakeTimers();
+    const server = new FakeServer();
+    const client = clientOf(server, { connectionRetries: 1 });
+    client._log.setLevel("none" as never);
+    server.accept = () => {
+        throw new Error("ECONNREFUSED");
+    };
+    const dialsWithin = async (ms: number) => {
+        const before = server.dialed.length;
+        client._network.getSession(downloadDcId(2, 0)).ensureConnected().catch(() => {});
+        await vi.advanceTimersByTimeAsync(ms);
+        return server.dialed.length - before;
+    };
+    expect([await dialsWithin(1000), await dialsWithin(3000), await dialsWithin(500)]).toEqual([2, 1, 0]);
+    await client.disconnect();
+    expect(await dialsWithin(1000)).toBe(1);
     await client.destroy();
 });
 

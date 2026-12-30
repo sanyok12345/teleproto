@@ -1,5 +1,5 @@
 import { EntityLike } from "../define";
-import { EventBuilder, EventCommon, EventCommonSender } from "./common";
+import { EventBuilder, EventCommonSender } from "./common";
 import { Api } from "../tl";
 import { returnBigInt, toSignedLittleBuffer } from "../Helpers";
 import type { TelegramClient } from "../client/TelegramClient";
@@ -194,11 +194,10 @@ export class CallbackQueryEvent extends EventCommonSender {
 
         this._inputSender = getInputPeer(this._chat);
         if (!this._inputSender.hasOwnProperty("accessHash")) {
-            try {
-                this._inputSender = this._client!._entityCache.get(
-                    this._senderId
-                );
-            } catch (e) {
+            this._inputSender = this._client!._entityCache.getMarked(
+                this._senderId!.toString()
+            );
+            if (!this._inputSender) {
                 const m = await this.getMessage();
                 if (m) {
                     this._sender = m._sender;

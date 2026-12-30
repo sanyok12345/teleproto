@@ -4,17 +4,6 @@ import { Api } from "../api";
 import { getReplyId } from "../../Utils";
 
 export class InlineResult {
-    private _ARTICLE = "article";
-    private _PHOTO = "photo";
-    private _GIF = "gif";
-    private _VIDEO = "video";
-    private _VIDEO_GIF = "mpeg4_gif";
-    private _AUDIO = "audio";
-    private _DOCUMENT = "document";
-    private _LOCATION = "location";
-    private _VENUE = "venue";
-    private _CONTACT = "contact";
-    private _GAME = "game";
     private readonly _entity: EntityLike | undefined;
     private readonly _queryId: Api.long | undefined;
     private readonly result: Api.TypeBotInlineResult;
@@ -96,19 +85,4 @@ export class InlineResult {
         });
         return await this._client.invoke(request);
     }
-
-    /*
-    async downloadMedia(file: FileLike,
-                        thumb?: number | Api.TypePhotoSize, processCallback?: ProgressCallback): Promise<string | Buffer> {
-        if (this.document || this.photo) {
-            return this._client.downloadMedia(
-                // I don't like this
-                this.document || this.photo,
-                file,
-                thumb,
-                processCallback
-            )
-        }
-        throw new Error("Inline result has no document or photo");
-    }*/
 }

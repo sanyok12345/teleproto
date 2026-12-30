@@ -52,6 +52,11 @@ interface Timing {
 
 type Outcome = ChannelOutcome | "drop";
 
+interface CallOptions {
+    poll?: boolean;
+    paced?: boolean;
+}
+
 export class ChannelUpdates {
     private readonly watched = new Map<string, number>();
     private readonly inputs = new Map<string, Api.TypeInputChannel>();
@@ -233,10 +238,7 @@ export class ChannelUpdates {
         if (!current()) return {};
         if (!input) {
             this.client._log.warn(`Cannot resolve channel ${channelId}, skipping its difference`);
-            const pts = this.box.channelPts(channelId);
-            if (!pts) return "drop";
-            this.box.resetChannel(channelId, pts);
-            return {};
+            return "drop";
         }
         if (!this.box.channelPts(channelId)) {
             const pts = await this.probePts(channelId, input);
@@ -260,7 +262,7 @@ export class ChannelUpdates {
                             force: true,
                         });
                     },
-                    true,
+                    { poll: true },
                 );
             } catch (error) {
                 if (!(error instanceof TypeNotFoundError) || !current()) throw error;
@@ -272,11 +274,6 @@ export class ChannelUpdates {
             }
             if (!current()) return {};
             timeoutS = diff.timeout;
-            if (!(diff instanceof Api.updates.ChannelDifferenceEmpty)) {
-                this.client._entityCache.add(diff);
-                await this.host.saveEntities(diff);
-                if (!current()) return {};
-            }
             const backfill = diff instanceof Api.updates.ChannelDifferenceTooLong
                 ? await this.backfill(channelId, input, diff, current)
                 : undefined;
@@ -327,12 +324,9 @@ export class ChannelUpdates {
                     maxId: 0,
                     minId: seen,
                     hash: bigInt.zero,
-                }));
+                }), { paced: true });
                 if (!current()) return undefined;
                 if (page instanceof Api.messages.MessagesNotModified) break;
-                this.client._entityCache.add(page);
-                await this.host.saveEntities(page);
-                if (!current()) return undefined;
                 const batch = page.messages.filter((message) => message.id > seen && message.id < offsetId);
                 result.messages.push(...batch);
                 result.users.push(...page.users);
@@ -370,16 +364,17 @@ export class ChannelUpdates {
         return this.client._bot ? DIFFERENCE_LIMIT_BOT : DIFFERENCE_LIMIT_USER;
     }
 
-    private invoke<R extends Api.AnyRequest>(channelId: string, create: () => R, poll = false): Promise<R["__response"]> {
+    private invoke<R extends Api.AnyRequest>(channelId: string, create: () => R, options: CallOptions = {}): Promise<R["__response"]> {
         const generation = this.host.generation();
-        return this.schedule(channelId, create, poll, generation).catch((error) => {
+        return this.schedule(channelId, create, options, generation).catch((error) => {
             if (!FLOOD_WAIT.test((error as { errorMessage?: string })?.errorMessage ?? "") || !this.host.isCurrent(generation)) throw error;
-            return this.invoke(channelId, create, poll);
+            return this.invoke(channelId, create, options);
         });
     }
 
-    private schedule<R extends Api.AnyRequest>(channelId: string, create: () => R, poll: boolean, generation: number): Promise<R["__response"]> {
+    private schedule<R extends Api.AnyRequest>(channelId: string, create: () => R, { poll, paced }: CallOptions, generation: number): Promise<R["__response"]> {
         const queuedAt = Date.now();
+        const isUrgent = !paced && this.box.isRecovering(channelId);
         return this.scheduler.schedule(channelId, async () => {
             if (!this.host.isCurrent(generation)) throw new ChannelPollCancelledError();
             if (this.client.updates.authorizationError) throw this.client.updates.authorizationError;
@@ -404,7 +399,7 @@ export class ChannelUpdates {
             } finally {
                 this.requests.delete(request);
             }
-        });
+        }, isUrgent);
     }
 
     private async readStart(channelId: string, inputChannel: Api.TypeInputChannel): Promise<{ pts: number; topMessageId?: number }> {
@@ -443,8 +438,6 @@ export class ChannelUpdates {
                         })),
                     });
                 });
-                this.client._entityCache.add(result);
-                await this.host.saveEntities(result);
                 for (const dialog of result.dialogs) {
                     if (dialog instanceof Api.Dialog && dialog.peer instanceof Api.PeerChannel) {
                         found.set(dialog.peer.channelId.toString(), dialog);
@@ -479,7 +472,6 @@ export class ChannelUpdates {
                         force: true,
                     }),
             );
-            this.client._entityCache.add(diff);
             if (diff instanceof Api.updates.ChannelDifferenceTooLong) {
                 return diff.dialog instanceof Api.Dialog && diff.dialog.pts ? diff.dialog.pts : pts;
             }
@@ -524,7 +516,7 @@ export class ChannelUpdates {
         this.timing.delete(channelId);
         this.retryDelays.delete(channelId);
         this.scheduler.cancel(channelId);
-        this.box.forgetChannel(channelId);
+        this.host.deliver(this.box.forgetChannel(channelId));
         this.host.saveState();
     }
 }

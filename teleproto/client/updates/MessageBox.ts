@@ -14,6 +14,7 @@ import {
     isMessage,
     isSequenced,
     isStateful,
+    newMessageIdOf,
     requestChannelId,
     updatesOf,
     type DeliveredUpdate,
@@ -291,8 +292,9 @@ export class MessageBox {
             ),
         );
         const items = [...first].map(missed);
+        const own = ownMessageIds(this.pts);
         for (const message of diff.newMessages.filter(isMessage)) {
-            items.push(missed(new Api.UpdateNewMessage({ message, pts: 0, ptsCount: 0 })));
+            if (!own.has(message.id)) items.push(missed(new Api.UpdateNewMessage({ message, pts: 0, ptsCount: 0 })));
         }
         for (const message of diff.newEncryptedMessages) {
             items.push(missed(new Api.UpdateNewEncryptedMessage({ message, qts: 0 })));
@@ -367,6 +369,10 @@ export class MessageBox {
         return this.channels.get(channelId)?.lastMessageId;
     }
 
+    isRecovering(channelId: string): boolean {
+        return this.channels.get(channelId)?.recovering === true;
+    }
+
     nextChannelAt(channelId: string): number | undefined {
         const box = this.channels.get(channelId);
         return box?.pollAt ?? box?.notBefore;
@@ -413,10 +419,12 @@ export class MessageBox {
             return [];
         }
         const peers = collectEntities(diff.users, diff.chats);
+        const own = ownMessageIds(box.sequence);
         if (diff instanceof Api.updates.ChannelDifference) {
             const missed = box.recovering;
             const items: Item[] = diff.newMessages
                 .filter(isMessage)
+                .filter(({ id }) => !own.has(id))
                 .sort((a, b) => a.id - b.id)
                 .map((message) => ({
                     update: new Api.UpdateNewChannelMessage({ message, pts: 0, ptsCount: 0 }),
@@ -433,7 +441,7 @@ export class MessageBox {
         const seen = box.lastMessageId;
         const top = dialog?.topMessage;
         const fresh = (message: Api.TypeMessage): message is Api.Message | Api.MessageService =>
-            isMessage(message) && (seen === undefined ? message.id === top : message.id > seen);
+            isMessage(message) && !own.has(message.id) && (seen === undefined ? message.id === top : message.id > seen);
         const byId = new Map<number, Api.Message | Api.MessageService>();
         for (const message of [...(backfill?.messages ?? []), ...diff.messages]) {
             if (fresh(message)) byId.set(message.id, message);
@@ -505,9 +513,11 @@ export class MessageBox {
         box.sequence.set(pts);
     }
 
-    forgetChannel(channelId: string): void {
+    forgetChannel(channelId: string): UpdateEnvelope[] {
+        const held = this.channels.get(channelId)?.sequence.held ?? [];
         this.channels.delete(channelId);
         this.active.delete(channelId);
+        return this.emit(held);
     }
 
     takeDue(): BoxWork {
@@ -568,7 +578,8 @@ export class MessageBox {
                 this.requestDifference();
                 return [];
             }
-            return this.affected(input.pts, input.ptsCount, requestChannelId(origin.request));
+            const item = this.item(input as unknown as Api.TypeUpdate, new Map(), { noDispatch: true });
+            return this.affected(input.pts, input.ptsCount, requestChannelId(origin.request), item);
         }
         if (input instanceof Api.UpdatesTooLong) {
             this.log?.info("Received updatesTooLong, fetching difference");
@@ -638,15 +649,15 @@ export class MessageBox {
         else this.requestChannel(channelId, true);
     }
 
-    private affected(pts: number, count: number, channelId?: string): Item[] {
+    private affected(pts: number, count: number, channelId?: string, item?: Item): Item[] {
         const now = this.now();
-        if (!channelId) return this.pts.offer(pts, count, undefined, now);
+        if (!channelId) return this.pts.offer(pts, count, item, now);
         const box = this.channel(channelId);
         if (box.sequence.pts === undefined) {
             box.sequence.set(pts);
             return [];
         }
-        const applied = box.sequence.offer(pts, count, undefined, now);
+        const applied = box.sequence.offer(pts, count, item, now);
         if (box.sequence.gapDeadline() !== undefined) this.active.add(channelId);
         return applied;
     }
@@ -778,6 +789,10 @@ export class MessageBox {
 function covers(seen: number | undefined, top: number | undefined, messages: { id: number }[]): boolean {
     if (seen === undefined || top === undefined) return false;
     return top <= seen || messages.filter((message) => message.id > seen && message.id <= top).length === top - seen;
+}
+
+function ownMessageIds(sequence: PtsSequence<Item>): Set<number | undefined> {
+    return new Set(sequence.held.filter(({ noDispatch }) => noDispatch).map(({ update }) => newMessageIdOf(update)));
 }
 
 function earliest(...values: (number | undefined)[]): number | undefined {

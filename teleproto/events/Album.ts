@@ -1,5 +1,5 @@
 import { DefaultEventInterface, EventBuilder, EventCommon } from "./common";
-import { Entity, EntityLike } from "../define";
+import { Entity } from "../define";
 import { Api } from "../tl";
 import type { TelegramClient } from "../client/TelegramClient";
 import { StopPropagation } from "../client/updates/StopPropagation";
@@ -95,7 +95,6 @@ export class AlbumEvent extends EventCommon {
         super._setClient(client);
         for (let i = 0; i < this.messages.length; i++) {
             try {
-                // todo make sure this never fails
                 this.messages[i]._finishInit(
                     client,
                     this.originalUpdates[i]._entities || new Map(),

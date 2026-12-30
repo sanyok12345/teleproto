@@ -38,7 +38,6 @@ export class StringSession extends MemorySession {
             if (session.length == 352) {
                 // Telethon session
                 const ip_v4 = reader.read(4);
-                // TODO looks ugly smh
                 this._serverAddress =
                     ip_v4[0].toString() +
                     "." +
@@ -48,7 +47,6 @@ export class StringSession extends MemorySession {
                     "." +
                     ip_v4[3].toString();
             } else {
-                // TODO find a better of doing this
                 const serverAddressLen = reader.read(2).readUInt16BE(0);
                 if (serverAddressLen > 100) {
                     reader.offset -= 2;
@@ -106,7 +104,6 @@ export class StringSession extends MemorySession {
         if (!this.authKey || !this.serverAddress || !this.port) {
             return "";
         }
-        // TS is weird
         const key = this.authKey.getKey();
         if (!key) {
             return "";

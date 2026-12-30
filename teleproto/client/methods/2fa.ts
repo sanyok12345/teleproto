@@ -95,7 +95,6 @@ export async function updateTwoFaSettings(
         );
     } catch (e) {
         if (e instanceof errors.EmailUnconfirmedError) {
-            // eslint-disable-next-line no-constant-condition
             while (true) {
                 try {
                     const code = await emailCodeCallback!(e.codeLength);

@@ -4,6 +4,8 @@ import { Api } from "../../teleproto/tl";
 import { Reader } from "../../teleproto/tl/binary/Reader";
 import { EntityCache } from "../../teleproto/entityCache";
 import { MemorySession, StringSession } from "../../teleproto/sessions";
+import { _getEntityPair, getInputPeer } from "../../teleproto/Utils";
+import type { EntityLike } from "../../teleproto/define";
 
 const user = (id: number, hash = 10) => new Api.User({
     id: bigInt(id), accessHash: bigInt(hash), username: "Example" + id, firstName: "Name" + id, phone: "99900" + id,
@@ -89,6 +91,22 @@ test("absent access hashes decoded as null never replace a known hash", () => {
     expect((session.getInputEntity(1) as Api.InputPeerUser).accessHash.eq(10)).toBe(true);
 });
 
+test("people and channels known only in part are not remembered, and asking for their input peer says why", () => {
+    const person = new Api.User({ id: bigInt(5), accessHash: bigInt(55), min: true });
+    const group = new Api.Channel({ id: bigInt(6), accessHash: bigInt(66), min: true, title: "Group", photo: new Api.ChatPhotoEmpty(), date: 1 });
+    const cache = new EntityCache();
+    const session = new MemorySession();
+    cache.add([person, group]);
+    session.processEntities([person, group]);
+    expect([cache.size, session.getEntityRowsById("5"), session.getEntityRowsById(channelMark(6))]).toEqual([0, undefined, undefined]);
+    expect(_getEntityPair("5", new Map([["5", person]]), cache)).toEqual([person, undefined]);
+    expect(_getEntityPair("5", new Map([["5", user(5)]]), cache)[1]).toBeInstanceOf(Api.InputPeerUser);
+    expect(_getEntityPair("5", new Map(), cache)).toEqual([undefined, undefined]);
+    expect(() => getInputPeer(person)).toThrow("User without accessHash or min cannot be input");
+    expect(() => getInputPeer(group)).toThrow("Channel without accessHash or min info cannot be input");
+    expect(() => getInputPeer(new Api.PeerUser({ userId: bigInt(5) }))).toThrow("Cannot cast PeerUser to any kind of InputPeer");
+});
+
 test("missing optional entities do not discard the rest of an update", () => {
     const session = new MemorySession();
     session.processEntities(null);
@@ -140,3 +158,17 @@ test("cache and session accept single peers and lists in one response", () => {
     }
     expect(cache.size).toBe(5);
 });
+
+test.each(["@durov", " @Durov", "t.me/durov", "https://t.me/durov", "https://telegram.me/durov/", "tg://resolve?domain=durov", "https://durov.t.me", "+79990000000", "123456", 123456])(
+    "%s never leads to somebody who only calls himself so",
+    (key) => {
+        const session = new MemorySession();
+        const known = (id: number, fields: object) => session.processEntities([new Api.User({ id: bigInt(id), accessHash: bigInt(1), ...fields })]);
+        const found = (name: EntityLike) => (session.getInputEntity(name) as Api.InputPeerUser).userId.toJSNumber();
+        known(66, { firstName: String(key) });
+        expect(() => session.getInputEntity(key)).toThrow("Could not find input entity");
+        known(123456, { firstName: "Pavel", username: "durov", phone: "79990000000" });
+        expect(found(key)).toBe(123456);
+        expect(found("Pavel")).toBe(123456);
+    }
+);

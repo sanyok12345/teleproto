@@ -6,6 +6,7 @@ import {
 } from "./common";
 import type { Entity, EntityLike } from "../define";
 import type { TelegramClient } from "../client/TelegramClient";
+import { messageOfShort } from "../client/updates/updateKinds";
 import { Api } from "../tl";
 import bigInt from "big-integer";
 
@@ -137,50 +138,9 @@ export class NewMessage extends EventBuilder {
             const event = new NewMessageEvent(update.message, update);
             this.addAttributes(event);
             return event;
-        } else if (update instanceof Api.UpdateShortMessage) {
-            return new NewMessageEvent(
-                new Api.Message({
-                    out: update.out,
-                    mentioned: update.mentioned,
-                    mediaUnread: update.mediaUnread,
-                    silent: update.silent,
-                    id: update.id,
-                    peerId: new Api.PeerUser({ userId: update.userId }),
-                    fromId: new Api.PeerUser({
-                        userId: update.out ? selfId : update.userId,
-                    }),
-                    message: update.message,
-                    date: update.date,
-                    fwdFrom: update.fwdFrom,
-                    viaBotId: update.viaBotId,
-                    replyTo: update.replyTo,
-                    entities: update.entities,
-                    ttlPeriod: update.ttlPeriod,
-                }),
-                update
-            );
-        } else if (update instanceof Api.UpdateShortChatMessage) {
-            return new NewMessageEvent(
-                new Api.Message({
-                    out: update.out,
-                    mentioned: update.mentioned,
-                    mediaUnread: update.mediaUnread,
-                    silent: update.silent,
-                    id: update.id,
-                    peerId: new Api.PeerChat({ chatId: update.chatId }),
-                    fromId: new Api.PeerUser({
-                        userId: update.out ? selfId : update.fromId,
-                    }),
-                    message: update.message,
-                    date: update.date,
-                    fwdFrom: update.fwdFrom,
-                    viaBotId: update.viaBotId,
-                    replyTo: update.replyTo,
-                    entities: update.entities,
-                    ttlPeriod: update.ttlPeriod,
-                }),
-                update
-            );
+        }
+        if (update instanceof Api.UpdateShortMessage || update instanceof Api.UpdateShortChatMessage) {
+            return new NewMessageEvent(messageOfShort(update, selfId), update);
         }
     }
 
@@ -219,9 +179,7 @@ export class NewMessage extends EventBuilder {
         return super.filter(event);
     }
 
-    addAttributes(update: any) {
-        //update.patternMatch =
-    }
+    addAttributes(update: any) {}
 }
 
 export class NewMessageEvent extends EventCommon {
@@ -244,7 +202,6 @@ export class NewMessageEvent extends EventCommon {
     }
 
     _setClient(client: TelegramClient) {
-        super._setClient(client);
         const m = this.message;
         try {
             m._finishInit(
@@ -261,6 +218,9 @@ export class NewMessageEvent extends EventCommon {
                 client._errorHandler(e as Error);
             }
         }
+        this._client = client;
+        this._chat = m._chat;
+        this._inputChat = m._inputChat;
     }
 
     /**

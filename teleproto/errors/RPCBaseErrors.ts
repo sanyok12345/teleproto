@@ -20,7 +20,6 @@ export class RPCError extends Error {
     }
 
     static _fmtRequest(request: Api.AnyRequest) {
-        // TODO fix this
         if (request) {
             return ` (caused by ${request.className})`;
         } else {

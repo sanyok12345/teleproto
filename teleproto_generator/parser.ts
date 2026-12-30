@@ -1,4 +1,4 @@
-import { crc32 } from "./crc32";
+import { crc32 } from "../teleproto/platform/compression/crc32";
 
 const CORE_TYPES = new Set([
     0xbc799737,

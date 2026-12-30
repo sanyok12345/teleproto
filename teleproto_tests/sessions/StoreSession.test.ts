@@ -1,20 +1,23 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import bigInt from "big-integer";
 import { Api } from "../../teleproto";
 import { AuthKey } from "../../teleproto/crypto/AuthKey";
-import { StoreSession } from "../../teleproto/sessions";
+import { MemorySession, StoreSession } from "../../teleproto/sessions";
 
 let home: string;
 beforeEach(() => void (home = mkdtempSync(join(tmpdir(), "store-session-"))));
-afterEach(() => rmSync(home, { recursive: true, force: true }));
+afterEach(() => {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+});
 
 const person = (id: number, fields: object = {}) => new Api.User({ id: bigInt(id), accessHash: bigInt(id * 10), firstName: `Name${id}`, ...fields });
 const open = (name = "bot") => new StoreSession(join(home, name));
 const fileOf = (key: string, name = "bot") => join(home, name, encodeURIComponent(`${join(home, name)}:${key}`));
-const idOf = (session: StoreSession, key: string) => {
+const idOf = (session: MemorySession, key: string) => {
     try {
         return (session.getInputEntity(key) as Api.InputPeerUser).userId.toJSNumber();
     } catch {
@@ -106,13 +109,24 @@ test("an unchanged update state is not written again", () => {
     expect(readdirSync(join(home, "bot"))).toEqual([]);
 });
 
-test("a name saved by another session of the same folder is found", () => {
+test("names saved by another session of the same folder are found after a second", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const [first, second] = [open(), open()];
-    const user = (id: number, username: string) => new Api.User({ id: bigInt(id), accessHash: bigInt(id), username });
-    first.processEntities([user(1, "one")]);
-    expect(second.getEntityRowsByUsername("one")?.[0]).toBe("1");
-    first.processEntities([user(2, "two")]);
-    expect([second.getEntityRowsByUsername("two")?.[0], second.getEntityRowsByUsername("three")]).toEqual(["2", undefined]);
+    first.processEntities([person(1, { username: "shop" })]);
+    expect(idOf(second, "shop")).toBe(1);
+    first.processEntities([person(1, { username: "renamed" }), person(2, { username: "other" })]);
+    vi.advanceTimersByTime(1000);
+    expect(["renamed", "other", "shop"].map((name) => idOf(second, name))).toEqual([1, 2, undefined]);
+});
+
+test("the folder is not searched again for every unknown name", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const session = open();
+    const search = vi.spyOn(session as unknown as { readEntityIndex(): void }, "readEntityIndex");
+    for (let i = 0; i < 100; i++) expect(idOf(session, `nobody${i}`)).toBeUndefined();
+    expect(search).toHaveBeenCalledTimes(1);
+    session.processEntities([person(1, { username: "somebody" })]);
+    expect(idOf(session, "somebody")).toBe(1);
 });
 
 test("a restricted file stays restricted", () => {
@@ -121,6 +135,26 @@ test("a restricted file stays restricted", () => {
     chmodSync(fileOf("dcId"), 0o600);
     session.setDC(4, "149.154.167.91", 443);
     expect([statSync(fileOf("dcId")).mode & 0o777, readFileSync(fileOf("dcId"), "utf8")]).toEqual([0o600, "4"]);
+});
+
+test("a linked file is written where the link leads", () => {
+    const session = open();
+    session.setDC(2, "149.154.167.51", 443);
+    const elsewhere = join(home, "elsewhere");
+    renameSync(fileOf("dcId"), elsewhere);
+    symlinkSync(elsewhere, fileOf("dcId"));
+    session.setDC(4, "149.154.167.91", 443);
+    expect([lstatSync(fileOf("dcId")).isSymbolicLink(), readFileSync(elsewhere, "utf8")]).toEqual([true, "4"]);
+});
+
+test("a failed write leaves nothing behind", () => {
+    const session = open();
+    session.setDC(2, "149.154.167.51", 443);
+    const before = readdirSync(join(home, "bot"));
+    rmSync(fileOf("dcId"));
+    mkdirSync(join(fileOf("dcId"), "taken"), { recursive: true });
+    expect(() => session.setDC(4, "149.154.167.91", 443)).toThrow();
+    expect(readdirSync(join(home, "bot"))).toEqual(before);
 });
 
 test("deleting a session leaves the others in its folder", async () => {
@@ -136,4 +170,14 @@ test("deleting a session leaves the others in its folder", async () => {
     const restored = open();
     await restored.load();
     expect(restored.dcId).toBe(0);
+});
+
+test("an account with several usernames is found by the first active one, also after a restart", () => {
+    const username = (name: string, active: boolean) => new Api.Username({ username: name, active });
+    const usernames = [username("old", false), username("Shop", true), username("shop_vip", true)];
+    const memory = new MemorySession();
+    for (const session of [memory, open()]) session.processEntities([person(1, { usernames }), person(2, { username: "other" })]);
+    for (const session of [memory, open()]) {
+        expect(["shop", "@Shop", "other", "old"].map((key) => idOf(session, key))).toEqual([1, 1, 2, undefined]);
+    }
 });

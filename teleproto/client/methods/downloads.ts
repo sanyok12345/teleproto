@@ -6,7 +6,7 @@ import * as utils from "../../Utils";
 import bigInt = require("big-integer");
 import { MediaAbortError } from "../../errors";
 import { FileDownloader } from "../files/FileDownloader";
-import { transferKindFor, type DownloadPlace } from "../files/FileTransfers";
+import { transferKindFor } from "../files/FileTransfers";
 import { choosePartSize } from "../files/PartsManager";
 import { isWriter, OrderedSink, openTarget, WriterTarget, type DownloadTarget } from "../files/sinks";
 import { Buffer, crypto, fs } from "../../platform";
@@ -41,8 +41,6 @@ export interface DownloadProfilePhotoParams extends DownloadCancelParams {
     outputFile?: OutFile;
 }
 
-const sizeTypes = ["w", "y", "d", "x", "c", "m", "b", "a", "s"];
-
 const MIN_CHUNK_SIZE = 4096;
 const ONE_MB = 1024 * 1024;
 const ITER_AHEAD_BYTES = 4 * ONE_MB;
@@ -64,7 +62,8 @@ class FileHashChecker {
 
     constructor(
         private readonly client: TelegramClient,
-        private readonly location: Api.TypeInputFileLocation
+        private readonly location: Api.TypeInputFileLocation,
+        private readonly dcId: number
     ) {}
 
     async verify(absOffset: number, data: Buffer): Promise<void> {
@@ -104,7 +103,8 @@ class FileHashChecker {
                 new Api.upload.GetFileHashes({
                     location: this.location,
                     offset: bigInt(absOffset),
-                })
+                }),
+                this.dcId
             );
             for (const h of res) {
                 this._hashes.set(h.offset.toJSNumber(), Buffer.from(h.hash));
@@ -145,19 +145,19 @@ export async function downloadFile(
     const timer = requestTimeout && requestTimeout > 0 ? setTimeout(forward, requestTimeout) : undefined;
 
     const dc = dcId ?? info.dcId ?? client.session.dcId;
-    let place: DownloadPlace | undefined;
+    let release: (() => void) | undefined;
     let target: DownloadTarget;
     try {
-        place = await client._files.acquireDownload(dc, size, abort.signal);
+        release = await client._files.acquireDownload(dc, size, abort.signal);
         target = writer ?? (await openTarget(outputFile, size));
     } catch (error) {
-        place?.give();
+        release?.();
         await writer?.abort();
         clearTimeout(timer);
         signal?.removeEventListener("abort", forward);
         throw error;
     }
-    const hashes = verifyHashes ? new FileHashChecker(client, location) : undefined;
+    const hashes = verifyHashes ? new FileHashChecker(client, location, dc) : undefined;
     const sink = hashes
         ? new OrderedSink(0, async (offset, data) => {
               await hashes.feed(offset, data);
@@ -196,7 +196,7 @@ export async function downloadFile(
         if (error instanceof MediaAbortError && progressCallback?.isCanceled) return undefined;
         throw error;
     } finally {
-        place.give();
+        release();
         abort.abort();
         clearTimeout(timer);
         signal?.removeEventListener("abort", forward);
@@ -443,21 +443,6 @@ export async function _downloadWebDocument(
     }
 }
 
-function pickFileSize(sizes: Api.TypePhotoSize[], sizeType: string) {
-    if (!sizeType || !sizes || !sizes.length) {
-        return undefined;
-    }
-    const indexOfSize = sizeTypes.indexOf(sizeType);
-    let size;
-    for (let i = indexOfSize; i < sizeTypes.length; i++) {
-        size = sizes.find((s) => s.type === sizeTypes[i]);
-        if (size && !(size instanceof Api.PhotoPathSize)) {
-            return size;
-        }
-    }
-    return undefined;
-}
-
 /** @hidden */
 function getThumb(
     thumbs: (Api.TypePhotoSize | Api.TypeVideoSize)[],
@@ -701,7 +686,7 @@ export async function* iterDownload(
     const readAhead = Math.max(ITER_AHEAD_BYTES, 4 * requestSize);
     let next = origin;
     const dc = params.dcId ?? info.dcId ?? client.session.dcId;
-    const place = await client._files.acquireDownload(dc, info.size?.toJSNumber(), abort.signal).catch((error) => {
+    const place = await client._files.takeDownloadPlace(dc, info.size?.toJSNumber(), abort.signal).catch((error) => {
         params.signal?.removeEventListener("abort", forward);
         throw error;
     });

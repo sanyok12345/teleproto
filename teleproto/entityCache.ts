@@ -1,8 +1,9 @@
-import { getInputPeer, getPeerId } from "./Utils";
+import { findInputPeer, getPeerId } from "./Utils";
 import { returnBigInt } from "./Helpers";
 import { Api } from "./tl";
 import type bigInt from "big-integer";
 import type { EntityLike } from "./define";
+import { RecencyMap } from "./extensions/RecencyMap";
 
 export interface CachePolicy {
     /**
@@ -60,14 +61,15 @@ function toCachedPeer(peer: Api.TypeInputPeer): CachedPeer {
     return { kind: "raw", peer };
 }
 
-function cachedPeerOf(entity: unknown): CachedPeer {
+function cachedPeerOf(entity: unknown): CachedPeer | undefined {
     if (entity instanceof Api.User && !entity.self && entity.accessHash != null && !entity.min) {
         return { kind: "user", id: entity.id, hash: entity.accessHash };
     }
     if (entity instanceof Api.Channel && entity.accessHash != null && !entity.min) {
         return { kind: "channel", id: entity.id, hash: entity.accessHash };
     }
-    return toCachedPeer(getInputPeer(entity));
+    const peer = findInputPeer(entity);
+    return peer && toCachedPeer(peer);
 }
 
 function buildInputPeer(cached: CachedPeer): Api.TypeInputPeer {
@@ -110,8 +112,8 @@ export class EntityCache {
     private readonly enabled: boolean;
     private readonly max: number;
     private readonly ttl: number;
-    private readonly users = new Map<string, CacheEntry>();
-    private readonly chats = new Map<string, CacheEntry>();
+    private readonly users = new RecencyMap<CacheEntry>();
+    private readonly chats = new RecencyMap<CacheEntry>();
     private readonly pinnedKeys = new Set<string>();
 
     constructor(options?: EntityCacheOptions) {
@@ -130,7 +132,7 @@ export class EntityCache {
         for (const entity of collectEntities(entities)) {
             try {
                 const peer = cachedPeerOf(entity);
-                this.write(getPeerId(entity as EntityLike), peer);
+                if (peer) this.write(getPeerId(entity as EntityLike), peer);
             } catch { }
         }
     }
@@ -141,6 +143,12 @@ export class EntityCache {
             throw new Error("No cached entity for the given key");
         }
         return buildInputPeer(found);
+    }
+
+    /** @hidden */
+    getMarked(markedId: string): Api.TypeInputPeer | undefined {
+        const found = this.enabled ? this.read(markedId) : undefined;
+        return found && buildInputPeer(found);
     }
 
     has(item: PeerKey | undefined): boolean {
@@ -178,13 +186,12 @@ export class EntityCache {
         this.pinnedKeys.delete(markedId.toString());
     }
 
-    private getSegment(key: string): Map<string, CacheEntry> {
+    private getSegment(key: string): RecencyMap<CacheEntry> {
         return key.startsWith("-") ? this.chats : this.users;
     }
 
     private write(key: string, peer: CachedPeer): void {
         const segment = this.getSegment(key);
-        segment.delete(key);
         segment.set(key, { peer, writtenAt: this.ttl > 0 ? Date.now() : 0 });
         this.prune(segment);
     }
@@ -197,8 +204,7 @@ export class EntityCache {
             segment.delete(key);
             return undefined;
         }
-        segment.delete(key);
-        segment.set(key, entry);
+        segment.renew(key);
         return entry.peer;
     }
 
@@ -206,7 +212,7 @@ export class EntityCache {
         return this.ttl > 0 && now - entry.writtenAt > this.ttl && !this.pinnedKeys.has(key);
     }
 
-    private prune(segment: Map<string, CacheEntry>): void {
+    private prune(segment: RecencyMap<CacheEntry>): void {
         if (this.ttl > 0) {
             const now = Date.now();
             for (const [key, entry] of segment) {
@@ -216,7 +222,7 @@ export class EntityCache {
             }
         }
         if (this.max > 0 && segment.size > this.max) {
-            for (const key of segment.keys()) {
+            for (const [key] of segment) {
                 if (this.pinnedKeys.has(key)) continue;
                 segment.delete(key);
                 if (segment.size <= this.max) break;

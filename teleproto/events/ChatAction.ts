@@ -1,5 +1,4 @@
 import { Api } from "../tl";
-import type { TelegramClient } from "../client/TelegramClient";
 import type { Entity, EntityLike } from "../define";
 import { EventBuilder, EventCommon, _intoIdSet } from "./common";
 import bigInt from "big-integer";

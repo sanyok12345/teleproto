@@ -57,6 +57,20 @@ test("successful and failed waits remove abort handlers before resuming the call
     expect(vi.getTimerCount()).toBe(0);
 });
 
+test("a call sleeps to the end or until it is aborted", async () => {
+    vi.useFakeTimers();
+    const parent = new AbortController();
+    const call = new RpcCallControl({ abortSignal: parent.signal });
+    const whole = call.sleep(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(whole).resolves.toBeUndefined();
+    const reason = new Error("stop");
+    const cut = expect(call.sleep(1000)).rejects.toBe(reason);
+    parent.abort(reason);
+    await cut;
+    expect(vi.getTimerCount()).toBe(0);
+});
+
 test("an already aborted request never reaches the queue", async () => {
     vi.useFakeTimers();
     const { client, send } = connected();

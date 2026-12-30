@@ -5,7 +5,7 @@ import { UpdateConnectionState } from "../../network";
 import type { StoredUpdateState } from "../../sessions/Abstract";
 import { ChannelUpdates, type ChannelPollingState } from "./ChannelUpdates";
 import { MessageBox, type DifferenceRequest, type UpdateState } from "./MessageBox";
-import { ANSWER_DEADLINE_MS, nextRetryDelaySeconds, updatesOf, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";
+import { ANSWER_DEADLINE_MS, isSequenced, nextRetryDelaySeconds, updatesOf, type DispatchPayload, type UpdateEnvelope } from "./updateKinds";
 
 export type { ChannelPollingState } from "./ChannelUpdates";
 export type { UpdateState } from "./MessageBox";
@@ -140,10 +140,14 @@ export class UpdateManager {
         try {
             if (request === undefined && !this.client.updates.authorizationError) this.lastUpdateTime = Date.now();
             if (updatesOf(update).some((item) => item instanceof Api.UpdatePtsChanged)) this.forgetState();
-            this.client._entityCache.add(update as never);
-            void this.saveEntities(update);
+            if (request === undefined) {
+                this.client._entityCache.add(update as never);
+                void this.saveEntities(update);
+            }
             this.deliver(this.box.process(update, { noDispatch, request }));
-            this.settle();
+            const isPassing = update instanceof Api.UpdateShort && !isSequenced(update.update);
+            if (isPassing) this.requireState();
+            else this.settle();
         } catch (e) {
             this.client._log.error(`Error in onUpdates: ${e}`);
         }
@@ -333,9 +337,13 @@ export class UpdateManager {
     }
 
     private settle(): void {
-        if (this.box.stateRequired && !this.stateTimer) void this.ensureState();
+        this.requireState();
         this.saveState();
         this.pump();
+    }
+
+    private requireState(): void {
+        if (this.box.stateRequired && !this.stateTimer) void this.ensureState();
     }
 
     private deliver(envelopes: readonly UpdateEnvelope[]): void {
@@ -384,11 +392,6 @@ export class UpdateManager {
                     break;
                 }
                 if (!this.isCurrent(generation)) return;
-                if (diff instanceof Api.updates.Difference || diff instanceof Api.updates.DifferenceSlice) {
-                    this.client._entityCache.add(diff);
-                    await this.saveEntities(diff);
-                    if (!this.isCurrent(generation)) return;
-                }
                 const result = this.box.applyDifference(diff);
                 this.deliver(result.updates);
                 this.saveState();
@@ -434,11 +437,6 @@ export class UpdateManager {
             return;
         }
         if (!this.isCurrent(generation)) return;
-        if (diff instanceof Api.updates.Difference || diff instanceof Api.updates.DifferenceSlice) {
-            this.client._entityCache.add(diff);
-            await this.saveEntities(diff);
-            if (!this.isCurrent(generation)) return;
-        }
         this.deliver(this.box.applyRepair(pts, diff));
         this.saveState();
         this.pump();

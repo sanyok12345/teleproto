@@ -8,6 +8,7 @@ import { TelegramClient } from "../../teleproto";
 import { MemorySession } from "../../teleproto/sessions";
 import { UpdateGap } from "../../teleproto/client/updates/UpdateGap";
 import { TypeNotFoundError } from "../../teleproto/errors";
+import type { Session } from "../../teleproto/network/session/Session";
 
 type Handler = (request: Api.AnyRequest) => unknown;
 
@@ -160,6 +161,27 @@ test("polls a watched channel at the server timeout", async () => {
     assert.equal(differences(fake.requests).length, 2);
     assert.equal(fake.saved()?.channelMessageIds?.["7"], 9);
     fake.manager.stop();
+});
+
+test("the gaps of many channels are filled at once, their history is read at the interval of the polls", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_000_000 });
+    const askedAt: Record<string, number[]> = {};
+    const { client } = fakeClient((request) => {
+        (askedAt[request.className] ??= []).push(Date.now() - 1_000_000);
+        if (request instanceof Api.messages.GetHistory) return new Api.messages.ChannelMessages({ pts: 90, count: 0, messages: [], topics: [], chats: [], users: [] });
+        const channelId = Number(((request as Api.updates.GetChannelDifference).channel as Api.InputChannel).channelId);
+        return new Api.updates.ChannelDifferenceTooLong({ final: true, dialog: dialog(channelId, 90, 90), messages: [message(90, channel(channelId))], chats: [], users: [] });
+    }, undefined, 100);
+    const manager = new UpdateManager(Object.assign(client, { _channelPollRequestInterval: 250 }) as unknown as TelegramClient);
+    manager.start();
+    await manager.ensureState();
+    for (const channelId of [1, 2, 3]) {
+        manager.onUpdates(short(channelMessage(channelId, 50, 50)));
+        manager.onUpdates(short(channelMessage(channelId, 90, 90)));
+    }
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.deepEqual(askedAt, { "updates.GetChannelDifference": [0, 0, 0], "messages.GetHistory": [250, 500, 750] });
+    manager.stop();
 });
 
 test("skips a too long channel difference delivering only newer messages", async () => {
@@ -359,6 +381,34 @@ test("saving the state takes a small share of the time however slow the storage 
     manager.stop();
 });
 
+test("updates that move no position do not save the state", async () => {
+    const fake = await running(() => new Api.updates.DifferenceEmpty({ date: 1, seq: 5 }));
+    await vi.advanceTimersByTimeAsync(1000);
+    const save = vi.spyOn(fake.client.session, "setUpdateState");
+    const userId = bigInt(1);
+    const online = new Api.UpdateUserStatus({ userId, status: new Api.UserStatusOnline({ expires: 1 }) });
+    const typing = new Api.UpdateChannelUserTyping({ channelId: bigInt(7), fromId: new Api.PeerUser({ userId }), action: new Api.SendMessageTypingAction() });
+    for (const update of [online, typing]) fake.manager.onUpdates(short(update));
+    assert.deepEqual(fake.delivered.slice(-2), [online, typing]);
+    assert.equal(vi.getTimerCount(), 0);
+    fake.manager.onUpdates(short(channelMessage(7, 50, 50)));
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(save.mock.calls.length, 1);
+    assert.deepEqual(fake.saved()?.channels, { 7: 50 });
+});
+
+test("a gap is filled in time while only updates without a position arrive", async () => {
+    const fake = await running(() => new Api.updates.DifferenceEmpty({ date: 1, seq: 5 }));
+    const user = new Api.PeerUser({ userId: bigInt(5) });
+    fake.manager.onUpdates(short(new Api.UpdateNewMessage({ message: message(9, user), pts: 103, ptsCount: 1 })));
+    for (let tenth = 0; tenth < 7; tenth++) {
+        assert.equal(fake.requests.length, 0);
+        await vi.advanceTimersByTimeAsync(100);
+        fake.manager.onUpdates(short(new Api.UpdateUserStatus({ userId: bigInt(5), status: new Api.UserStatusEmpty() })));
+    }
+    assert.deepEqual(fake.requests.map((request) => request.className), ["updates.GetDifference"]);
+});
+
 test("the state is not asked for again while the user is signing in", async () => {
     vi.useFakeTimers();
     const refusal = Object.assign(new Error("2FA is enabled"), { code: 401, errorMessage: "SESSION_PASSWORD_NEEDED" });
@@ -425,6 +475,31 @@ test("a watched channel moves to its present after a post that cannot be read", 
     await vi.advanceTimersByTimeAsync(3000);
     assert.deepEqual([gaps(fake.delivered), fake.manager.channelPts("7")], [[[50, 55]], 55]);
     fake.manager.stop();
+});
+
+const refusal = (errorMessage: string) => Object.assign(new Error(errorMessage), { errorMessage });
+
+test("live posts go on in a channel that nobody lets be asked for the missed ones", async () => {
+    const fake = await running(() => {
+        throw refusal("CHANNEL_PRIVATE");
+    });
+    for (const pts of [50, 52, 53, 55]) {
+        fake.manager.onUpdates(short(channelMessage(7, pts, pts)));
+        await vi.advanceTimersByTimeAsync(0);
+    }
+    assert.deepEqual([ids(fake.delivered), fake.requests.length], [[50, 52, 53, 55], 2]);
+});
+
+test("live posts go on in a channel whose access hash is unknown", async () => {
+    const fake = await running(() => undefined);
+    fake.client.getInputEntity = async () => {
+        throw new Error("unknown");
+    };
+    for (const pts of [50, 52, 53, 55]) {
+        fake.manager.onUpdates(short(channelMessage(7, pts, pts)));
+        await vi.advanceTimersByTimeAsync(0);
+    }
+    assert.deepEqual([ids(fake.delivered), fake.requests.length], [[50, 52, 53, 55], 0]);
 });
 
 test("the state is asked for every five seconds at most while updates wait for it", async () => {
@@ -617,4 +692,34 @@ test("a client without a state looks again some minutes after its login was refu
     assert.equal(fake.manager.isStale(), false);
     await vi.advanceTimersByTimeAsync(361_000);
     assert.equal(fake.manager.isStale(), true);
+});
+
+test("the people of an answer are saved once", async () => {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    const person = new Api.User({ id: bigInt(5), accessHash: bigInt(6), firstName: "Ann" });
+    const from = new Api.PeerUser({ userId: person.id });
+    const answers = new Map<string, unknown>([
+        ["messages.SendMessage", new Api.Updates({ updates: [], users: [person], chats: [], date: 1, seq: 0 })],
+        ["updates.GetDifference", new Api.updates.Difference({ newMessages: [message(1, from)], newEncryptedMessages: [], otherUpdates: [], chats: [], users: [person], state: serverState(101) })],
+    ]);
+    const answer = (state: { request: Api.AnyRequest; resolve(value: unknown): void }) => state.resolve(answers.get(state.request.className));
+    client._sender = { addStateToQueue: answer } as unknown as Session;
+    client._connectedDeferred.resolve();
+    client.updateManager.start();
+    client.updateManager.state = serverState();
+    const save = vi.spyOn(client.session, "processEntities");
+    const cache = vi.spyOn(client.entityCache, "add");
+    const countOf = async (ask: () => Promise<unknown>) => {
+        save.mockClear();
+        cache.mockClear();
+        await ask();
+        return [save.mock.calls.length, cache.mock.calls.length];
+    };
+    const send = new Api.messages.SendMessage({ peer: new Api.InputPeerSelf(), message: "", randomId: bigInt(1) });
+    assert.deepEqual(await countOf(() => client.invoke(send)), [1, 1]);
+    assert.deepEqual(await countOf(() => client.updateManager.catchUp()), [1, 1]);
+    const incoming = new Api.Updates({ updates: [], users: [person], chats: [], date: 1, seq: 0 });
+    assert.deepEqual(await countOf(async () => client.updateManager.receive(incoming)), [1, 1]);
+    assert.ok(client.entityCache.has(5));
+    client.updateManager.stop();
 });

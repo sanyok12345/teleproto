@@ -33,6 +33,7 @@ export class RequestState<T = unknown> {
     sentAt?: number;
     acknowledged = false;
     initWrapped = false;
+    initRefusals = 0;
     cancelled = false;
     readonly finished = new Deferred<void>();
     promise!: Promise<T>;

@@ -7,7 +7,7 @@ import { MTProtoSender } from "../../teleproto/network";
 import type { Connection } from "../../teleproto/network/connection";
 import { AuthorizationLostError, type SessionOptions } from "../../teleproto/network/session/Session";
 import { PlainSender } from "../../teleproto/network/mtproto/PlainSender";
-import { InvalidBufferError, ProxyRejectedError } from "../../teleproto/errors";
+import { InvalidBufferError, ProxyRejectedError, TypeNotFoundError } from "../../teleproto/errors";
 import { FakeServer, container, knownKey, rpcResult } from "./fakeServer";
 
 afterEach(() => void vi.useRealTimers());
@@ -245,6 +245,27 @@ test("an update of an unknown type harms no other message, and the layer is name
     await ask();
     await ask();
     expect(server.requests.filter(({ name }) => name === "help.GetNearestDc").map(({ hasHeader }) => hasHeader)).toEqual([true, false, true, false]);
+    await sender.disconnect();
+});
+
+test("after an answer of an unknown type the next request names the layer again", async () => {
+    const server = new FakeServer();
+    let layerIsKnown = true;
+    server.answer = (request) => {
+        if (!(request instanceof Api.help.GetNearestDc)) return undefined;
+        layerIsKnown ||= server.requests[server.requests.length - 1].hasHeader;
+        return layerIsKnown ? dc() : { getBytes: () => Buffer.from("78563412", "hex") };
+    };
+    const { sender } = await online(server);
+    const ask = async () => {
+        const answer = sender.send(question())!.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(0);
+        return answer;
+    };
+    expect(await ask()).toBeInstanceOf(Api.NearestDc);
+    layerIsKnown = false;
+    expect(await ask()).toBeInstanceOf(TypeNotFoundError);
+    expect(await ask()).toBeInstanceOf(Api.NearestDc);
     await sender.disconnect();
 });
 

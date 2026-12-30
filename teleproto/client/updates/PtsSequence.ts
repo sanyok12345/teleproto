@@ -33,6 +33,10 @@ export class PtsSequence<T> {
         return this.pending.length;
     }
 
+    get held(): T[] {
+        return this.pending.flatMap(({ item }) => item ?? []);
+    }
+
     set(pts: number): void {
         this.value = pts;
     }

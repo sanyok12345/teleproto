@@ -153,6 +153,21 @@ test("a second step that fails shows a new code", async () => {
     expect([await login, times]).toEqual([user, [0, 35]]);
 });
 
+test("a QR sign-in aborted while the data center changes does not sign in", async () => {
+    const asked: string[] = [];
+    const { client, onError, api } = signingIn((request) => {
+        asked.push(request.className);
+        return new Api.auth.LoginTokenMigrateTo({ dcId: 4, token: Buffer.alloc(4) });
+    });
+    vi.spyOn(client, "_switchDC").mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 500, true)));
+    const controller = new AbortController();
+    const login = client.signInUserWithQrCode(api, { qrCode: async () => {}, onError, abortSignal: controller.signal }).catch(({ name }) => name);
+    await vi.advanceTimersByTimeAsync(100);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([await login, asked]).toEqual(["AbortError", ["auth.ExportLoginToken"]]);
+});
+
 test("a final answer of Telegram ends the QR sign-in", async () => {
     for (const [code, errorMessage] of [[401, "SESSION_REVOKED"], [400, "PHONE_NUMBER_BANNED"], [406, "UPDATE_APP_TO_LOGIN"], [420, "FLOOD_WAIT_300"]] as const) {
         const { login } = scanning(token(), refusal(errorMessage, undefined, code));

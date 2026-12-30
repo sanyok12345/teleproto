@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
-import { MTProtoSender } from "../../teleproto/network";
+import { MTProtoSender, MTProxyTransport } from "../../teleproto/network";
 import { MemorySession } from "../../teleproto/sessions";
 import { NewMessage, Raw } from "../../teleproto/events";
 import { FakeServer, clientOf, config as serverConfig } from "../network/fakeServer";
@@ -170,6 +170,17 @@ test("reconnections share one request for the own account", async () => {
     await client.destroy();
 });
 
+test("a reconnection whose question about the own account is lost still catches up", async () => {
+    const { client } = connected();
+    const catchUp = vi.spyOn(client.updateManager, "catchUp").mockResolvedValue();
+    const invoke = vi.spyOn(client, "invoke").mockReturnValue(new Promise(() => {}) as never);
+    const handled = [client._handleReconnect(), client._handleReconnect()];
+    await vi.advanceTimersByTimeAsync(5000);
+    await Promise.all(handled);
+    expect([invoke.mock.calls.length, catchUp.mock.calls.length]).toEqual([1, 2]);
+    await client.destroy();
+});
+
 test("an address is saved once a connection to it is up", async () => {
     const server = new FakeServer();
     server.answer = (request) => (request instanceof Api.help.GetConfig ? serverConfig() : undefined);
@@ -233,6 +244,18 @@ test("a session that is stored only by save() gets the working address", async (
     await vi.advanceTimersByTimeAsync(2000);
     await connecting;
     expect(stored.at(-1)).toBe("149.154.167.51");
+    await client.destroy();
+});
+
+test("the address of a proxy is not saved as the address of the data center", async () => {
+    online();
+    const session = new MemorySession();
+    session.setDC(2, "149.154.167.51", 443);
+    const transport = new MTProxyTransport({ host: "proxy.example.org", port: 8888, secret: "00".repeat(16) });
+    const client = new TelegramClient(session, 1, "hash", { transport });
+    vi.spyOn(MTProtoSender.prototype, "address", "get").mockReturnValue({ id: 2, ipAddress: "proxy.example.org", port: 8888 });
+    await client.connect();
+    expect(`${session.serverAddress}:${session.port}`).toBe("149.154.167.51:443");
     await client.destroy();
 });
 

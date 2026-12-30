@@ -49,11 +49,9 @@ export class SenderGetter extends ChatGetter {
 
     get inputSender() {
         if (!this._inputSender && this._senderId && this._client) {
-            try {
-                this._inputSender = this._client._entityCache.get(
-                    this._senderId
-                );
-            } catch (e) {}
+            this._inputSender = this._client._entityCache.getMarked(
+                this._senderId.toString()
+            );
         }
         return this._inputSender;
     }

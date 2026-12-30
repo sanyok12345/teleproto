@@ -3,14 +3,20 @@ import type { AuthKey } from "../crypto/AuthKey";
 import { Api } from "../tl";
 import bigInt = require("big-integer");
 
-import { getDisplayName, getInputPeer, getPeerId } from "../Utils";
+import { findInputPeer, getDisplayName, getPeerId } from "../Utils";
 import { collectEntities } from "../entityCache";
 import { returnBigInt, unionId } from "../Helpers";
 import * as utils from "../Utils";
 import type { EntityLike } from "../define";
 
+const USERNAME_OR_LINK = /^\s*(?:@|tg:)|\b(?:t\.me|telegram\.(?:me|dog))\b/i;
+
 export interface MemorySessionOptions {
     maxEntities?: number;
+}
+
+function usernameOf({ username, usernames }: { username?: string | null; usernames?: Api.TypeUsername[] | null }): string | undefined {
+    return (username || usernames?.find(({ active }) => active)?.username)?.toLowerCase();
 }
 
 /**
@@ -158,7 +164,8 @@ export class MemorySession extends Session {
         let p;
         let markedId;
         try {
-            p = getInputPeer(e, false);
+            p = findInputPeer(e, false);
+            if (!p) return;
             markedId = getPeerId(p);
         } catch (e) {
             return;
@@ -175,10 +182,7 @@ export class MemorySession extends Session {
             return;
         }
 
-        let username = e.username;
-        if (username) {
-            username = username.toLowerCase();
-        }
+        const username = usernameOf(e)!;
         const phone = e.phone;
         const name = getDisplayName(e);
         return this._entityValuesToRow(markedId, pHash, username, phone, name);
@@ -295,13 +299,11 @@ export class MemorySession extends Session {
                     result = this.getEntityRowsByUsername(username);
                 }
             }
-            if (!result) {
-                const id = utils.parseID(key);
-                if (id) {
-                    result = this.getEntityRowsById(id, exact);
-                }
+            const id = utils.parseID(key);
+            if (!result && id) {
+                result = this.getEntityRowsById(id, exact);
             }
-            if (!result) {
+            if (!result && !phone && !id && !USERNAME_OR_LINK.test(key)) {
                 result = this.getEntityRowsByName(key);
             }
         }

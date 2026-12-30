@@ -205,7 +205,6 @@ export class EventCommonSender extends SenderGetter {
         broadcast = undefined,
     }: EventCommonInterface) {
         super();
-        ChatGetter.initChatClass(this, { chatPeer, broadcast });
         SenderGetter.initChatClass(this, { chatPeer, broadcast });
         this._entities = new Map();
         this._client = undefined;

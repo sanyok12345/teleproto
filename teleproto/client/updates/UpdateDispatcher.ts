@@ -1,9 +1,12 @@
 import type { TelegramClient } from "../TelegramClient";
 import type { UpdateConnectionState } from "../../network";
-import { returnBigInt } from "../../Helpers";
+import type { EventBuilder } from "../../events/common";
 import { timers } from "../../platform";
 import { Api } from "../../tl";
 import { StopPropagation } from "./StopPropagation";
+import { UpdateLanes } from "./UpdateLanes";
+import { FirstHandlerWait } from "./FirstHandlerWait";
+import { buildEvent } from "./buildEvent";
 import { peerIdOf } from "./updateKinds";
 import { reportHandlerError } from "./reportHandlerError";
 
@@ -11,79 +14,39 @@ const SELF_WAIT_MS = 5000;
 
 type DispatchedUpdate = UpdateConnectionState | any;
 
-interface DispatchJob {
-    update: DispatchedUpdate;
-    resolve: () => void;
-    reject: (error: unknown) => void;
-    next?: DispatchJob;
-}
-
-interface Lane {
-    head?: DispatchJob;
-    tail?: DispatchJob;
-}
-
 export class UpdateDispatcher {
-    private readonly lanes = new Map<string, Lane>();
-    private self?: Promise<unknown>;
+    private readonly lanes = new UpdateLanes();
+    private readonly preparing = new Map<object, Promise<unknown>>();
+    private readonly firstHandler = new FirstHandlerWait();
 
     constructor(private readonly client: TelegramClient) {}
 
     dispatch(update: DispatchedUpdate): Promise<void> {
-        if (this.client._destroyed) return Promise.resolve();
-        const mode = this.client._sequentialUpdates;
+        const { client } = this;
+        if (client._destroyed || this.firstHandler.keep(update)) return Promise.resolve();
+        const mode = client._sequentialUpdates;
         if (!mode) return this.deliver(update);
-        const key = mode === "chat" ? laneOf(update) : "";
-        return new Promise<void>((resolve, reject) => {
-            const job: DispatchJob = { update, resolve, reject };
-            const lane = this.lanes.get(key);
-            if (lane) {
-                if (lane.tail) lane.tail.next = job;
-                else lane.head = job;
-                lane.tail = job;
-                return;
+        return this.lanes.add(mode === "chat" ? laneOf(update) : "", () => this.deliver(update));
+    }
+
+    handlerAdded(): void {
+        const kept = this.firstHandler.end();
+        if (!kept.length) return;
+        queueMicrotask(() => {
+            for (const update of kept) {
+                this.dispatch(update).catch((e) => this.client._log.error(`Error dispatching update: ${e}`));
             }
-            this.lanes.set(key, { head: job, tail: job });
-            void this.drain(key);
         });
     }
 
     clear(): void {
-        for (const lane of this.lanes.values()) {
-            while (lane.head) {
-                const job = lane.head;
-                lane.head = job.next;
-                job.next = undefined;
-                job.resolve();
-            }
-            lane.tail = undefined;
-        }
-    }
-
-    private async drain(key: string): Promise<void> {
-        const lane = this.lanes.get(key);
-        if (!lane) return;
-        try {
-            while (lane.head) {
-                const job = lane.head;
-                lane.head = job.next;
-                job.next = undefined;
-                if (!lane.head) lane.tail = undefined;
-                try {
-                    if (!this.client._destroyed) await this.deliver(job.update);
-                    job.resolve();
-                } catch (error) {
-                    job.reject(error);
-                }
-            }
-        } finally {
-            if (this.lanes.get(key) === lane) this.lanes.delete(key);
-        }
+        this.firstHandler.end();
+        this.lanes.clear();
     }
 
     private async deliver(update: DispatchedUpdate): Promise<void> {
-        const client = this.client;
-        if (!update) return;
+        const { client } = this;
+        if (!update || client._destroyed) return;
         if (update instanceof Api.UpdateNewScheduledMessage) (update.message as Api.Message)._scheduled = true;
         if (client._eventBuilders.length) await this.runEventBuilders(update);
         if (!client._destroyed) await client.updates._dispatch(update);
@@ -91,58 +54,53 @@ export class UpdateDispatcher {
 
     private async readSelf(): Promise<void> {
         try {
-            await this.client.getMe(true);
+            await Promise.race([this.client.getMe(true), timers.sleep(SELF_WAIT_MS, { ref: false })]);
         } catch {}
     }
 
+    private inTurn(target: object, isReady: boolean, prepare: () => Promise<unknown>): Promise<unknown> | undefined {
+        const { preparing } = this;
+        const turn = isReady ? preparing.get(target)?.then(() => {}, () => {}) : prepare();
+        if (!turn) return undefined;
+        preparing.set(target, turn);
+        const leave = () => {
+            if (preparing.get(target) === turn) preparing.delete(target);
+        };
+        turn.then(leave, leave);
+        return turn;
+    }
+
     private async runEventBuilders(update: DispatchedUpdate): Promise<void> {
-        const client = this.client;
-        if (!client._selfInputPeer) {
-            this.self ??= Promise.race([this.readSelf(), timers.sleep(SELF_WAIT_MS, { ref: false })]).finally(() => (this.self = undefined));
-            await this.self;
-        }
+        const { client, preparing } = this;
+        const self = this.inTurn(client, !!client._selfInputPeer, () => preparing.get(client) ?? this.readSelf());
+        if (self) await self;
         for (const [builder, callback] of [...client._eventBuilders]) {
             if (client._destroyed) return;
             if (!builder || !callback) continue;
-            try {
-                if (!builder.resolved) await builder.resolve(client);
-            } catch (e) {
-                client._log.error(`Error resolving event builder: ${e}`);
-                continue;
-            }
-            let event;
-            builder.client = client;
-            try {
-                event = builder.build(
-                    update,
-                    callback,
-                    client._selfInputPeer ? returnBigInt(client._selfInputPeer.userId) : undefined
-                );
-            } catch (e) {
-                client._log.error(`Error building event: ${e}`);
-                continue;
-            }
+            const event = await this.eventFor(builder, update, callback);
             if (!event) continue;
-            event._client = client;
-            if ("_eventName" in event) {
-                event.originalUpdate = update;
-                event._entities = update._entities ?? new Map();
-                event._setClient(client);
-            }
-            let accepted;
-            try {
-                accepted = await builder.filter(event);
-            } catch (e) {
-                client._log.error(`Error in event filter: ${e}`);
-                continue;
-            }
-            if (!accepted) continue;
             try {
                 await callback(event);
             } catch (e) {
                 if (e instanceof StopPropagation) break;
                 await reportHandlerError(client, e);
             }
+        }
+    }
+
+    private async eventFor(builder: EventBuilder, update: DispatchedUpdate, callback: CallableFunction): Promise<any> {
+        const { client } = this;
+        let step = "resolving event builder";
+        try {
+            const resolved = this.inTurn(builder, builder.resolved, () => builder.resolve(client));
+            if (resolved) await resolved;
+            step = "building event";
+            const event = buildEvent(client, builder, update, callback);
+            step = "in event filter";
+            return event && (await builder.filter(event)) ? event : undefined;
+        } catch (error) {
+            client._log.error(`Error ${step}: ${error}`);
+            return undefined;
         }
     }
 }

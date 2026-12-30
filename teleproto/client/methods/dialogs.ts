@@ -126,7 +126,6 @@ export class _DialogsIter<IncludeCommunities extends boolean = false> extends Re
                 let message = m as unknown as Api.Message;
                 try {
                     if (message && "_finishInit" in message) {
-                        // todo make sure this never fails
                         message._finishInit(this.client, entities, undefined);
                     }
                 } catch (e) {

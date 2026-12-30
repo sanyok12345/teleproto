@@ -8,7 +8,7 @@ import { EntityLike, FileLike, MarkupLike, MessageIDLike } from "../../define";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
 import { send } from "../sending/send";
-import bigInt, { BigInteger } from "big-integer";
+import type { BigInteger } from "big-integer";
 import { MediaAbortError } from "../../errors";
 import { FileUploader } from "../files/FileUploader";
 import { findUploads, rememberUpload, type UploadSource } from "../files/uploadRegistry";
@@ -384,6 +384,14 @@ export async function _toReplyObject(
     });
 }
 
+async function toUploadable(file: FileLike): Promise<NamedBlob | CustomFile | undefined> {
+    if (typeof file === "string") return new CustomFile(fs.basename(file), await fs.size(file), file);
+    if (isNamedBlob(file) || file instanceof CustomFile) return file;
+    if (!Buffer.isBuffer(file)) return undefined;
+    const { name } = file as { name?: unknown };
+    return new CustomFile(typeof name === "string" ? name : "unnamed", file.length, "", file);
+}
+
 /** @hidden */
 export async function _fileToMedia(
     client: TelegramClient,
@@ -456,7 +464,6 @@ export async function _fileToMedia(
     }
     let media;
     let fileHandle;
-    let createdFile;
 
     if (file instanceof Api.InputFile || file instanceof Api.InputFileBig) {
         fileHandle = file;
@@ -480,23 +487,7 @@ export async function _fileToMedia(
             });
         }
     } else if (!(typeof file == "string") || await fs.isFile(file)) {
-        if (typeof file == "string") {
-            createdFile = new CustomFile(
-                fs.basename(file),
-                await fs.size(file),
-                file
-            );
-        } else if (isNamedBlob(file) || file instanceof CustomFile) {
-            createdFile = file;
-        } else {
-            const name =
-                "name" in file && typeof file.name === "string"
-                    ? file.name
-                    : "unnamed";
-            if (Buffer.isBuffer(file)) {
-                createdFile = new CustomFile(name, file.length, "", file);
-            }
-        }
+        const createdFile = await toUploadable(file);
         if (!createdFile) {
             throw new Error(
                 `Could not create file from ${JSON.stringify(file)}`
@@ -530,47 +521,17 @@ export async function _fileToMedia(
             voiceNote: voiceNote,
             videoNote: videoNote,
             supportsStreaming: supportsStreaming,
-            thumb: thumb,
         });
         attributes = res.attrs;
         mimeType = res.mimeType;
 
         let uploadedThumb;
-        if (!thumb) {
-            uploadedThumb = undefined;
-        } else {
-            // todo refactor
-            if (typeof thumb == "string") {
-                uploadedThumb = new CustomFile(
-                    fs.basename(thumb),
-                    await fs.size(thumb),
-                    thumb
-                );
-            } else if (isNamedBlob(thumb) || thumb instanceof CustomFile) {
-                uploadedThumb = thumb;
-            } else {
-                let name;
-                if ("name" in thumb) {
-                    name = thumb.name;
-                } else {
-                    name = "unnamed";
-                }
-                if (Buffer.isBuffer(thumb)) {
-                    uploadedThumb = new CustomFile(
-                        name,
-                        thumb.length,
-                        "",
-                        thumb
-                    );
-                }
-            }
-            if (!uploadedThumb) {
+        if (thumb) {
+            const createdThumb = await toUploadable(thumb);
+            if (!createdThumb) {
                 throw new Error(`Could not create file from ${file}`);
             }
-            uploadedThumb = await uploadFile(client, {
-                file: uploadedThumb,
-                workers: 1,
-            });
+            uploadedThumb = await uploadFile(client, { file: createdThumb, workers: 1 });
         }
         media = new Api.InputMediaUploadedDocument({
             file: fileHandle,
@@ -857,7 +818,7 @@ export async function sendFile(
         );
     }
 
-    const { fileHandle, media, image } = await _fileToMedia(client, {
+    const { media } = await _fileToMedia(client, {
         file: file,
         forceDocument: forceDocument,
         fileSize: fileSize,

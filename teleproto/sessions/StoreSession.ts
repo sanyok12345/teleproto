@@ -11,8 +11,12 @@ type EntityRow = [id: string, hash: string, username?: string | null, phone?: st
 const USERNAME = 2;
 const PHONE = 3;
 const NAME = 4;
+const MIN_INDEX_AGE_MS = 1000;
+const MAX_SAVED = 1000;
 
 class JsonStore {
+    private readonly saved = new Map<string, string>();
+
     constructor(private readonly area: StorageArea) {}
 
     get(key: string): any {
@@ -26,15 +30,19 @@ class JsonStore {
     }
 
     set(key: string, value: unknown): void {
+        this.saved.delete(key);
         this.area.set(key, value === undefined || typeof value === "function" ? String(value) : JSON.stringify(value), true);
     }
 
     update(key: string, value: unknown): void {
         const text = JSON.stringify(value);
-        if (this.area.get(key) !== text) this.area.set(key, text, false);
+        if ((this.saved.get(key) ?? this.area.get(key)) !== text) this.area.set(key, text, false);
+        if (this.saved.size >= MAX_SAVED) this.saved.clear();
+        this.saved.set(key, text);
     }
 
     remove(key: string): void {
+        this.saved.delete(key);
         this.area.remove(key);
     }
 
@@ -60,6 +68,7 @@ export class StoreSession extends MemorySession {
     private readonly sessionName: string;
     private store: JsonStore;
     private entityIndex?: Map<string, string>;
+    private indexExpiresAt = 0;
 
     constructor(sessionName: string, divider = ":") {
         super();
@@ -234,8 +243,8 @@ export class StoreSession extends MemorySession {
         const key = `${field}:${value}`;
         const row = this.readEntity(this.entityIndex?.get(key));
         if (row?.[field] === value) return row as string[];
-        this.entityIndex = this.readEntityIndex(row ? undefined : this.entityIndex);
-        return this.readEntity(this.entityIndex.get(key)) as string[] | undefined;
+        if (row || Date.now() >= this.indexExpiresAt) this.readEntityIndex();
+        return this.readEntity(this.entityIndex?.get(key)) as string[] | undefined;
     }
 
     private readEntity(id: string | undefined): EntityRow | undefined {
@@ -243,18 +252,19 @@ export class StoreSession extends MemorySession {
         return Array.isArray(row) && row.length >= 5 && String(row[0]) === id ? (row as EntityRow) : undefined;
     }
 
-    private readEntityIndex(index = new Map<string, string>()): Map<string, string> {
+    private readEntityIndex(): void {
+        const startedAt = Date.now();
+        this.entityIndex = new Map();
         for (const key of this.store.keys(this.sessionName)) {
-            const id = key.slice(this.sessionName.length);
-            const row = index.has(id) ? undefined : this.readEntity(id);
-            if (row) this.indexEntity(index, row);
+            const row = this.readEntity(key.slice(this.sessionName.length));
+            if (row) this.indexEntity(this.entityIndex, row);
         }
-        return index;
+        const now = Date.now();
+        this.indexExpiresAt = now + Math.max(MIN_INDEX_AGE_MS, 20 * (now - startedAt));
     }
 
     private indexEntity(index: Map<string, string>, row: EntityRow): void {
         const id = String(row[0]);
-        index.set(id, id);
         for (const field of [USERNAME, PHONE, NAME]) {
             const value = row[field];
             if (!value) continue;

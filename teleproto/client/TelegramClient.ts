@@ -50,8 +50,10 @@ import { Album, AlbumEvent } from "../events/Album";
 import { CallbackQuery, CallbackQueryEvent } from "../events/CallbackQuery";
 import { EditedMessage, EditedMessageEvent } from "../events/EditedMessage";
 import { DeletedMessage, DeletedMessageEvent } from "../events/DeletedMessage";
-import { Buffer } from "../platform";
+import { Buffer, timers } from "../platform";
 import type { PasskeyAssertionJSON, PasskeyRegistrationJSON } from "../platform/webauthn";
+
+const PROBE_WAIT_MS = 5000;
 
 /**
  * The TelegramClient uses several methods in different files to provide all the common functionality in a nice interface.</br>
@@ -72,7 +74,8 @@ export class TelegramClient<
     private _reconnectProbe?: Promise<unknown>;
     /** @hidden */
     _switching?: { dcId: number; task: Promise<boolean> };
-    private _stops = 0;
+    /** @hidden */
+    _stops = 0;
     /**
      * The update pipeline: middleware, typed subscriptions and live
      * subscriptions to chats. See {@link ClientUpdates}.
@@ -3323,6 +3326,7 @@ export class TelegramClient<
 
     /** @hidden */
     private _saveMainAddress(): boolean {
+        if (this._transport.clientProxy) return false;
         const saved = this._savedAddress();
         const { id, ipAddress, port } = this._sender?.address ?? saved;
         if (id !== saved.id || (ipAddress === saved.ipAddress && port === saved.port)) return false;
@@ -3337,10 +3341,11 @@ export class TelegramClient<
 
     async _handleReconnect() {
         this._log.info("Handling reconnect!");
-        this._reconnectProbe ??= this.getMe().finally(() => (this._reconnectProbe = undefined));
+        this._reconnectProbe ??= this.getMe()
+            .then(() => this._saveMainAddress())
+            .finally(() => (this._reconnectProbe = undefined));
         try {
-            await this._reconnectProbe;
-            this._saveMainAddress();
+            await Promise.race([this._reconnectProbe, timers.sleep(PROBE_WAIT_MS, { ref: false })]);
         } catch (e) {
             if (this._sender?.userDisconnected) {
                 this._log.debug(

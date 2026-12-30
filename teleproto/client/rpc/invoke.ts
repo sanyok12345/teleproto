@@ -12,27 +12,13 @@ import { _resaveUploadedParts } from "../methods/uploads";
 import { pause } from "../pause";
 import { rememberSignedIn } from "../rememberSelf";
 import { reCaptchaChallenge } from "./reCaptchaChallenge";
-import { requestChannelId } from "../updates/updateKinds";
+import { innerRequest, requestChannelId } from "../updates/updateKinds";
 
 const RETRY_PAUSE_MS = 2000;
 const NOT_CONNECTED = "Cannot send requests while disconnected. Please connect first.";
+const UPDATES_ID = unionId("Updates");
+const AFFECTED_IDS = new Set(["messages.AffectedMessages", "messages.AffectedHistory", "messages.AffectedFoundMessages"].map(unionId));
 
-/**
- * Invokes a raw Telegram API request and returns the result.
- *
- * Handles automatic retry on transient errors (server errors, flood waits below
- * {@link TelegramClientParams.floodSleepThreshold}, DC migration, reCAPTCHA),
- * and caches any entities found in the response.
- *
- * @param client - The Telegram client instance.
- * @param request - The MTProto request to invoke.
- * @param dcId - Optional DC to send the request to (uses a borrowed sender).
- * @param otherSender - Optional explicit sender to use instead of the default.
- * @returns The response corresponding to the request type.
- * @throws {FloodWaitError} If the flood wait exceeds `floodSleepThreshold`.
- * @throws {Error} If the request fails after all retries.
- * @hidden
- */
 interface InvokeAttempt {
     client: TelegramClient;
     request: Api.AnyRequest;
@@ -41,6 +27,7 @@ interface InvokeAttempt {
     sender: MTProtoSender;
     lease?: SessionLease;
     hasOwnSender: boolean;
+    stops: number;
     control: RpcCallControl;
     options: Api.ApiCallOptions;
     resavedPart?: number | "all";
@@ -63,11 +50,17 @@ async function leaseSender(ctx: InvokeAttempt, dcId: number): Promise<void> {
     }
 }
 
+function goesToMain({ client, request }: InvokeAttempt, dcId: number | undefined): boolean {
+    if (dcId === undefined) return true;
+    const isRunning = !!client._sender && !client._sender.userDisconnected;
+    return dcId === client.session.dcId && isRunning && !innerRequest(request).className.startsWith("upload.");
+}
+
 async function useDc(ctx: InvokeAttempt, dcId: number | undefined): Promise<void> {
     const { client, control } = ctx;
     ctx.lease?.release();
     ctx.lease = undefined;
-    ctx.dcId = dcId === client.session.dcId ? undefined : dcId;
+    ctx.dcId = goesToMain(ctx, dcId) ? undefined : dcId;
     if (ctx.dcId) return leaseSender(ctx, ctx.dcId);
     if (!client._sender) await control.wait(client._switching?.task);
     if (!client._sender) throw new Error(NOT_CONNECTED);
@@ -83,13 +76,14 @@ const lostAuthorization: InvokeErrorPolicy = async (e, ctx) => {
 
 const movedMain: InvokeErrorPolicy = async (e, ctx) => {
     const isCutOff = !ctx.hasOwnSender && !ctx.lease && ctx.sender !== ctx.client._sender;
-    if (!isCutOff || e instanceof errors.RPCError) return false;
+    if (!isCutOff || ctx.stops !== ctx.client._stops || e instanceof errors.RPCError) return false;
     await useDc(ctx, undefined);
     return true;
 };
 
 const otherDc: InvokeErrorPolicy = async (e, ctx) => {
-    if (!(e instanceof errors.FileMigrateError || e instanceof errors.StatsMigrateError)) return false;
+    const isOtherUser = e instanceof errors.UserMigrateError && ctx.request instanceof Api.InvokeWithBusinessConnection;
+    if (!(e instanceof errors.StatsMigrateError || isOtherUser)) return false;
     ctx.client._log.info(`${ctx.request.className} belongs to data center ${e.newDc}`);
     await useDc(ctx, e.newDc);
     return true;
@@ -112,15 +106,12 @@ const telegramInternalErrors: InvokeErrorPolicy = async (e, ctx) => {
     return true;
 };
 
+function isFloodWait(e: unknown): e is errors.FloodWaitError | errors.FloodTestPhoneWaitError {
+    return e instanceof errors.FloodWaitError || e instanceof errors.FloodTestPhoneWaitError;
+}
+
 const floodWait: InvokeErrorPolicy = async (e, ctx) => {
-    if (
-        !(
-            e instanceof errors.FloodWaitError ||
-            e instanceof errors.FloodTestPhoneWaitError
-        )
-    ) {
-        return false;
-    }
+    if (!isFloodWait(e)) return false;
     if (e.seconds > (ctx.options.floodSleepThreshold ?? ctx.client.floodSleepThreshold)) {
         throw e;
     }
@@ -160,6 +151,7 @@ const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
         throw e;
     }
     ctx.control.check();
+    if (ctx.stops !== ctx.client._stops) throw new Error(NOT_CONNECTED);
     await ctx.control.wait(ctx.client._switchDC(e.newDc));
     ctx.control.check();
     await useDc(ctx, ctx.dcId);
@@ -224,6 +216,46 @@ const INVOKE_ERROR_POLICIES: InvokeErrorPolicy[] = [
     missingFileParts,
 ];
 
+async function recover(e: unknown, ctx: InvokeAttempt): Promise<boolean> {
+    for (const policy of INVOKE_ERROR_POLICIES) {
+        if (await policy(e, ctx)) return true;
+    }
+    return false;
+}
+
+function handToClient({ client, request }: InvokeAttempt, result: unknown, authorizationError?: Error): void {
+    const isWrapped = result instanceof Api.auth.LoginTokenSuccess || result instanceof Api.auth.SentCodeSuccess;
+    const signedIn = isWrapped ? result.authorization : result;
+    if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) rememberSignedIn(client, signedIn.user);
+    const isStillBlocked = authorizationError !== undefined && authorizationError === client.updates.authorizationError;
+    if (signedIn instanceof Api.auth.Authorization || (result instanceof Api.updates.State && isStillBlocked)) {
+        client.updates._resumeAuthorization();
+    }
+    const kind = (result as { SUBCLASS_OF_ID?: number } | undefined)?.SUBCLASS_OF_ID ?? 0;
+    if (kind === UPDATES_ID) {
+        client.updateManager.onUpdates(result as Api.TypeUpdates, true, request);
+    } else if (AFFECTED_IDS.has(kind)) {
+        const { pts, ptsCount } = result as { pts: number; ptsCount: number };
+        if (ptsCount > 0) client.updateManager.applyAffected(pts, ptsCount, requestChannelId(request));
+    }
+}
+
+/**
+ * Invokes a raw Telegram API request and returns the result.
+ *
+ * Handles automatic retry on transient errors (server errors, flood waits below
+ * {@link TelegramClientParams.floodSleepThreshold}, DC migration, reCAPTCHA),
+ * and caches any entities found in the response.
+ *
+ * @param client - The Telegram client instance.
+ * @param request - The MTProto request to invoke.
+ * @param dcId - Optional DC to send the request to (uses a borrowed sender).
+ * @param otherSender - Optional explicit sender to use instead of the default.
+ * @returns The response corresponding to the request type.
+ * @throws {FloodWaitError} If the flood wait exceeds `floodSleepThreshold`.
+ * @throws {Error} If the request fails after all retries.
+ * @hidden
+ */
 export async function invoke<R extends Api.AnyRequest>(
     client: TelegramClient,
     request: R,
@@ -237,7 +269,7 @@ export async function invoke<R extends Api.AnyRequest>(
     const control = new RpcCallControl(options);
     const authorizationError = client.updates.authorizationError;
     const ctx: InvokeAttempt = {
-        client, request, state: undefined!, sender: undefined!, hasOwnSender: otherSender !== undefined, control, options,
+        client, request, state: undefined!, sender: undefined!, hasOwnSender: otherSender !== undefined, stops: client._stops, control, options,
     };
     try {
         control.check();
@@ -268,57 +300,13 @@ export async function invoke<R extends Api.AnyRequest>(
                     client._log.warn(`session.processEntities failed: ${err}`);
                 }
                 client._entityCache.add(result);
-
-                if (!ctx.lease && !ctx.hasOwnSender) {
-                    const isWrapped = result instanceof Api.auth.LoginTokenSuccess || result instanceof Api.auth.SentCodeSuccess;
-                    const signedIn = isWrapped ? result.authorization : result;
-                    if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) {
-                        rememberSignedIn(client, signedIn.user);
-                    }
-                    if (signedIn instanceof Api.auth.Authorization ||
-                        (result instanceof Api.updates.State && authorizationError !== undefined &&
-                            authorizationError === client.updates.authorizationError)) {
-                        client.updates._resumeAuthorization();
-                    }
-                    const sub = (result as { SUBCLASS_OF_ID?: number })
-                        ?.SUBCLASS_OF_ID;
-                    if (sub === unionId("Updates")) {
-                        client.updateManager.onUpdates(
-                            result as Api.TypeUpdates,
-                            true,
-                            request
-                        );
-                    } else if (
-                        sub === unionId("messages.AffectedMessages") ||
-                        sub === unionId("messages.AffectedHistory") ||
-                        sub === unionId("messages.AffectedFoundMessages")
-                    ) {
-                        const { pts, ptsCount } = result as { pts: number; ptsCount: number };
-                        if (ptsCount > 0) client.updateManager.applyAffected(pts, ptsCount, requestChannelId(request));
-                    }
-                }
-
+                if (!ctx.lease && !ctx.hasOwnSender) handToClient(ctx, result, authorizationError);
                 return result;
-            } catch (e: any) {
+            } catch (e) {
                 control.check();
-                if ((e instanceof errors.FloodWaitError || e instanceof errors.FloodTestPhoneWaitError) &&
-                    client.updateManager.handleChannelFloodWait(request, e.seconds)) throw e;
+                if (isFloodWait(e) && client.updateManager.handleChannelFloodWait(request, e.seconds)) throw e;
                 if (isMsgWait(e, ctx) && state.after) attempt--;
-                if (attempt + 1 >= attempts) throw e;
-                let recovered = false;
-                for (const policy of INVOKE_ERROR_POLICIES) {
-                    try {
-                        recovered = await policy(e, ctx);
-                    } catch (fatal) {
-                        state.finished.resolve();
-                        throw fatal;
-                    }
-                    if (recovered) break;
-                }
-                if (!recovered) {
-                    state.finished.resolve();
-                    throw e;
-                }
+                if (attempt + 1 >= attempts || !(await recover(e, ctx))) throw e;
             }
             state.resetPromise();
         }

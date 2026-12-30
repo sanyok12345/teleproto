@@ -15,6 +15,7 @@ export function addEventHandler(client: TelegramClient, callback: CallableFuncti
     event ??= new Raw({});
     event.client = client;
     client._eventBuilders.push([event, callback]);
+    client._updateDispatcher.handlerAdded();
 }
 
 export function removeEventHandler(client: TelegramClient, callback: CallableFunction, event: EventBuilder) {

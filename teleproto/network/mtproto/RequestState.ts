@@ -46,6 +46,15 @@ export class RequestState<T = unknown> {
         this.resetPromise();
     }
 
+    waitFor(previous: RequestState) {
+        this.after = previous;
+        void this.finished.promise.then(() => (this.after = undefined));
+    }
+
+    get afterMsgId(): bigInt.BigInteger | undefined {
+        return this.after?.finished.isResolved ? undefined : this.after?.msgId;
+    }
+
     isReady(): Promise<void> {
         return this.after?.finished.promise ?? Promise.resolve();
     }

@@ -3,6 +3,7 @@ import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
 import { MemorySession } from "../../teleproto/sessions";
 import { Raw } from "../../teleproto/events";
+import { getMessageId } from "../../teleproto/Utils";
 
 const user = new Api.PeerUser({ userId: bigInt(9) });
 const me = new Api.PeerUser({ userId: bigInt(1) });
@@ -34,17 +35,7 @@ const toShortcut = (request: any) => {
     return updates(...randomIds.map((randomId: any, index: number) => new Api.UpdateMessageID({ id: 7 + index, randomId })), quickReply(7), quickReply(8));
 };
 
-const inChatOnly: [string, (sent: Api.Message) => Promise<unknown>][] = [
-    ["reply", (sent) => sent.reply({ message: "hi" })],
-    ["forwardTo", (sent) => sent.forwardTo(chat)],
-    ["copy", (sent) => sent.copy(chat)],
-    ["pin", (sent) => sent.pin()],
-    ["unpin", (sent) => sent.unpin()],
-    ["markAsRead", (sent) => sent.markAsRead()],
-    ["react", (sent) => sent.react("👍")],
-    ["getReactions", (sent) => sent.getReactions()],
-    ["click", (sent) => sent.click({ data: Buffer.from("x") })],
-];
+const linkOf = ({ replyTo }: any) => replyTo && [replyTo.replyToMsgId, replyTo.topMsgId];
 
 async function sendLater(client: TelegramClient) {
     return client.sendMessage(chat, { message: "later", schedule: LATER });
@@ -102,7 +93,52 @@ test("a quick reply is answered only inside a shortcut", async () => {
     await client.forwardMessages("me", { messages: 5, fromPeer: chat, ...inShortcut });
     await sent.reply({ message: "text", quickReplyShortcut: 4 });
     expect(requests.slice(1).map(({ replyTo }) => replyTo.replyToMsgId)).toEqual([7, 7, 7, 7, 7]);
-    await expect(client.sendMessage("me", { message: "hi", replyTo: sent })).rejects.toThrow("belongs to a quick reply");
+    await client.sendMessage("me", { message: "hi", replyTo: sent });
+    expect(linkOf(requests.at(-1))).toBeUndefined();
+});
+
+test("an answer to a scheduled message is sent without a link to another message", async () => {
+    const { client, requests } = connected(toQueue);
+    const later = await sendLater(client);
+    const file = new Api.MessageMediaPhoto({ photo });
+    await later.reply({ message: "hi" });
+    await client.sendMessage(chat, { message: "hi", replyTo: later });
+    await client.sendFile(chat, { file, replyTo: later });
+    await client.sendFile(chat, { file: [file, file], replyTo: later });
+    expect(requests.slice(1).map(linkOf)).toEqual([undefined, undefined, undefined, undefined]);
+    await client.sendMessage(chat, { message: "hi", replyTo: later, topMsgId: 2 });
+    await client.sendMessage(chat, { message: "hi", replyTo: 3, topMsgId: 2 });
+    await client.sendMessage(chat, { message: "hi", topMsgId: 2 });
+    expect(requests.slice(-3).map(linkOf)).toEqual([[2, undefined], [3, 2], [2, undefined]]);
+});
+
+const requestsOf: [string, (sent: Api.Message) => Promise<unknown>, string, boolean][] = [
+    ["forwardTo", (sent) => sent.forwardTo(chat), "messages.ForwardMessages", true],
+    ["copy", (sent) => sent.copy(chat), "messages.ForwardMessages", true],
+    ["pin", (sent) => sent.pin(), "messages.UpdatePinnedMessage", true],
+    ["unpin", (sent) => sent.unpin(), "messages.UpdatePinnedMessage", true],
+    ["react", (sent) => sent.react("👍"), "messages.SendReaction", true],
+    ["click", (sent) => sent.click({ data: Buffer.from("x") }), "messages.GetBotCallbackAnswer", true],
+    ["markAsRead", (sent) => sent.markAsRead(), "messages.ReadHistory", false],
+    ["getReactions", (sent) => sent.getReactions(), "messages.GetMessageReactionsList", false],
+];
+
+test.each(requestsOf)("%s of a message outside the chat goes on as before", async (_, act, className, isWarned) => {
+    for (const [answer, options] of [[toQueue, { schedule: LATER }], [toShortcut, { quickReplyShortcut: 4 }]] as const) {
+        const { client, requests } = connected(answer);
+        const warn = vi.spyOn(client._log, "warn").mockImplementation(() => {});
+        const sent = await client.sendMessage(chat, { message: "hi", ...options });
+        expect(getMessageId(sent)).toBe(7);
+        await act(sent);
+        const { id, msgId = id, maxId = msgId } = requests[1];
+        expect([requests[1].className, [maxId].flat()]).toEqual([className, [7]]);
+        expect(warn.mock.calls.filter(([line]) => String(line).includes("not in the chat yet"))).toHaveLength(isWarned ? 1 : 0);
+    }
+});
+
+test("a message can be marked as scheduled by hand", () => {
+    const later = Object.assign(message(7), { isScheduled: true });
+    expect([later.isScheduled, message(7).isScheduled]).toEqual([true, false]);
 });
 
 test("a stored message with media keeps the way it is sent", async () => {
@@ -111,28 +147,6 @@ test("a stored message with media keeps the way it is sent", async () => {
     await client.sendMessage("me", { message: stored, quickReplyShortcut: 4, scheduleRepeatPeriod: 86400, allowPaidFloodskip: true });
     expect(requests[0].quickReplyShortcut).toMatchObject({ shortcutId: 4 });
     expect(requests[0]).toMatchObject({ className: "messages.SendMedia", scheduleRepeatPeriod: 86400, allowPaidFloodskip: true });
-});
-
-test.each(inChatOnly)("%s never reaches the chat message with the same ID", async (_, act) => {
-    const queue = connected(toQueue);
-    const later = await sendLater(queue.client);
-    await expect(act(later)).rejects.toThrow("Message 7 is scheduled, it is not in the chat yet");
-    const shortcut = connected(toShortcut);
-    const saved = await shortcut.client.sendMessage("me", { message: "hi", quickReplyShortcut: 4 });
-    await expect(act(saved)).rejects.toThrow("Message 7 belongs to a quick reply, it is not in a chat");
-    expect([queue.requests.length, shortcut.requests.length]).toEqual([1, 1]);
-});
-
-test("buttons of a scheduled message do not press those of a chat message", async () => {
-    const type = new Api.InlineButtonTypeCallback({ data: Buffer.from("x") });
-    const rows = [new Api.KeyboardInlineButtonRow({ buttons: [new Api.KeyboardInlineButton({ text: "t", type })] })];
-    const { client, requests } = connected((request) => {
-        const update = new Api.UpdateNewScheduledMessage({ message: message(7, { replyMarkup: new Api.ReplyInlineMarkup({ rows }) }) });
-        return updates(new Api.UpdateMessageID({ id: 7, randomId: request.randomId }), update);
-    });
-    const sent = await sendLater(client);
-    await expect(sent.buttons![0][0].click({})).rejects.toThrow("scheduled");
-    expect(requests).toHaveLength(1);
 });
 
 test("messages are deleted by the numbering each belongs to", async () => {

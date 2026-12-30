@@ -8,15 +8,11 @@ import { MTProtoSender } from "../../network";
 import type { SessionLease } from "../../network/dc/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
-import { _rememberSelf } from "../methods/users";
-import { innerRequest, requestChannelId } from "../updates/updateKinds";
+import { pause } from "../pause";
+import { rememberSignedIn } from "../rememberSelf";
+import { requestChannelId } from "../updates/updateKinds";
 
-const MAX_PAUSE_MS = 16_000;
-const unsureErrors = new WeakSet<Error>();
-
-export function isUnsure(error: unknown): boolean {
-    return error instanceof Error && unsureErrors.has(error);
-}
+const RETRY_PAUSE_MS = 2000;
 
 /**
  * Invokes a raw Telegram API request and returns the result.
@@ -43,8 +39,6 @@ interface InvokeAttempt {
     lease?: SessionLease;
     control: RpcCallControl;
     options: Api.ApiCallOptions;
-    pauseMs: number;
-    unsure?: boolean;
     resavedFiles?: boolean;
 }
 
@@ -61,38 +55,20 @@ function acquireSender(ctx: InvokeAttempt, dcId: number) {
     }));
 }
 
-function waitsForBot(request: Api.AnyRequest): boolean {
-    const query = innerRequest(request);
-    return (
-        query instanceof Api.messages.GetBotCallbackAnswer ||
-        query instanceof Api.messages.GetInlineBotResults ||
-        query instanceof Api.messages.GetBotWidgetQueryAnswer ||
-        query instanceof Api.bots.GetProfileWidgetQueryAnswer ||
-        query instanceof Api.ephemeral.GetCallbackAnswer
-    );
-}
-
-function isRepeatable(e: any, request: Api.AnyRequest): boolean {
-    if (e instanceof errors.TimedOutError) return !waitsForBot(request);
-    return (
-        e instanceof errors.ServerError ||
-        e instanceof errors.RandomIdDuplicateError ||
-        e.errorMessage === "RPC_CALL_FAIL" ||
-        e.errorMessage === "RPC_MCGET_FAIL"
-    );
-}
-
-async function pause({ control, sender }: InvokeAttempt, ms: number): Promise<void> {
-    for (let left = ms; left > 0 && !sender.userDisconnected; left -= 1000) await control.sleep(Math.min(left, 1000));
-}
-
 const telegramInternalErrors: InvokeErrorPolicy = async (e, ctx) => {
-    if (!isRepeatable(e, ctx.request)) return false;
+    if (
+        !(
+            e instanceof errors.ServerError ||
+            e.errorMessage === "RPC_CALL_FAIL" ||
+            e.errorMessage === "RPC_MCGET_FAIL"
+        )
+    ) {
+        return false;
+    }
     ctx.client._log.warn(
         `Telegram is having internal issues ${e.constructor.name}`
     );
-    await pause(ctx, ctx.pauseMs);
-    ctx.pauseMs = Math.min(ctx.pauseMs * 2, MAX_PAUSE_MS);
+    await pause(ctx.client, RETRY_PAUSE_MS, ctx.control.signal);
     return true;
 };
 
@@ -111,7 +87,7 @@ const floodWait: InvokeErrorPolicy = async (e, ctx) => {
     ctx.client._log.info(
         `Sleeping for ${e.seconds}s on flood wait (Caused by ${ctx.request.className})`
     );
-    await pause(ctx, e.seconds * 1000);
+    await pause(ctx.client, e.seconds * 1000, ctx.control.signal);
     return true;
 };
 
@@ -159,10 +135,12 @@ const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
     return true;
 };
 
+function isMsgWait(e: unknown, { state }: InvokeAttempt): boolean {
+    return e instanceof errors.MsgWaitError || (e instanceof errors.MsgWaitTimeoutError && !!state.after);
+}
+
 const msgWait: InvokeErrorPolicy = async (e, ctx) => {
-    if (!(e instanceof errors.MsgWaitError)) {
-        return false;
-    }
+    if (!isMsgWait(e, ctx)) return false;
     await ctx.control.wait(ctx.state.isReady());
     ctx.state.after = undefined;
     return true;
@@ -195,20 +173,6 @@ const reCaptcha: InvokeErrorPolicy = async (e, ctx) => {
     return true;
 };
 
-const connectionNotInited: InvokeErrorPolicy = async (e, ctx) => {
-    if (e.message !== "CONNECTION_NOT_INITED") {
-        return false;
-    }
-    const targetSender = ctx.sender || ctx.client._sender;
-    if (targetSender) {
-        targetSender._needsInitConnection = true;
-    }
-    ctx.client._log.warn(
-        "CONNECTION_NOT_INITED, will re-wrap next request with initConnection"
-    );
-    return true;
-};
-
 const missingFileParts: InvokeErrorPolicy = async (e, ctx) => {
     const part = e instanceof errors.FilePartMissingError ? e.value : e.errorMessage === "MD5_CHECKSUM_INVALID" ? "all" : undefined;
     if (part === undefined || ctx.resavedFiles) return false;
@@ -217,12 +181,11 @@ const missingFileParts: InvokeErrorPolicy = async (e, ctx) => {
 };
 
 const INVOKE_ERROR_POLICIES: InvokeErrorPolicy[] = [
+    msgWait,
     telegramInternalErrors,
     floodWait,
     dcMigration,
-    msgWait,
     reCaptcha,
-    connectionNotInited,
     missingFileParts,
 ];
 
@@ -239,7 +202,7 @@ export async function invoke<R extends Api.AnyRequest>(
     const control = new RpcCallControl(options);
     const authorizationError = client.updates.authorizationError;
     const ctx: InvokeAttempt = {
-        client, request, state: undefined!, dcId, sender: client._sender!, control, options, pauseMs: 1000,
+        client, request, state: undefined!, dcId, sender: client._sender!, control, options,
     };
     try {
         control.check();
@@ -277,11 +240,12 @@ export async function invoke<R extends Api.AnyRequest>(
                 client._entityCache.add(result);
 
                 if (!dcId && !otherSender) {
-                    const signedIn = result instanceof Api.auth.LoginTokenSuccess ? result.authorization : result;
+                    const isWrapped = result instanceof Api.auth.LoginTokenSuccess || result instanceof Api.auth.SentCodeSuccess;
+                    const signedIn = isWrapped ? result.authorization : result;
                     if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) {
-                        _rememberSelf(client, signedIn.user);
+                        rememberSignedIn(client, signedIn.user);
                     }
-                    if (result instanceof Api.auth.Authorization || result instanceof Api.auth.LoginTokenSuccess ||
+                    if (signedIn instanceof Api.auth.Authorization ||
                         (result instanceof Api.updates.State && authorizationError !== undefined &&
                             authorizationError === client.updates.authorizationError)) {
                         client.updates._resumeAuthorization();
@@ -306,10 +270,10 @@ export async function invoke<R extends Api.AnyRequest>(
 
                 return result;
             } catch (e: any) {
-                ctx.unsure ||= isRepeatable(e, request);
                 control.check();
                 if ((e instanceof errors.FloodWaitError || e instanceof errors.FloodTestPhoneWaitError) &&
                     client.updateManager.handleChannelFloodWait(request, e.seconds)) throw e;
+                if (isMsgWait(e, ctx) && state.after) attempt--;
                 if (attempt + 1 >= attempts) throw e;
                 let recovered = false;
                 for (const policy of INVOKE_ERROR_POLICIES) {
@@ -329,9 +293,6 @@ export async function invoke<R extends Api.AnyRequest>(
             state.resetPromise();
         }
         throw new Error(`Request was unsuccessful ${attempt} time(s)`);
-    } catch (error) {
-        if (ctx.unsure && error instanceof Error) unsureErrors.add(error);
-        throw error;
     } finally {
         if (ctx.state) {
             if (control.aborted) ctx.sender.cancelRequest(ctx.state, control.signal.reason);

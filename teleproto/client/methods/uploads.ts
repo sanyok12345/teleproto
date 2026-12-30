@@ -355,13 +355,14 @@ export async function _toReplyObject(
     ) {
         return replyTo as Api.TypeInputReplyTo;
     }
-    const replyToMsgId = getReplyId((replyTo ?? topMsgId) as MessageIDLike, quote?.quickReplyShortcut);
-    if (replyToMsgId == undefined) {
+    const replyToMsgId = getReplyId(replyTo as MessageIDLike, quote?.quickReplyShortcut);
+    const threadId = getMessageId(topMsgId);
+    if (replyToMsgId == undefined && threadId == undefined) {
         return undefined;
     }
     return new Api.InputReplyToMessage({
-        replyToMsgId,
-        topMsgId: replyTo != undefined ? getMessageId(topMsgId) : undefined,
+        replyToMsgId: replyToMsgId ?? threadId!,
+        topMsgId: replyToMsgId == undefined ? undefined : threadId,
         quoteText: quote?.quoteText,
         quoteEntities: quote?.quoteEntities,
         quoteOffset: quote?.quoteOffset,

@@ -1,4 +1,5 @@
 import type { Api } from "../../tl";
+import { untilAborted } from "../untilAborted";
 
 export class RpcCallControl {
     private controller?: AbortController;
@@ -49,32 +50,7 @@ export class RpcCallControl {
     }
 
     wait<T>(promise: PromiseLike<T> | T): Promise<T> {
-        const signal = this.controller?.signal;
-        if (!signal) return Promise.resolve(promise);
-        return new Promise<T>((resolve, reject) => {
-            const aborted = () => reject(signal.reason);
-            if (signal.aborted) aborted();
-            else signal.addEventListener("abort", aborted, { once: true });
-            Promise.resolve(promise).then(
-                (value) => {
-                    signal.removeEventListener("abort", aborted);
-                    resolve(value);
-                },
-                (error) => {
-                    signal.removeEventListener("abort", aborted);
-                    reject(error);
-                }
-            );
-        });
-    }
-
-    async sleep(ms: number): Promise<void> {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-            await this.wait(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); }));
-        } finally {
-            if (timer !== undefined) clearTimeout(timer);
-        }
+        return untilAborted(promise, this.controller?.signal);
     }
 
     dispose(): void {

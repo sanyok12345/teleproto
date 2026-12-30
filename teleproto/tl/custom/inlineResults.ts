@@ -4,6 +4,10 @@ import { Api } from "../api";
 import { InlineResult } from "./inlineResult";
 
 export class InlineResults extends Array<InlineResult> {
+    static get [Symbol.species]() {
+        return Array;
+    }
+
     private result: Api.messages.TypeBotResults;
     private queryId: Api.long;
     private readonly cacheTime: Api.int;

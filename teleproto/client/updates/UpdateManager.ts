@@ -95,6 +95,7 @@ export class UpdateManager {
     }
 
     reset(): void {
+        this.client.updates._pause();
         this.box.reset();
         this.lastUpdateTime = 0;
         this.channels.reset();

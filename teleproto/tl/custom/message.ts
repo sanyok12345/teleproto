@@ -58,7 +58,10 @@ interface MessageBaseInterface {
 }
 
 function chatMessageId(message: CustomMessage): number {
-    return utils.getMessageId(message as unknown as Api.Message)!;
+    if (!utils.isPosted(message)) {
+        message._client?._log.warn(`Message ${message.id} is not in the chat yet, the request goes to the chat message with this ID`);
+    }
+    return message.id;
 }
 
 /**
@@ -616,6 +619,10 @@ export class CustomMessage extends SenderGetter {
         return this._scheduled === true;
     }
 
+    set isScheduled(value: boolean) {
+        this._scheduled = value;
+    }
+
     get forward() {
         return this._forward;
     }
@@ -911,7 +918,7 @@ export class CustomMessage extends SenderGetter {
         }
         const full = await this._client.getRichMessage(
             (await this.getInputChat())!,
-            chatMessageId(this)
+            this.id
         );
         if (full && full.richMessage) {
             this.richMessage = full.richMessage;
@@ -1024,7 +1031,7 @@ export class CustomMessage extends SenderGetter {
         if (this._client) {
             return this._client.deleteMessages(
                 await this.getInputChat(),
-                [this as unknown as Api.Message],
+                [utils.isPosted(this) ? this.id : (this as unknown as Api.Message)],
                 {
                     revoke,
                 }
@@ -1070,7 +1077,7 @@ export class CustomMessage extends SenderGetter {
                     `Failed to mark message id ${this.id} as read due to cannot get input chat.`
                 );
             }
-            return this._client.markAsRead(entity, chatMessageId(this), params);
+            return this._client.markAsRead(entity, this.id, params);
         }
     }
 
@@ -1131,7 +1138,7 @@ export class CustomMessage extends SenderGetter {
         if (!this._client) return;
         return this._client.getReactionUsers(
             (await this.getInputChat())!,
-            chatMessageId(this),
+            this.id,
             { limit, reaction, offset }
         );
     }
@@ -1317,7 +1324,7 @@ export class CustomMessage extends SenderGetter {
                         button,
                         chat,
                         bot,
-                        this as unknown as Api.Message
+                        this.id
                     );
                     tmp.push(btn);
                     this._buttonsFlat.push(btn);

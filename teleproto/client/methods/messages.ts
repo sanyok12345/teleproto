@@ -14,13 +14,13 @@ import {
     TotalList,
     isArrayLike,
     generateRandomBigInt,
+    returnBigInt,
 } from "../../Helpers";
 import { getInputMedia, getMessageId, getPeerId, parseID } from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
 import { send } from "../sending/send";
-import { FloodWaitError } from "../../errors";
 import { _getPeer } from "./users";
 import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
@@ -1060,7 +1060,6 @@ export async function forwardMessages(
     }
 
     const sourceOf = (message: number | Api.Message): string => {
-        getMessageId(message);
         if (message instanceof Api.Message) return String(message.chatId);
         if (!parseID(String(message))) throw new Error(`Cannot forward ${message}`);
         if (fromPeerId === undefined) throw new Error("fromPeer must be given if integer IDs are used");
@@ -1077,9 +1076,9 @@ export async function forwardMessages(
     }
 
     const sent: (Api.Message | undefined)[] = [];
-    let refusal: unknown;
     for (const batch of batches) {
         const [first] = batch;
+        const objects = batch.filter((message) => message instanceof Api.Message).length;
         const request = new Api.messages.ForwardMessages({
             fromPeer: first instanceof Api.Message ? await first.getInputChat() : fromPeer,
             id: batch.map((message) => getMessageId(message)!),
@@ -1099,23 +1098,13 @@ export async function forwardMessages(
             withMyScore: withMyScore,
             background: background,
             allowPaidFloodskip: allowPaidFloodskip,
-            allowPaidStars: first instanceof Api.Message ? allowPaidStars?.multiply(batch.length) : allowPaidStars,
+            allowPaidStars: allowPaidStars && returnBigInt(allowPaidStars).multiply(objects + (objects < batch.length ? 1 : 0)),
             videoTimestamp: videoTimestamp,
             quickReplyShortcut: _toQuickReplyShortcut(quickReplyShortcut),
             suggestedPost: suggestedPost,
         });
-        try {
-            sent.push(...await send(client, request));
-        } catch (error) {
-            refusal ??= error;
-            const isFlood = error instanceof FloodWaitError;
-            const skipped = isFlood ? messages.length - sent.length : batch.length;
-            client._log.warn(`${skipped} of ${messages.length} messages were not forwarded: ${error}`);
-            sent.push(...new Array<undefined>(skipped));
-            if (isFlood) break;
-        }
+        sent.push(...await send(client, request));
     }
-    if (refusal && !sent.some(Boolean)) throw refusal;
     return sent as Api.Message[];
 }
 

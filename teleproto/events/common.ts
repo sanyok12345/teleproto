@@ -2,6 +2,7 @@ import { Api } from "../tl";
 import type { Entity, EntityLike } from "../define";
 import { ChatGetter } from "../tl/custom";
 import type { TelegramClient } from "../client/TelegramClient";
+import { lookUpChat } from "../client/updates/lookUpChat";
 
 import { isArrayLike, returnBigInt, unionId } from "../Helpers";
 import { _getEntityPair, getPeerId } from "../Utils";
@@ -60,7 +61,7 @@ export async function _intoIdSet(
         ) {
             result.add(getPeerId(chat));
         } else {
-            chat = await client.getInputEntity(chat);
+            chat = typeof chat == "string" ? await lookUpChat(client, chat) : await client.getInputEntity(chat);
             if (chat instanceof Api.InputPeerSelf) {
                 chat = await client.getMe(true);
             }
@@ -103,7 +104,9 @@ export class EventBuilder {
     client?: TelegramClient;
 
     constructor(eventParams: DefaultEventInterface) {
-        this.chats = eventParams.chats?.map((x) => x.toString());
+        this.chats = eventParams.chats?.map((x) =>
+            typeof x == "object" && "SUBCLASS_OF_ID" in x ? (x as unknown as string) : x.toString()
+        );
         this.blacklistChats = eventParams.blacklistChats || false;
         this.resolved = false;
         this.func = eventParams.func;

@@ -56,7 +56,7 @@ export async function packMessages(state: SessionState, queues: RequestState[][]
                 writer,
                 request.data,
                 isContentRelated(request.request),
-                request.after?.msgId,
+                request.afterMsgId,
                 request.forcedMsgId,
                 isContentRelated(request.request) && !solo
             );

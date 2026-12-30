@@ -11,7 +11,7 @@ import { normalize } from "../../formatting/normalize/normalize";
 import { outgoingEntities } from "../../formatting/normalize/outgoing";
 import { isUserEntity } from "../../formatting/rules";
 
-export { _getResponseMessage } from "../sending/replyMessage";
+export { _getResponseMessage, type ResponseMessage } from "../sending/replyMessage";
 
 export interface ParseInterface {
     parse: (message: string) => [string, Api.TypeMessageEntity[]];

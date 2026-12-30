@@ -129,8 +129,8 @@ export abstract class Session {
     setUpdateState(_state: StoredUpdateState | undefined): void {}
 
     /**
-     * Called on client disconnection. Should be used to
-     * free any used resources. Can be left empty if none.
+     * Frees the resources of the session, if it has any. The client does not call it:
+     * call it yourself after `client.destroy()`.
      */
 
     abstract close(): void;

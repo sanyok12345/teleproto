@@ -12,6 +12,7 @@ import {
 import * as errors from "../../errors";
 import * as utils from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
+import { rememberSelf } from "../rememberSelf";
 import bigInt = require("big-integer");
 
 export { invoke } from "../rpc/invoke";
@@ -33,17 +34,10 @@ export async function getMe<
     const me = (
         await client.api.users.getUsers({ id: [new Api.InputUserSelf()] })
     )[0] as Api.User;
-    _rememberSelf(client, me);
+    rememberSelf(client, me);
     return inputPeer
         ? (client._selfInputPeer as unknown as R)
         : (me as unknown as R);
-}
-
-/** @hidden */
-export function _rememberSelf(client: TelegramClient, self: Api.User): void {
-    client._bot = self.bot;
-    client._premium = !!self.premium;
-    client._selfInputPeer = utils.getInputPeer(self, false) as Api.InputPeerUser;
 }
 
 /** @hidden */

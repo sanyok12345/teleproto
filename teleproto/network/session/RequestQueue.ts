@@ -13,7 +13,7 @@ export class RequestQueue {
     readonly requests: RequestState[] = [];
     readonly service: RequestState[] = [];
     private readonly serviceStates = new WeakSet<RequestState>();
-    private readonly lastMessages = new Map<string, RequestState>();
+    private readonly messages = new WeakSet<RequestState>();
     private wake?: () => void;
 
     get size() {
@@ -25,22 +25,20 @@ export class RequestQueue {
     }
 
     push(state: RequestState) {
-        if (!state.msgId && ORDERED_REQUESTS.has(state.request.className)) this.chain(state);
+        if (!state.msgId && ORDERED_REQUESTS.has(state.request.className)) {
+            this.messages.add(state);
+            const previous = this.lastMessage();
+            if (previous) state.waitFor(previous);
+        }
         this.requests.push(state);
         this.notify();
     }
 
-    private chain(state: RequestState) {
-        const { peer, toPeer = peer } = state.request as any;
-        const chat = `${toPeer?.className} ${toPeer?.userId ?? toPeer?.chatId ?? toPeer?.channelId}`;
-        const last = this.lastMessages.get(chat);
-        if (last && !last.msgId) state.after = last;
-        this.lastMessages.set(chat, state);
-        void state.finished.promise.then(() => {
-            if (this.lastMessages.get(chat) !== state) return;
-            if (state.after && !state.after.msgId) this.lastMessages.set(chat, state.after);
-            else this.lastMessages.delete(chat);
-        });
+    private lastMessage(): RequestState | undefined {
+        for (let i = this.requests.length - 1; i >= 0; i--) {
+            if (this.messages.has(this.requests[i])) return this.requests[i];
+        }
+        return undefined;
     }
 
     pushService(state: RequestState) {

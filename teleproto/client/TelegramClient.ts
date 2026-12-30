@@ -874,8 +874,7 @@ export class TelegramClient<
      * @param entity - Who to sent the message to.
      * @param sendMessageParams - see {@link messageMethods.SendMessageParams | SendMessageParams}
      * @returns
-     * The sent custom Message.
-     * @throws `MessageNotConfirmedError` if Telegram accepted the message but did not return it.
+     * The sent custom Message, or `undefined` if Telegram did not return it: it may be in the chat, do not send it again.
      * @example
      * ```ts
      * // Markdown is the default.
@@ -924,7 +923,6 @@ export class TelegramClient<
      * @param forwardMessagesParams - see {@link messageMethods.ForwardMessagesParams | ForwardMessagesParams}
      * @returns The list of forwarded Message, Note.<br/>
      * if some messages failed to be forwarded the returned list will have them as undefined.
-     * @throws `MessageNotConfirmedError` if Telegram returned none of them.
      * @example ```ts
      * // a single one
      * await client.forwardMessages(chat, {messages: message});
@@ -3055,7 +3053,6 @@ export class TelegramClient<
      * @param entity - who will receive the file.
      * @param sendFileParams - see {@link uploadMethods.SendFileInterface | SendFileInterface}
      * @returns The sent message. For a list of files, a list in the same order with `undefined` for those Telegram skipped.
-     * @throws `MessageNotConfirmedError` if Telegram returned none of them.
      * @example
      * ```
      * // Normal files like photos
@@ -3457,7 +3454,7 @@ export class TelegramClient<
     }
 
     /** @hidden */
-    _getResponseMessage(req: any, result: any, inputChat: any) {
+    _getResponseMessage(req: any, result: any, inputChat: any): parseMethods.ResponseMessage {
         return parseMethods._getResponseMessage(this, req, result, inputChat);
     }
 

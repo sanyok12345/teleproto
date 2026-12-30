@@ -1,6 +1,8 @@
 export default class Deferred<T = void> {
     promise: Promise<T>;
 
+    isResolved?: boolean = false;
+
     reject!: (reason?: any) => void;
 
     resolve!: (value: T | PromiseLike<T>) => void;
@@ -8,7 +10,10 @@ export default class Deferred<T = void> {
     constructor() {
         this.promise = new Promise((resolve, reject) => {
             this.reject = reject;
-            this.resolve = resolve;
+            this.resolve = (value) => {
+                this.isResolved = true;
+                resolve(value);
+            };
         });
     }
 

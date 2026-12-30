@@ -1,5 +1,4 @@
 import { EventBuilder, EventCommon } from "./common";
-import type { TelegramClient } from "../client/TelegramClient";
 import { Api } from "../tl";
 
 export interface RawInterface {
@@ -28,10 +27,6 @@ export class Raw extends EventBuilder {
     constructor(params: RawInterface) {
         super({ func: params.func });
         this.types = params.types;
-    }
-
-    async resolve(client: TelegramClient) {
-        this.resolved = true;
     }
 
     build(update: Api.TypeUpdate): Api.TypeUpdate {

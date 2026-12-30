@@ -1,7 +1,7 @@
 import type { TelegramClient } from "../../client/TelegramClient";
 import type { EntityLike, MessageIDLike } from "../../define";
 import { Api } from "../api";
-import { getMessageId } from "../../Utils";
+import { getReplyId } from "../../Utils";
 
 export class InlineResult {
     private _ARTICLE = "article";
@@ -82,12 +82,8 @@ export class InlineResult {
                 "You must provide the entity where the result should be sent to"
             );
         }
-        let replyObject = undefined;
-        if (replyTo != undefined) {
-            replyObject = new Api.InputReplyToMessage({
-                replyToMsgId: getMessageId(replyTo)!,
-            });
-        }
+        const replyToMsgId = getReplyId(replyTo);
+        const replyObject = replyToMsgId == undefined ? undefined : new Api.InputReplyToMessage({ replyToMsgId });
 
         const request = new Api.messages.SendInlineBotResult({
             peer: entity,

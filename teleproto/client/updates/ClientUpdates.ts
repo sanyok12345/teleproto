@@ -4,6 +4,7 @@ import type { EntityLike } from "../../define";
 import type { TelegramClient } from "../TelegramClient";
 import type { EventBuilder } from "../../events/common";
 import { _intoIdSet } from "../../events/common";
+import { Album, type AlbumEvent } from "../../events/Album";
 import { isArrayLike } from "../../Helpers";
 import { events } from "../../platform";
 import type { UpdateState, ChannelPollingState } from "./UpdateManager";
@@ -689,14 +690,25 @@ export class ClientUpdates {
         options: OnOptions,
     ): (update: AnyUpdate) => Promise<boolean> {
         if (options.chats === undefined) return async () => true;
-        let ids: Set<string> | undefined;
-        const wanted = isArrayLike(options.chats)
+        const ids = new Set<string>();
+        let unknown = isArrayLike(options.chats)
             ? (options.chats as EntityLike[])
             : [options.chats as EntityLike];
-        return async (update: AnyUpdate) => {
-            if (!ids) {
-                ids = new Set((await _intoIdSet(this.client, wanted)) ?? []);
+        const resolve = async (update: AnyUpdate) => {
+            const failed: EntityLike[] = [];
+            for (const chat of unknown) {
+                try {
+                    for (const id of (await _intoIdSet(this.client, chat)) ?? []) ids.add(id);
+                } catch (error) {
+                    failed.push(chat);
+                    await this.reportError(error as Error, update);
+                }
             }
+            unknown = failed;
+        };
+        return async (update: AnyUpdate) => {
+            if (unknown.length) await resolve(update);
+            if (options.blacklistChats && unknown.length) return false;
             const peer = peerIdOf(update);
             const listed = peer !== undefined && ids.has(peer);
             return options.blacklistChats ? !listed : listed;
@@ -710,11 +722,28 @@ export class ClientUpdates {
     ): UpdateMiddleware {
         const matchesChat = this.chatMatcher(options);
         builder.client = this.client;
+        const handle = async (event: any, update: any, next: NextFn) => {
+            this.attachContext(event, update);
+            if (!(await builder.filter(event))) return next();
+            if (!(await matchesChat(update))) return next();
+            if (options.func && !(await options.func(update))) return next();
+            await run(event, next);
+        };
+        const handleAlbum = async (event: AlbumEvent) => {
+            const [update] = event.originalUpdates;
+            await handle(event, update, async () => {}).catch((error) => this.reportError(error as Error, update));
+        };
         return async (update, next) => {
-            if (!builder.resolved) await builder.resolve(this.client);
-            let event = builder.build(
+            try {
+                if (!builder.resolved) await builder.resolve(this.client);
+            } catch (error) {
+                await this.reportError(error as Error, update);
+                return next();
+            }
+            builder.client = this.client;
+            const event = builder.build(
                 update,
-                undefined,
+                builder instanceof Album ? handleAlbum : undefined,
                 this.client._selfInputPeer
                     ? this.client._selfInputPeer.userId
                     : undefined,
@@ -726,11 +755,7 @@ export class ClientUpdates {
                 event._entities = update._entities ?? new Map();
                 event._setClient(this.client);
             }
-            this.attachContext(event, update);
-            if (!(await builder.filter(event))) return next();
-            if (!(await matchesChat(update))) return next();
-            if (options.func && !(await options.func(update))) return next();
-            await run(event, next);
+            await handle(event, update, next);
         };
     }
 }

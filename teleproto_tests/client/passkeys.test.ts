@@ -76,6 +76,8 @@ test("signInWithPasskey signs with the client authenticator and the client crede
     expect(login.fromDcId).toBeNull();
     expect(login.fromAuthKeyId).toBeNull();
     expect(switchDC).not.toHaveBeenCalled();
+    expect(client._selfInputPeer?.userId.toJSNumber()).toBe(42);
+    expect(client._premium).toBe(true);
 });
 
 test("finishPasskeyLogin goes to the DC of the user handle and names the login DC", async () => {
@@ -129,12 +131,14 @@ test("finishPasskeyLogin continues with the 2FA password", async () => {
     expect(params.password).toBe(password);
     const failure = new Error("PASSWORD_HASH_INVALID");
     expect(() => params.onError(failure)).toThrow(failure);
+    expect(client._selfInputPeer?.userId.toJSNumber()).toBe(42);
 });
 
 test("finishPasskeyLogin rejects a sign up answer", async () => {
     const { client, responses } = await connected();
     responses.set("auth.FinishPasskeyLogin", () => new Api.auth.AuthorizationSignUpRequired({}));
     await expect(client.finishPasskeyLogin(assertion)).rejects.toThrow("does not exist");
+    expect(client._selfInputPeer).toBeUndefined();
 });
 
 test("without an authenticator only the high-level methods fail, before any request", async () => {

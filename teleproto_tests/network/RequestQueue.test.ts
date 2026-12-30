@@ -19,12 +19,12 @@ function sent(queue: RequestQueue, count: number) {
     return states;
 }
 
-test("messages wait only for the earlier ones of the same chat", () => {
+test("every message waits for the one queued before it", () => {
     const forward = new RequestState(new Api.messages.ForwardMessages({ fromPeer: user(2), toPeer: user(1), id: [5] }));
     const other = new RequestState(new Api.help.GetConfig());
-    const states = [send(1), send(2), other, send(1), forward, send(2)];
+    const states = [send(1), send(2), other, send(1), forward];
     queued(...states);
-    expect(states.map(({ after }) => after && states.indexOf(after))).toEqual([undefined, undefined, undefined, 0, 3, 1]);
+    expect(states.map(({ after }) => after && states.indexOf(after))).toEqual([undefined, 0, undefined, 1, 3]);
 });
 
 test("a message waits for the one that returned to the queue, not for the one on its way", () => {
@@ -56,11 +56,21 @@ test("a cancelled message leaves the order of the others", async () => {
     expect(last.after).toBe(first);
 });
 
-test("the queue forgets messages that are done", async () => {
-    const states = [send(1), send(1), send(2)];
+test("messages that are done are not kept by the later ones", async () => {
+    const states = [send(1), send(2), send(3)];
     const queue = queued(...states);
     sent(queue, 3);
-    for (const state of states) state.finished.resolve();
-    await states[2].finished.promise;
-    expect((queue as unknown as { lastMessages: Map<string, RequestState> }).lastMessages.size).toBe(0);
+    states[0].finished.resolve();
+    states[1].finished.resolve();
+    await states[1].finished.promise;
+    expect(states.map(({ after }) => after && states.indexOf(after))).toEqual([undefined, undefined, 1]);
+    expect(states[2].afterMsgId).toBeUndefined();
+});
+
+test("a message still follows the last one after that got its header", () => {
+    const [first, second] = [send(1), send(1)];
+    const queue = queued(first);
+    first.request = new Api.InvokeWithLayer({ layer: 1, query: first.request as Api.AnyRequest });
+    queue.push(second);
+    expect(second.after).toBe(first);
 });

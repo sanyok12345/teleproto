@@ -102,3 +102,13 @@ test("rejects invalid positions and keeps the cursor in bounds on partial reads"
     reader.setPosition(0);
     expect(reader.readByte()).toBe(0);
 });
+
+test("a few bytes read from a large packet do not hold it", () => {
+    const packet = Buffer.concat([serializeBytes(Buffer.alloc(25, 1)), serializeBytes(Buffer.alloc(30_000, 2)), Buffer.alloc(10_000)]);
+    const reader = new Reader(packet);
+    const [reference, photo] = [reader.tgReadBytes(), reader.tgReadBytes()];
+    expect([reference.equals(Buffer.alloc(25, 1)), reference.buffer.byteLength]).toEqual([true, 25]);
+    expect([photo.length, photo.buffer === packet.buffer]).toEqual([30_000, true]);
+    const small = Buffer.from(new Uint8Array(serializeBytes(Buffer.alloc(25, 1))).buffer);
+    expect(new Reader(small).tgReadBytes().buffer === small.buffer).toBe(true);
+});

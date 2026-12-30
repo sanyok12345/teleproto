@@ -5,6 +5,7 @@ import { sleep } from "../../Helpers";
 import { computeCheck as computePasswordSrpCheck } from "../../Password";
 import { UnauthorizedError } from "../../errors";
 import type { TelegramClient } from "../TelegramClient";
+import { rememberSelf } from "../rememberSelf";
 import { Buffer } from "../../platform";
 
 /**
@@ -1162,6 +1163,7 @@ export async function signInWithWebToken(
         );
     }
     const user = result.user as Api.User;
+    rememberSelf(client, user);
     client._log.info(
         "Signed in successfully as " + utils.getDisplayName(user)
     );

@@ -1,9 +1,13 @@
 import type { TelegramClient } from "../TelegramClient";
 import type { UpdateConnectionState } from "../../network";
 import { returnBigInt } from "../../Helpers";
+import { timers } from "../../platform";
 import { Api } from "../../tl";
 import { StopPropagation } from "./StopPropagation";
 import { peerIdOf } from "./updateKinds";
+import { reportHandlerError } from "./reportHandlerError";
+
+const SELF_WAIT_MS = 5000;
 
 type DispatchedUpdate = UpdateConnectionState | any;
 
@@ -21,6 +25,7 @@ interface Lane {
 
 export class UpdateDispatcher {
     private readonly lanes = new Map<string, Lane>();
+    private self?: Promise<unknown>;
 
     constructor(private readonly client: TelegramClient) {}
 
@@ -84,12 +89,17 @@ export class UpdateDispatcher {
         if (!client._destroyed) await client.updates._dispatch(update);
     }
 
+    private async readSelf(): Promise<void> {
+        try {
+            await this.client.getMe(true);
+        } catch {}
+    }
+
     private async runEventBuilders(update: DispatchedUpdate): Promise<void> {
         const client = this.client;
         if (!client._selfInputPeer) {
-            try {
-                await client.getMe(true);
-            } catch {}
+            this.self ??= Promise.race([this.readSelf(), timers.sleep(SELF_WAIT_MS, { ref: false })]).finally(() => (this.self = undefined));
+            await this.self;
         }
         for (const [builder, callback] of [...client._eventBuilders]) {
             if (client._destroyed) return;
@@ -101,6 +111,7 @@ export class UpdateDispatcher {
                 continue;
             }
             let event;
+            builder.client = client;
             try {
                 event = builder.build(
                     update,
@@ -130,14 +141,7 @@ export class UpdateDispatcher {
                 await callback(event);
             } catch (e) {
                 if (e instanceof StopPropagation) break;
-                if (client._errorHandler) {
-                    try {
-                        await client._errorHandler(e as Error);
-                    } catch (error) {
-                        client._log.error(`Error in update error handler: ${error}`);
-                    }
-                }
-                client._log.error(`Error in event handler: ${e}`);
+                await reportHandlerError(client, e);
             }
         }
     }

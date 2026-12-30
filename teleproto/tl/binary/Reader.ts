@@ -8,7 +8,7 @@ import { Buffer } from "../../platform";
 const BOOL_TRUE = 0x997275b5;
 const BOOL_FALSE = 0xbc799737;
 const VECTOR = 0x1cb5c415;
-const LARGE_BUFFER = 64 * 1024;
+const LARGE_BUFFER = 8 * 1024;
 
 export class Reader {
     private readonly stream: Buffer;
@@ -105,7 +105,10 @@ export class Reader {
         const from = start + (this.stream[start] === 254 ? 4 : 1);
         const data = this.stream.subarray(from, from + length);
         const capacity = data.buffer.byteLength;
-        return capacity > LARGE_BUFFER && data.length * 8 <= capacity ? Buffer.from(data) : data;
+        if (capacity <= LARGE_BUFFER || data.length * 8 > capacity) return data;
+        const copy = Buffer.allocUnsafeSlow(data.length);
+        data.copy(copy);
+        return copy;
     }
 
     tgReadString(): string {

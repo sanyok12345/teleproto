@@ -74,7 +74,7 @@ test("a transient failure can retry once with a fresh response promise", async (
     send.mockImplementationOnce((state) => state.reject({ errorMessage: "RPC_CALL_FAIL" }));
     send.mockImplementationOnce((state) => state.resolve(response));
     const result = invoke(client, new Api.help.GetNearestDc(), undefined, undefined, { maxRetryCount: 1 });
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(1999);
     expect(send).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     await expect(result).resolves.toBe(response);
@@ -84,10 +84,6 @@ test("a transient failure can retry once with a fresh response promise", async (
 
 const message = () =>
     new Api.messages.SendMessage({ peer: new Api.InputPeerSelf(), message: "hi" });
-const click = () =>
-    new Api.messages.GetBotCallbackAnswer({ peer: new Api.InputPeerSelf(), msgId: 1 });
-const inline = () =>
-    new Api.messages.GetInlineBotResults({ bot: new Api.InputUserSelf(), peer: new Api.InputPeerSelf(), query: "", offset: "" });
 
 async function sendTimes(request: Api.AnyRequest, errorCode: number, errorMessage: string) {
     vi.useFakeTimers({ now: 0 });
@@ -107,34 +103,52 @@ async function sendTimes(request: Api.AnyRequest, errorCode: number, errorMessag
     return times;
 }
 
-test.each([
-    [500, "INTERNAL_ISSUE"], [500, "RANDOM_ID_DUPLICATE"], [-503, "Timeout"],
-])("the same request is repeated with growing pauses after %i %s", async (code, name) => {
-    expect(await sendTimes(message(), code, name)).toEqual([0, 1, 3, 7, 15]);
+test("a request is repeated every two seconds after a server error", async () => {
+    expect(await sendTimes(message(), 500, "INTERNAL_ISSUE")).toEqual([0, 2, 4, 6, 8]);
+    expect(await sendTimes(new Api.messages.CreateChat({ users: [], title: "x" }), 500, "INTERNAL_ISSUE")).toEqual([0, 2, 4, 6, 8]);
 });
 
-test("a request with side effects at a bot is not repeated after a timeout", async () => {
-    expect(await sendTimes(click(), -503, "Timeout")).toEqual([0]);
-    expect(await sendTimes(inline(), -503, "Timeout")).toEqual([0]);
-    expect(await sendTimes(new Api.InvokeWithoutUpdates({ query: click() }), -503, "Timeout")).toEqual([0]);
-    expect(await sendTimes(click(), 500, "INTERNAL_ISSUE")).toHaveLength(5);
+test.each([[500, "RANDOM_ID_DUPLICATE"], [-503, "Timeout"]])("a request that may have been done is not repeated after %i %s", async (code, name) => {
+    for (const request of [message(), new Api.messages.CreateChat({ users: [], title: "x" }), new Api.updates.GetState()]) {
+        expect(await sendTimes(request, code, name)).toEqual([0]);
+    }
 });
 
-test("a pause before the next attempt ends with the connection", async () => {
+test("a pause outlives a reconnection and ends with the client", async () => {
     vi.useFakeTimers({ now: 0 });
     const { client, send } = connected();
     vi.spyOn(client._log, "warn").mockImplementation(() => {});
     const sender = client._sender as unknown as { userDisconnected: boolean };
     const flood = RPCMessageToError(new Api.RpcError({ errorCode: 420, errorMessage: "FLOOD_WAIT_50" }), message());
-    const closed = new Error("disconnected");
-    send.mockImplementation((state) => state.reject(sender.userDisconnected ? closed : flood));
-    const result = expect(invoke(client, message())).rejects.toBe(closed);
-    await vi.advanceTimersByTimeAsync(5500);
-    expect(send).toHaveBeenCalledTimes(1);
+    send.mockImplementationOnce((state) => state.reject(flood));
+    send.mockImplementationOnce((state) => state.resolve("sent"));
+    const result = invoke(client, message());
+    await vi.advanceTimersByTimeAsync(5000);
     sender.userDisconnected = true;
+    await vi.advanceTimersByTimeAsync(5000);
+    sender.userDisconnected = false;
+    await vi.advanceTimersByTimeAsync(39_999);
+    expect(send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toBe("sent");
+
+    send.mockImplementationOnce((state) => state.reject(flood));
+    send.mockImplementationOnce((state) => state.reject(new Error("disconnected")));
+    const last = expect(invoke(client, message())).rejects.toThrow("disconnected");
+    await vi.advanceTimersByTimeAsync(5500);
+    client._destroyed = true;
     await vi.advanceTimersByTimeAsync(500);
-    await result;
+    await last;
     expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a request cancelled without a reason ends with that", async () => {
+    const { client } = connected();
+    const controller = new AbortController();
+    const result = invoke(client, message(), undefined, undefined, { abortSignal: controller.signal }).catch((reason) => ({ reason }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort(null);
+    expect(await result).toEqual({ reason: null });
 });
 
 test("a refused request is not repeated", async () => {
@@ -220,7 +234,7 @@ test("affected messages count in the update sequence of their chat", async () =>
 test("every way to sign in tells whose account it is", async () => {
     const user = new Api.User({ id: bigInt(5), accessHash: bigInt(1), bot: true, premium: true, self: true });
     const authorization = new Api.auth.Authorization({ user });
-    for (const answer of [authorization, new Api.auth.LoginTokenSuccess({ authorization })]) {
+    for (const answer of [authorization, new Api.auth.LoginTokenSuccess({ authorization }), new Api.auth.SentCodeSuccess({ authorization })]) {
         const { client, send } = connected();
         send.mockImplementationOnce((state) => state.resolve(answer));
         await invoke(client, new Api.auth.ImportLoginToken({ token: Buffer.alloc(1) }));
@@ -228,4 +242,85 @@ test("every way to sign in tells whose account it is", async () => {
         send.mockImplementation(() => expect.fail("the account is known already"));
         expect((await client.getMe(true)).userId.toString()).toBe("5");
     }
+});
+
+const refusal = (errorCode: number, errorMessage: string) =>
+    RPCMessageToError(new Api.RpcError({ errorCode, errorMessage }), new Api.help.GetConfig());
+
+function answering(...answers: unknown[]) {
+    const connection = connected();
+    vi.spyOn(connection.client._log, "warn").mockImplementation(() => {});
+    connection.send.mockImplementation((state) => {
+        const answer = answers.shift();
+        if (answer instanceof Error) state.reject(answer);
+        else state.resolve(answer);
+    });
+    return connection;
+}
+
+test("a send refused because of the one before it goes out again without using up an attempt", async () => {
+    for (const refused of [refusal(400, "MSG_WAIT_FAILED"), refusal(-503, "MSG_WAIT_TIMEOUT")]) {
+        const { client, send } = answering();
+        const earlier = new Deferred<void>();
+        send.mockImplementation((state) => {
+            if (send.mock.calls.length > 1) return state.resolve("sent");
+            state.after = { finished: earlier } as unknown as RequestState;
+            state.reject(refused);
+        });
+        const result = invoke(client, message(), undefined, undefined, { maxRetryCount: 0 });
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(send).toHaveBeenCalledTimes(1);
+        earlier.resolve();
+        expect(await result).toBe("sent");
+    }
+});
+
+test("a request that waits for a message of the caller is refused with the error of Telegram", async () => {
+    const refused = refusal(-503, "MSG_WAIT_TIMEOUT");
+    const { client, send } = answering(refused);
+    await expect(invoke(client, message())).rejects.toBe(refused);
+    expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("another account does not go on from the state of the one before", async () => {
+    const authorization = (id: number) => new Api.auth.Authorization({ user: new Api.User({ id: bigInt(id), accessHash: bigInt(1), self: true }) });
+    for (const [next, isKept] of [[5, true], [6, false]] as const) {
+        const { client, send } = answering(authorization(5), authorization(next));
+        await invoke(client, new Api.auth.ImportLoginToken({ token: Buffer.alloc(1) }));
+        const reset = vi.spyOn(client.updateManager, "reset");
+        client._entityCache.add([new Api.User({ id: bigInt(9), accessHash: bigInt(1) })]);
+        await invoke(client, new Api.auth.ImportLoginToken({ token: Buffer.alloc(1) }));
+        expect([reset.mock.calls.length, client._entityCache.size > 0]).toEqual([isKept ? 0 : 1, isKept]);
+        expect(send).toHaveBeenCalledTimes(2);
+    }
+});
+
+test("a watched channel is polled on after another account has signed in", async () => {
+    vi.useFakeTimers();
+    const signIn = (id: number) => new Api.auth.Authorization({ user: new Api.User({ id: bigInt(id), accessHash: bigInt(1), self: true }) });
+    const channel = new Api.InputPeerChannel({ channelId: bigInt(7), accessHash: bigInt(3) });
+    let polls = 0;
+    const { client, send } = connected();
+    let account = 5;
+    send.mockImplementation((state) => {
+        const { className } = state.request as { className: string };
+        if (className === "auth.ImportLoginToken") return state.resolve(signIn(account));
+        if (className === "updates.GetState") return state.resolve(new Api.updates.State({ pts: 1, qts: 0, date: 1, seq: 0, unreadCount: 0 }));
+        if (className !== "updates.GetChannelDifference") return state.reject(refusal(400, "METHOD_INVALID"));
+        polls++;
+        state.resolve(new Api.updates.ChannelDifferenceEmpty({ final: true, pts: 10, timeout: 1 }));
+    });
+    const token = () => new Api.auth.ImportLoginToken({ token: Buffer.alloc(1) });
+    client.updateManager.start();
+    await invoke(client, token());
+    const stop = client.updates.watch(channel, () => {});
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(polls).toBeGreaterThan(3);
+    account = 6;
+    await invoke(client, token());
+    polls = 0;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([polls > 3, client.updates.watched]).toEqual([true, ["7"]]);
+    stop();
+    client.updateManager.stop();
 });

@@ -11,6 +11,7 @@ import type {
 } from "../../platform/webauthn";
 import type { UserPasswordAuthParams } from "./auth";
 import type { TelegramClient } from "../TelegramClient";
+import { rememberSelf } from "../rememberSelf";
 
 export type PasskeyAuthParams = Partial<UserPasswordAuthParams>;
 
@@ -50,6 +51,7 @@ function userDcId(userHandle: Buffer): number | undefined {
 function signedIn(client: TelegramClient, user: Api.TypeUser): Api.User {
     const self = user as Api.User;
     logins.delete(client);
+    rememberSelf(client, self);
     client._log.info("Signed in successfully as " + utils.getDisplayName(self));
     return self;
 }

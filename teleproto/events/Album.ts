@@ -2,8 +2,12 @@ import { DefaultEventInterface, EventBuilder, EventCommon } from "./common";
 import { Entity, EntityLike } from "../define";
 import { Api } from "../tl";
 import type { TelegramClient } from "../client/TelegramClient";
+import { StopPropagation } from "../client/updates/StopPropagation";
+import { reportHandlerError } from "../client/updates/reportHandlerError";
 
 const _ALBUM_DELAY = 500; // 0.5 sec
+const ids = new WeakMap<object, number>();
+let lastId = 0;
 
 /**
  * Occurs whenever an album (multiple grouped messages with media) arrive.
@@ -31,7 +35,7 @@ export class Album extends EventBuilder {
     }
 
     build(update: Api.TypeUpdate, dispatch?: CallableFunction): any {
-        if (!("message" in update && update.message instanceof Api.Message)) {
+        if (!dispatch || !("message" in update && update.message instanceof Api.Message)) {
             return;
         }
 
@@ -39,42 +43,37 @@ export class Album extends EventBuilder {
         if (!groupedId) {
             return;
         }
-        const albums = this.client!._ALBUMS;
-        const oldTimeout = albums.get(groupedId.toString());
-        let oldValues: Api.TypeUpdate[] = [];
-        if (oldTimeout) {
-            clearTimeout(oldTimeout[0]);
-            oldValues.push(...oldTimeout[1]);
-        }
-        albums.set(groupedId.toString(), [
+        const client = this.client!;
+        const albums = client._ALBUMS;
+        const key = `${groupedId}:${idOf(this)}:${idOf(dispatch)}`;
+        const [timer, updates] = albums.get(key) ?? [undefined, [] as Api.TypeUpdate[]];
+        clearTimeout(timer);
+        updates.push(update);
+        albums.set(key, [
             setTimeout(() => {
-                const values = albums.get(groupedId.toString());
-                albums.delete(groupedId.toString());
-                if (!values) {
-                    return;
-                }
-                const updates = values[1];
-
-                if (!updates) {
-                    return;
-                }
-                const messages: Api.Message[] = [];
-                for (const update of updates) {
-                    // there is probably an easier way
-                    if (
-                        "message" in update &&
-                        update.message instanceof Api.Message
-                    ) {
-                        messages.push(update.message);
-                    }
-                }
-                const event = new AlbumEvent(messages, values[1]);
-                event._setClient(this.client!);
-                event._entities = messages[0]._entities!;
-                dispatch!(event);
+                albums.delete(key);
+                void deliver(client, updates, dispatch);
             }, _ALBUM_DELAY),
-            [...oldValues, update],
+            updates,
         ]);
+    }
+}
+
+function idOf(owner: object): number {
+    let id = ids.get(owner);
+    if (!id) ids.set(owner, (id = ++lastId));
+    return id;
+}
+
+async function deliver(client: TelegramClient, updates: Api.TypeUpdate[], dispatch: CallableFunction): Promise<void> {
+    try {
+        const messages = updates.map((update) => (update as Api.UpdateNewMessage).message as Api.Message);
+        const event = new AlbumEvent(messages, updates);
+        event._setClient(client);
+        event._entities = messages[0]._entities!;
+        await dispatch(event);
+    } catch (error) {
+        if (!(error instanceof StopPropagation)) await reportHandlerError(client, error);
     }
 }
 

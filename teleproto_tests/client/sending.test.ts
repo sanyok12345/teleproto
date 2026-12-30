@@ -117,6 +117,9 @@ const single: [string, (client: TelegramClient) => Promise<Api.Message | undefin
     ["Message.copy", (client) => received(client).copy(chat)],
 ];
 
+const NOT_CREATED = "messages.SendMessage: Telegram did not create the message or deleted it at once";
+const NOT_CONFIRMED = "messages.SendMessage: Telegram did not confirm the message, it may be in the chat: do not send it again";
+
 const without = (kind: Function): Distort => (reply) => updates(...reply.filter((update) => !(update instanceof kind)));
 const spoiled: [string, Distort][] = [
     ["nothing", () => updates()],
@@ -162,18 +165,18 @@ test("in a channel without a known position a message is found only by its ID", 
     expect((await sending).id).toBe(101);
     expect(named.names()).toEqual(["messages.SendMessage", "channels.GetMessages"]);
     const lost = telegram(() => updates());
-    const error = await lost.client.sendMessage(supergroup, { message: "hi" }).catch((reason) => reason);
-    expect(error).toMatchObject({ errorMessage: "MESSAGE_NOT_CONFIRMED", maybeSent: true, messageId: undefined });
+    expect(await lost.client.sendMessage(supergroup, { message: "hi" })).toBeUndefined();
     expect(lost.names()).toEqual(["messages.SendMessage"]);
+    expect(lost.warn).toHaveBeenLastCalledWith(NOT_CONFIRMED);
 });
 
 test("an old message with the same ID is not taken for the sent one", async () => {
     vi.useFakeTimers();
     const queuedVideo: Distort = ([named]) => new Api.Updates({ updates: [named], users: [], chats: [], date: 1_000_000, seq: 0 });
     const { client } = telegram(queuedVideo);
-    const sending = expect(client.sendFile(supergroup, { file })).rejects.toMatchObject({ maybeSent: true, messageId: 101 });
+    const sending = client.sendFile(supergroup, { file });
     await vi.runAllTimersAsync();
-    await sending;
+    expect(await sending).toBeUndefined();
 });
 
 test("a message the updates only name is fetched by its ID a second later", async () => {
@@ -193,12 +196,13 @@ test("a message the updates only name is fetched by its ID a second later", asyn
 
 test("a message deleted before it was returned was not sent", async () => {
     vi.useFakeTimers();
-    const { client, server } = telegram(() => updates());
+    const { client, server, warn } = telegram(() => updates());
     server.lost.add(101);
     server.deleted.add(101);
-    const sending = expect(text(client)).rejects.toMatchObject({ errorMessage: "MESSAGE_NOT_SENT", maybeSent: false, messageId: 101 });
+    const sending = text(client);
     await vi.runAllTimersAsync();
-    await sending;
+    expect(await sending).toBeUndefined();
+    expect(warn).toHaveBeenLastCalledWith(NOT_CREATED);
 });
 
 test("an empty message in the reply means the message was not sent", async () => {
@@ -208,15 +212,12 @@ test("an empty message in the reply means the message was not sent", async () =>
             fresh(empty(714, channel), 1127, 0)
         )
     );
-    const error = await client.sendMessage(supergroup, { message: "a secret" }).catch((reason) => reason);
-    expect(error).toBeInstanceOf(errors.MessageNotConfirmedError);
-    expect(error).toBeInstanceOf(errors.BadRequestError);
-    expect(error).toMatchObject({ code: 400, errorMessage: "MESSAGE_NOT_SENT", maybeSent: false, messageId: 714, cause: undefined });
+    expect(await client.sendMessage(supergroup, { message: "a secret" })).toBeUndefined();
     expect(names()).toEqual(["messages.SendMessage"]);
-    const [line] = warn.mock.calls[0];
-    expect(line).toContain("UpdateReadChannelInbox, UpdateNewChannelMessage(MessageEmpty)");
-    expect(`${line} ${error.message}`).not.toContain("secret");
-    await expect(errors.match(error, { MessageNotConfirmedError: ({ maybeSent }) => maybeSent })).resolves.toBe(false);
+    expect(warn.mock.calls).toEqual([
+        ["messages.SendMessage: 1 of 1 messages are not in the reply (UpdateReadChannelInbox, UpdateNewChannelMessage(MessageEmpty))"],
+        [NOT_CREATED],
+    ]);
 });
 
 test("an empty message that is not ours does not decide", async () => {
@@ -229,28 +230,27 @@ test("an empty message that is not ours does not decide", async () => {
 });
 
 test("a failed search never looks like a failed send", async () => {
-    const { client, server, names } = telegram(() => updates());
+    const { client, server, names, warn } = telegram(() => updates());
     server.fail = new errors.FloodWaitError({ request: new Api.updates.GetState(), capture: 3000 });
-    const error = await text(client).catch((reason) => reason);
-    expect(error).toMatchObject({ name: "MessageNotConfirmedError", maybeSent: true, cause: server.fail });
-    expect("seconds" in error).toBe(false);
+    expect(await text(client)).toBeUndefined();
     expect(names()).toEqual(["messages.SendMessage", "updates.GetDifference"]);
+    expect(warn).toHaveBeenLastCalledWith(NOT_CONFIRMED);
 });
 
 test("a search without an answer ends", async () => {
     vi.useFakeTimers();
     const { client, server } = telegram(() => updates());
     server.silent = true;
-    const sending = expect(text(client)).rejects.toMatchObject({ maybeSent: true, cause: { name: "TimeoutError" } });
+    const sending = text(client);
     await vi.advanceTimersByTimeAsync(10_000);
-    await sending;
+    expect(await sending).toBeUndefined();
     const named = telegram(() => updates());
     named.server.lost.add(101);
-    const fetching = expect(text(named.client)).rejects.toMatchObject({ maybeSent: true, messageId: 101 });
+    const fetching = text(named.client);
     await vi.advanceTimersByTimeAsync(0);
     named.server.silent = true;
     await vi.advanceTimersByTimeAsync(11_000);
-    await fetching;
+    expect(await fetching).toBeUndefined();
 });
 
 test("a long difference is read to the end", async () => {
@@ -267,32 +267,37 @@ test("a long difference is read to the end", async () => {
 
 const failure = (errorCode: number, errorMessage: string) => errors.RPCMessageToError(new Api.RpcError({ errorCode, errorMessage }), new Api.updates.GetState());
 
-test("a message Telegram accepted before it refused the repeated request is found", async () => {
-    vi.useFakeTimers();
-    for (const last of [failure(420, "SLOWMODE_WAIT_300"), failure(420, "FLOOD_WAIT_3000"), failure(500, "INTERNAL_ISSUE")]) {
-        let attempts = 0;
-        const { client, server } = telegram(() => {
+test("a message Telegram accepted although it answered with an error is found", async () => {
+    for (const refusal of [failure(-503, "Timeout"), failure(500, "RANDOM_ID_DUPLICATE")]) {
+        const { client, server, names } = telegram(() => {
             server.skip = () => true;
-            throw ++attempts === 1 ? failure(-503, "Timeout") : last;
+            throw refusal;
         });
-        const sending = text(client);
-        await vi.advanceTimersByTimeAsync(20_000);
-        expect((await sending).id).toBe(101);
+        expect((await text(client)).id).toBe(101);
+        expect(names()).toEqual(["messages.SendMessage", "updates.GetDifference"]);
     }
 });
 
 test("a failed send keeps its own error when the message is nowhere", async () => {
-    vi.useFakeTimers();
-    const last = failure(420, "SLOWMODE_WAIT_300");
-    let attempts = 0;
+    const refusal = failure(-503, "Timeout");
     const { client, server, names } = telegram(() => {
-        throw ++attempts === 1 ? failure(-503, "Timeout") : last;
+        throw refusal;
     });
     server.skip = () => true;
+    await expect(text(client)).rejects.toBe(refusal);
+    expect(names()).toEqual(["messages.SendMessage", "updates.GetDifference"]);
+});
+
+test("an outage of Telegram ends a send with its error and asks for nothing else", async () => {
+    vi.useFakeTimers();
+    const last = failure(500, "INTERNAL_ISSUE");
+    const { client, names } = telegram(() => {
+        throw last;
+    });
     const sending = expect(text(client)).rejects.toBe(last);
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(8000);
     await sending;
-    expect(names()).toEqual(["messages.SendMessage", "messages.SendMessage", "updates.GetDifference"]);
+    expect(names()).toEqual(Array(5).fill("messages.SendMessage"));
 });
 
 test("a scheduled message does not hide the chat message with its ID", async () => {
@@ -304,26 +309,6 @@ test("a scheduled message does not hide the chat message with its ID", async () 
     client.updateManager.onUpdates(updates(fresh(message(102), 101)));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(seen).toEqual([102]);
-});
-
-test("a repeated send does not come to the handlers", async () => {
-    vi.useFakeTimers();
-    let attempts = 0;
-    let first: Api.TypeUpdate[] = [];
-    const { client, server } = telegram((reply) => {
-        if (++attempts > 1) return updates(first[0], fresh(message(101), 101, 0));
-        first = reply;
-        server.skip = () => true;
-        throw failure(500, "RANDOM_ID_DUPLICATE");
-    });
-    const seen: number[] = [];
-    client.updates.on("newMessage", ({ message: { id } }) => void seen.push(id));
-    const sending = text(client);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect((await sending).id).toBe(101);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(client.updateManager.state?.pts).toBe(101);
-    expect(seen).toEqual([]);
 });
 
 test("a client that changes the request on its way gets the message of that request", async () => {
@@ -367,14 +352,16 @@ test.each([["album", album], ["forward", forward]])("an %s keeps the order and l
     expect(ids(await send(partial.client))).toEqual([101, undefined, 102]);
     expect(partial.names()).toHaveLength(1);
     const oneEmpty = telegram((reply) => updates(...reply.slice(0, 4), reply[4], fresh(empty(103, user))));
-    expect(ids(await send(oneEmpty.client))).toEqual([101, 102, undefined]);
+    const [, , last] = await send(oneEmpty.client);
+    expect([last.id, last.className]).toEqual([103, "MessageEmpty"]);
+    expect(oneEmpty.warn).toHaveBeenCalledTimes(1);
 });
 
-test.each([["album", album], ["forward", forward]])("an %s without a single message is found or rejected as a whole", async (_, send) => {
+test.each([["album", album], ["forward", forward]])("an %s without a single message is found or has only gaps", async (_, send) => {
     const lost = telegram(() => new Api.UpdatesTooLong());
     expect(ids(await send(lost.client))).toEqual([101, 102, 103]);
     const refused = telegram(() => updates(fresh(empty(101, user))));
-    await expect(send(refused.client)).rejects.toMatchObject({ errorMessage: "MESSAGE_NOT_SENT" });
+    expect(ids(await send(refused.client))).toEqual([undefined, undefined, undefined]);
 });
 
 test("messages of one chat are forwarded together, at most a hundred at once", async () => {
@@ -394,28 +381,10 @@ test("messages of one chat are forwarded together, at most a hundred at once", a
     expect(await client.forwardMessages(chat, { messages: [] })).toEqual([]);
 });
 
-test("a refusal of some forwarded messages does not hide the others", async () => {
+test("forwarding ends with the first refusal", async () => {
     const refusal = new errors.ForbiddenError("CHAT_FORWARDS_RESTRICTED", new Api.updates.GetState());
-    let refused = [2];
-    const { client, warn } = telegram((reply, request) => {
-        if (refused.includes(request.id[0])) throw refusal;
-        return updates(...reply);
-    });
-    const messages = [1, 2, 3].map((id) => {
-        const source = message(id, id === 2 ? channel : user);
-        source._finishInit(client, new Map(), id === 2 ? supergroup : chat);
-        return source;
-    });
-    expect(ids(await client.forwardMessages(chat, { messages }))).toEqual([101, undefined, 103]);
-    expect(warn.mock.calls).toEqual([[expect.stringContaining("1 of 3 messages were not forwarded: ")]]);
-    refused = [1, 2, 3];
-    await expect(client.forwardMessages(chat, { messages })).rejects.toBe(refusal);
-});
-
-test("forwarding stops at a flood wait and refuses a wrong message before it starts", async () => {
-    const flood = new errors.FloodWaitError({ request: new Api.updates.GetState(), capture: 3000 });
     const { client, requests } = telegram((reply, request) => {
-        if (request.id[0] === 2) throw flood;
+        if (request.id[0] === 2) throw refusal;
         return updates(...reply);
     });
     const messages = [1, 2, 3].map((id) => {
@@ -423,11 +392,8 @@ test("forwarding stops at a flood wait and refuses a wrong message before it sta
         source._finishInit(client, new Map(), id === 2 ? supergroup : chat);
         return source;
     });
-    expect(ids(await client.forwardMessages(chat, { messages }))).toEqual([101, undefined, undefined]);
-    expect(requests).toHaveLength(2);
-    messages[2]._scheduled = true;
-    await expect(client.forwardMessages(chat, { messages })).rejects.toThrow("Message 3 is scheduled");
-    expect(requests).toHaveLength(2);
+    await expect(client.forwardMessages(chat, { messages })).rejects.toBe(refusal);
+    expect(requests.map(({ id }) => id)).toEqual([[1], [2]]);
 });
 
 test("stars are offered for every message of a request", async () => {
@@ -439,7 +405,11 @@ test("stars are offered for every message of a request", async () => {
     });
     await client.forwardMessages(chat, { messages, allowPaidStars: bigInt(10) });
     await client.forwardMessages(chat, { messages: [1, 2], fromPeer: chat, allowPaidStars: bigInt(20) });
-    expect(requests.map(({ allowPaidStars }) => String(allowPaidStars))).toEqual(["30", "20"]);
+    for (const stars of [5, 5n, "5"]) await client.forwardMessages(chat, { messages, allowPaidStars: stars as never });
+    const mixed = [...messages, 4, 5];
+    await client.forwardMessages(chat, { messages: mixed as never, fromPeer: chat, allowPaidStars: bigInt(5) });
+    await client.forwardMessages(chat, { messages });
+    expect(requests.map(({ allowPaidStars }) => String(allowPaidStars))).toEqual(["30", "20", "15", "15", "15", "20", "undefined"]);
 });
 
 test("a message of another chat is never taken for the sent one", async () => {
@@ -466,7 +436,7 @@ test("a scheduled message is matched, and is not searched among ordinary ones", 
     expect((await queued.client.sendMessage(chat, { message: "later", schedule })).id).toBe(101);
     for (const reply of [() => updates(), (([named]) => updates(named)) as Distort]) {
         const lost = telegram(reply);
-        await expect(lost.client.sendMessage(chat, { message: "later", schedule })).rejects.toMatchObject({ maybeSent: true });
+        expect(await lost.client.sendMessage(chat, { message: "later", schedule })).toBeUndefined();
         expect(lost.names()).toHaveLength(1);
     }
 });
@@ -505,12 +475,29 @@ test("a message to oneself names the own chat, and is sent even when the own acc
     }
 });
 
+test("messages to oneself are sent at once and in order", async () => {
+    const { client, names } = telegram();
+    client._selfInputPeer = undefined;
+    const sent = [client.sendMessage("me", { message: "1" }), client.sendMessage("me", { message: "2" })];
+    expect((await Promise.all(sent)).map(({ id }) => id)).toEqual([101, 102]);
+    expect(names()).toEqual(["messages.SendMessage", "messages.SendMessage"]);
+});
+
 test("a reply is matched even when its chat is given by name", () => {
     const { client } = telegram();
     client._selfInputPeer = undefined;
     const reply = updates(new Api.UpdateMessageID({ id: 50, randomId: bigInt(3) }), fresh(message(50)));
     for (const name of ["durov", "me", new Api.InputPeerSelf()]) {
         expect(ids(client._getResponseMessage([bigInt(3)], reply, name))).toEqual([50]);
+    }
+});
+
+test("a reply read by its random ID is not checked against the chat", () => {
+    const { client } = telegram();
+    const reply = updates(new Api.UpdateMessageID({ id: 50, randomId: bigInt(3) }), fresh(message(50, channel)));
+    for (const name of [5, chat, undefined]) expect(client._getResponseMessage({ randomId: bigInt(3) }, reply, name).id).toBe(50);
+    for (const other of [undefined, new Api.messages.InvitedUsers({ updates: reply, missingInvitees: [] })]) {
+        expect(client._getResponseMessage({ randomId: bigInt(3) }, other, chat)).toBeUndefined();
     }
 });
 

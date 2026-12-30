@@ -29,23 +29,27 @@ export class SentMessages {
     private readonly chat: EntityLike;
     private readonly named = new Map<string, number>();
     private readonly messages = new Map<number, Api.Message>();
-    private readonly empty = new Set<number>();
+    private readonly gone = new Set<number>();
 
-    constructor(private readonly client: TelegramClient, request: any, chat: EntityLike) {
+    constructor(
+        private readonly client: TelegramClient,
+        request: any,
+        chat: EntityLike,
+        private readonly fromAnyChat = false
+    ) {
         this.randomIds = randomIdsOf(request);
         this.chat = request.quickReplyShortcut ? new Api.InputPeerSelf() : chat;
     }
 
-    read(answer: object): this {
+    read(answer: object, isReply = false): this {
         const { update, updates, otherUpdates, messages, newMessages, users = [], chats = [] } = answer as Answer;
         const entities = collectEntities(users, chats);
         const take = (message: Api.TypeMessage) => {
             const isEmpty = message instanceof Api.MessageEmpty;
-            if (!(isEmpty || isMessage(message)) || !isOfChat(this.client, message, this.chat)) return;
-            if (isEmpty) {
-                this.empty.add(message.id);
-                return;
-            }
+            if (!isEmpty && !isMessage(message)) return;
+            if (!this.fromAnyChat && !isOfChat(this.client, message, this.chat)) return;
+            if (isEmpty) this.gone.add(message.id);
+            if (isEmpty && !isReply) return;
             (message as Api.Message)._finishInit(this.client, entities, this.chat);
             this.messages.set(message.id, message as Api.Message);
         };
@@ -83,6 +87,6 @@ export class SentMessages {
 
     get goneIds(): number[] {
         const { ids } = this;
-        return [...this.empty].filter((id) => !ids.length || ids.includes(id));
+        return [...this.gone].filter((id) => !ids.length || ids.includes(id));
     }
 }

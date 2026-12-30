@@ -1,12 +1,11 @@
 import * as common from "./Common";
 import * as proxy from "./ProxyRejectedError";
 import * as files from "./FileErrors";
-import * as sending from "./MessageNotConfirmedError";
 import * as base from "./RPCBaseErrors";
 import * as list from "./RPCErrorList";
 import * as aliases from "./aliases";
 
-type Exports = typeof common & typeof proxy & typeof files & typeof sending & typeof base & typeof list & typeof aliases;
+type Exports = typeof common & typeof proxy & typeof files & typeof base & typeof list & typeof aliases;
 
 type ErrorClassName = {
     [K in keyof Exports]: Exports[K] extends abstract new (...args: never[]) => Error ? K : never;
@@ -21,7 +20,7 @@ export type ErrorHandlers<R> = {
 
 type Handler<R> = (error: never) => R | Promise<R>;
 
-const classes: Record<string, unknown> = { ...common, ...proxy, ...files, ...sending, ...base, ...list, ...aliases };
+const classes: Record<string, unknown> = { ...common, ...proxy, ...files, ...base, ...list, ...aliases };
 
 /**
  * Runs the handler of the most specific class `error` belongs to, so `ChatWriteForbiddenError`

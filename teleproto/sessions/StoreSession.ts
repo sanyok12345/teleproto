@@ -2,15 +2,21 @@ import { MemorySession } from "./Memory";
 import type { StoredUpdateState } from "./Abstract";
 import { AuthKey } from "../crypto/AuthKey";
 import bigInt from "big-integer";
-import { Buffer, fs, storage } from "../platform";
+import { Buffer, fs, storage, type StorageArea } from "../platform";
 import { Api } from "../tl";
 import { getPeerId, resolveId } from "../Utils";
 
+type EntityRow = [id: string, hash: string, username?: string | null, phone?: string | null, name?: string | null];
+
+const USERNAME = 2;
+const PHONE = 3;
+const NAME = 4;
+
 class JsonStore {
-    constructor(private readonly area: Storage) {}
+    constructor(private readonly area: StorageArea) {}
 
     get(key: string): any {
-        const value = this.area.getItem(key);
+        const value = this.area.get(key);
         if (value === null) return null;
         try {
             return JSON.parse(value);
@@ -20,27 +26,25 @@ class JsonStore {
     }
 
     set(key: string, value: unknown): void {
-        this.area.setItem(key, value === undefined || typeof value === "function" ? String(value) : JSON.stringify(value));
+        this.area.set(key, value === undefined || typeof value === "function" ? String(value) : JSON.stringify(value), true);
+    }
+
+    update(key: string, value: unknown): void {
+        const text = JSON.stringify(value);
+        if (this.area.get(key) !== text) this.area.set(key, text, false);
     }
 
     remove(key: string): void {
-        this.area.removeItem(key);
+        this.area.remove(key);
     }
 
-    each(visit: (key: string, value: any) => boolean | void): void {
-        for (let i = 0, count = this.area.length; i < count; i++) {
-            const key = this.area.key(i);
-            if (key !== null && visit(key, this.get(key)) === false) return;
-            if (count > this.area.length) {
-                count--;
-                i--;
-            }
-        }
+    keys(prefix: string): string[] {
+        return this.area.keys().filter((key) => key.startsWith(prefix));
     }
 }
 
 /**
- * Persistent session that stores auth keys and entity data on disk using `node-localstorage`.
+ * Persistent session that stores auth keys and entity data on disk, each value in its own file.
  *
  * Accepts an absolute path or a directory relative to the working directory.
  * Reuses an existing legacy directory when the absolute target is absent.
@@ -55,6 +59,7 @@ class JsonStore {
 export class StoreSession extends MemorySession {
     private readonly sessionName: string;
     private store: JsonStore;
+    private entityIndex?: Map<string, string>;
 
     constructor(sessionName: string, divider = ":") {
         super();
@@ -163,7 +168,7 @@ export class StoreSession extends MemorySession {
 
     setUpdateState(state: StoredUpdateState | undefined) {
         super.setUpdateState(state);
-        if (state) this.store.set(this.sessionName + "updateState", state);
+        if (state) this.store.update(this.sessionName + "updateState", state);
         else this.store.remove(this.sessionName + "updateState");
     }
 
@@ -177,11 +182,8 @@ export class StoreSession extends MemorySession {
     }
 
     delete() {
-        const keys: string[] = [];
-        this.store.each((key) => {
-            if (key.startsWith(this.sessionName)) keys.push(key);
-        });
-        for (const key of keys) this.store.remove(key);
+        for (const key of this.store.keys(this.sessionName)) this.store.remove(key);
+        this.entityIndex = undefined;
         super.delete();
     }
 
@@ -191,7 +193,8 @@ export class StoreSession extends MemorySession {
             return;
         }
         for (const row of rows) {
-            this.store.set(this.sessionName + row[0], row);
+            this.store.update(this.sessionName + row[0], row);
+            if (this.entityIndex) this.indexEntity(this.entityIndex, row as unknown as EntityRow);
         }
     }
 
@@ -216,26 +219,48 @@ export class StoreSession extends MemorySession {
     }
 
     getEntityRowsByPhone(phone: string) {
-        return this.findEntityRow((row) => row[3] === phone);
+        return this.findEntityRow(PHONE, phone);
     }
 
     getEntityRowsByUsername(username: string) {
-        return this.findEntityRow((row) => row[2] === username.toLowerCase());
+        return this.findEntityRow(USERNAME, username.toLowerCase());
     }
 
     getEntityRowsByName(name: string) {
-        return this.findEntityRow((row) => row[4] === name);
+        return this.findEntityRow(NAME, name);
     }
 
-    private findEntityRow(matches: (row: string[]) => boolean): string[] | undefined {
-        let result: string[] | undefined;
-        this.store.each((key, row) => {
-            if (Array.isArray(row) && row.length >= 5 &&
-                key === this.sessionName + row[0] && matches(row)) {
-                result = row;
-                return false;
-            }
-        });
-        return result;
+    private findEntityRow(field: number, value: string): string[] | undefined {
+        const key = `${field}:${value}`;
+        const row = this.readEntity(this.entityIndex?.get(key));
+        if (row?.[field] === value) return row as string[];
+        this.entityIndex = this.readEntityIndex(row ? undefined : this.entityIndex);
+        return this.readEntity(this.entityIndex.get(key)) as string[] | undefined;
+    }
+
+    private readEntity(id: string | undefined): EntityRow | undefined {
+        const row = id === undefined ? null : this.store.get(this.sessionName + id);
+        return Array.isArray(row) && row.length >= 5 && String(row[0]) === id ? (row as EntityRow) : undefined;
+    }
+
+    private readEntityIndex(index = new Map<string, string>()): Map<string, string> {
+        for (const key of this.store.keys(this.sessionName)) {
+            const id = key.slice(this.sessionName.length);
+            const row = index.has(id) ? undefined : this.readEntity(id);
+            if (row) this.indexEntity(index, row);
+        }
+        return index;
+    }
+
+    private indexEntity(index: Map<string, string>, row: EntityRow): void {
+        const id = String(row[0]);
+        index.set(id, id);
+        for (const field of [USERNAME, PHONE, NAME]) {
+            const value = row[field];
+            if (!value) continue;
+            const key = `${field}:${value}`;
+            const known = index.get(key);
+            if (known !== id && this.readEntity(known)?.[field] !== value) index.set(key, id);
+        }
     }
 }

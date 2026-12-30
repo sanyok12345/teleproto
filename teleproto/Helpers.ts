@@ -8,13 +8,7 @@ export function asBuffer(bytes: Uint8Array): Buffer {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
-/**
- * converts a buffer to big int
- * @param buffer
- * @param little
- * @param signed
- * @returns {bigInt.BigInteger}
- */
+/** Reads the whole buffer as one integer. */
 export function readBigIntFromBuffer(
     buffer: Buffer,
     little = true,
@@ -38,57 +32,34 @@ export function groupBy(list: any[], keyGetter: Function) {
     const map = new Map();
     list.forEach((item) => {
         const key = keyGetter(item);
-        const collection = map.get(key);
-        if (!collection) {
-            map.set(key, [item]);
-        } else {
-            collection.push(item);
-        }
+        const group = map.get(key);
+        if (group) group.push(item);
+        else map.set(key, [item]);
     });
     return map;
 }
 
-/**
- * Outputs the object in a better way by hiding all the private methods/attributes.
- * @param object - the class to use
- */
+/** Returns a copy of the object for printing, without `originalArgs` and the fields that start with an underscore. */
 export function betterConsoleLog(object: { [key: string]: any }) {
     const toPrint: { [key: string]: any } = {};
-    for (const key in object) {
-        if (object.hasOwnProperty(key)) {
-            if (!key.startsWith("_") && key != "originalArgs") {
-                toPrint[key] = object[key];
-            }
-        }
+    for (const key of Object.keys(object ?? {})) {
+        if (!key.startsWith("_") && key !== "originalArgs") toPrint[key] = object[key];
     }
     return toPrint;
 }
 
-/**
- * Helper to find if a given object is an array (or similar)
- */
+/** Whether the value is an array or an object with a `length` like one. */
 export const isArrayLike = <T>(x: any): x is Array<T> =>
     x &&
     typeof x.length === "number" &&
     typeof x !== "function" &&
     typeof x !== "string";
 
-function writeUnsignedLE(buffer: Buffer, value: bigint, offset: number, length: number) {
+function writeUnsignedLE(buffer: Buffer, value: bigint) {
     let rest = value;
-    for (let done = 0; done < length; ) {
-        const count = Math.min(8, length - done);
-        if (count === 8) {
-            buffer.writeBigUInt64LE(BigInt.asUintN(64, rest), offset + done);
-        } else {
-            for (let i = 0; i < count; i++) {
-                buffer[offset + done + i] = Number(
-                    BigInt.asUintN(8, rest >> BigInt(8 * i))
-                );
-            }
-        }
-        rest >>= BigInt(8 * count);
-        done += count;
-    }
+    let offset = 0;
+    for (; offset + 8 <= buffer.length; offset += 8, rest >>= 64n) buffer.writeBigUInt64LE(BigInt.asUintN(64, rest), offset);
+    for (; offset < buffer.length; offset++, rest >>= 8n) buffer[offset] = Number(BigInt.asUintN(8, rest));
 }
 
 export function toSignedLittleBuffer(
@@ -96,18 +67,11 @@ export function toSignedLittleBuffer(
     number = 8
 ): Buffer {
     const buffer = Buffer.allocUnsafe(number);
-    writeUnsignedLE(buffer, BigInt.asUintN(number * 8, toNativeBigInt(big)), 0, number);
+    writeUnsignedLE(buffer, BigInt.asUintN(number * 8, toNativeBigInt(big)));
     return buffer;
 }
 
-/**
- * converts a big int to a buffer
- * @param bigIntVar {BigInteger}
- * @param bytesNumber
- * @param little
- * @param signed
- * @returns {Buffer}
- */
+/** Writes the integer into a buffer of `bytesNumber` bytes. Throws if it does not fit. */
 export function readBufferFromBigInt(
     bigIntVar: bigInt.BigInteger,
     bytesNumber: number,
@@ -125,43 +89,26 @@ export function readBufferFromBigInt(
         throw new Error("Cannot convert to unsigned");
     }
     const buffer = Buffer.allocUnsafe(bytesNumber);
-    writeUnsignedLE(buffer, BigInt.asUintN(bits, value), 0, bytesNumber);
+    writeUnsignedLE(buffer, BigInt.asUintN(bits, value));
     return little ? buffer : buffer.reverse();
 }
 
-/**
- * Generates a random long integer (8 bytes), which is optionally signed
- * @returns {BigInteger}
- */
+/** Generates a random long integer (8 bytes), which is optionally signed. */
 export function generateRandomLong(signed = true) {
     return readBigIntFromBuffer(generateRandomBytes(8), true, signed);
 }
 
-/**
- * Generates a random unsigned long integer (8 bytes)
- * @returns {BigInteger}
- */
+/** Generates a random unsigned long integer (8 bytes). */
 export function generateRandomBigInt() {
     return generateRandomLong(false);
 }
 
-
-/**
- * .... really javascript
- * @param n {number}
- * @param m {number}
- * @returns {number}
- */
+/** Returns the remainder of `n / m` with the sign of `m`. */
 export function mod(n: number, m: number) {
     return ((n % m) + m) % m;
 }
 
-/**
- * returns a positive bigInt
- * @param n {bigInt.BigInteger}
- * @param m {bigInt.BigInteger}
- * @returns {bigInt.BigInteger}
- */
+/** Returns the remainder of `n / m` with the sign of `m`. */
 export function bigIntMod(
     n: bigInt.BigInteger,
     m: bigInt.BigInteger
@@ -169,11 +116,7 @@ export function bigIntMod(
     return n.remainder(m).add(m).remainder(m);
 }
 
-/**
- * Generates a random bytes array
- * @param count
- * @returns {Buffer}
- */
+/** Generates the given number of random bytes. */
 export function generateRandomBytes(count: number): Buffer {
     return crypto.randomBytes(count);
 }
@@ -199,12 +142,7 @@ export function stripText(text: string, entities: Api.TypeMessageEntity[]) {
     return text.slice(start, end);
 }
 
-/**
- * Generates the key data corresponding to the given nonces
- * @param serverNonceBigInt
- * @param newNonceBigInt
- * @returns {{key: Buffer, iv: Buffer}}
- */
+/** Generates the key data corresponding to the given nonces. */
 export async function generateKeyDataFromNonce(
     serverNonceBigInt: bigInt.BigInteger,
     newNonceBigInt: bigInt.BigInteger
@@ -237,31 +175,17 @@ export function convertToLittle(buf: Buffer): Buffer {
     return correct;
 }
 
-/**
- * Calculates the SHA1 digest for the given data
- * @param data
- * @returns {Promise}
- */
+/** Calculates the SHA1 digest for the given data. */
 export function sha1(data: Buffer): Promise<Buffer> {
     return crypto.hash("sha1", data) as unknown as Promise<Buffer>;
 }
 
-/**
- * Calculates the SHA256 digest for the given data
- * @param data
- * @returns {Promise}
- */
+/** Calculates the SHA256 digest for the given data. */
 export function sha256(data: Buffer): Promise<Buffer> {
     return crypto.hash("sha256", data) as unknown as Promise<Buffer>;
 }
 
-/**
- * Fast mod pow for RSA calculation. a^b % n
- * @param a
- * @param b
- * @param n
- * @returns {bigInt.BigInteger}
- */
+/** Fast modular power for RSA: `a ** b % n`. */
 export function modExp(
     a: bigInt.BigInteger,
     b: bigInt.BigInteger,
@@ -273,88 +197,43 @@ export function modExp(
     return bigInt(crypto.modPow(toNativeBigInt(a), toNativeBigInt(b), toNativeBigInt(n)));
 }
 
-/**
- * Gets the arbitrary-length byte array corresponding to the given integer
- * @param integer {number,BigInteger}
- * @param signed {boolean}
- * @returns {Buffer}
- */
+/** Writes the integer in big-endian order into as many bytes as it needs. */
 export function getByteArray(
     integer: bigInt.BigInteger | number,
     signed = false
 ): Buffer {
-    const bits = integer.toString(2).length;
-    const byteLength = Math.floor((bits + 8 - 1) / 8);
-    return readBufferFromBigInt(
-        typeof integer == "number" ? bigInt(integer) : integer,
-        byteLength,
-        false,
-        signed
-    );
+    const byteLength = Math.ceil(integer.toString(2).length / 8);
+    return readBufferFromBigInt(typeof integer === "number" ? bigInt(integer) : integer, byteLength, false, signed);
 }
 
 export function returnBigInt(
     num: bigInt.BigInteger | string | number | bigint
 ) {
-    if (bigInt.isInstance(num)) {
-        return num;
-    }
-    if (typeof num == "number") {
-        return bigInt(num);
-    }
-    if (typeof num == "bigint") {
-        return bigInt(num);
-    }
-    return bigInt(num);
+    return bigInt.isInstance(num) ? num : bigInt(num as string);
 }
 
-/**
- * Helper function to return the smaller big int in an array
- * @param arrayOfBigInts
- */
+/** Returns the smallest integer of the list, or 0 if the list is empty. */
 export function getMinBigInt(
     arrayOfBigInts: (bigInt.BigInteger | string)[]
 ): bigInt.BigInteger {
-    if (arrayOfBigInts.length == 0) {
-        return bigInt.zero;
-    }
-    if (arrayOfBigInts.length == 1) {
-        return returnBigInt(arrayOfBigInts[0]);
-    }
-    let smallest = returnBigInt(arrayOfBigInts[0]);
-    for (let i = 1; i < arrayOfBigInts.length; i++) {
-        if (returnBigInt(arrayOfBigInts[i]).lesser(smallest)) {
-            smallest = returnBigInt(arrayOfBigInts[i]);
-        }
-    }
-    return smallest;
+    if (!arrayOfBigInts.length) return bigInt.zero;
+    return Array.from(arrayOfBigInts, returnBigInt).reduce((smallest, value) => (value.lesser(smallest) ? value : smallest));
 }
 
-/**
- * returns a random int from min (inclusive) and max (inclusive)
- * @param min
- * @param max
- * @returns {number}
- */
+/** Returns a random integer from `min` to `max`, both inclusive. */
 export function getRandomInt(min: number, max: number): number {
-    min = Math.ceil(min);
-    max = Math.floor(max);
-    return Math.floor(Math.random() * (max - min + 1)) + min;
+    const lowest = Math.ceil(min);
+    return Math.floor(Math.random() * (Math.floor(max) - lowest + 1)) + lowest;
 }
 
 /**
  * Sleeps a specified amount of time
- * @param ms time in milliseconds
- * @param isUnref make a timer unref'ed
- * @returns {Promise}
+ * @param ms - time in milliseconds
+ * @param isUnref - lets the process exit before the time is over
  */
 export const sleep = (ms: number, isUnref: boolean = false): Promise<unknown> => timers.sleep(ms, { ref: !isUnref });
 
-/**
- * Helper to export two buffers of same length
- * @returns {Buffer}
- */
-
+/** Combines the bytes of two buffers of the same length with XOR. */
 export function bufferXor(a: Buffer, b: Buffer): Buffer {
     const res = [];
     for (let i = 0; i < a.length; i++) {
@@ -394,36 +273,16 @@ export const _EntityType = {
 };
 Object.freeze(_EntityType);
 
+const ENTITY_TYPES = new Set(["Peer", "InputPeer", "InputUser", "InputChannel", "User", "Chat", "UserFull", "ChatFull"].map(unionId));
+
 export function _entityType(entity: EntityLike) {
     if (typeof entity !== "object" || !("SUBCLASS_OF_ID" in entity)) {
-        throw new Error(
-            `${entity} is not a TLObject, cannot determine entity type`
-        );
+        throw new Error(`${entity} is not a TLObject, cannot determine entity type`);
     }
-    if (
-        ![
-            unionId("Peer"),
-            unionId("InputPeer"),
-            unionId("InputUser"),
-            unionId("InputChannel"),
-            unionId("User"),
-            unionId("Chat"),
-            unionId("UserFull"),
-            unionId("ChatFull"),
-        ].includes(entity.SUBCLASS_OF_ID)
-    ) {
-        throw new Error(`${entity} does not have any entity type`);
-    }
-    const name = entity.className;
-    if (name.includes("User")) {
-        return _EntityType.USER;
-    } else if (name.includes("Chat")) {
-        return _EntityType.CHAT;
-    } else if (name.includes("Channel") || name.includes("Community")) {
-        return _EntityType.CHANNEL;
-    } else if (name.includes("Self")) {
-        return _EntityType.USER;
-    }
-    // 'Empty' in name or not found, we don't care, not a valid entity.
+    const name = ENTITY_TYPES.has(entity.SUBCLASS_OF_ID) ? entity.className : "";
+    if (name.includes("User")) return _EntityType.USER;
+    if (name.includes("Chat")) return _EntityType.CHAT;
+    if (name.includes("Channel") || name.includes("Community")) return _EntityType.CHANNEL;
+    if (name.includes("Self")) return _EntityType.USER;
     throw new Error(`${entity} does not have any entity type`);
 }

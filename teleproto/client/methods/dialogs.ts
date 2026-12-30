@@ -5,29 +5,17 @@ import * as utils from "../../Utils";
 import { Dialog } from "../../tl/custom/dialog";
 import { DateLike, EntityLike } from "../../define";
 import { TotalList } from "../../Helpers";
+import { collectEntities, type EntityMap } from "../updates/updateKinds";
 import bigInt = require("big-integer");
 
-const _MAX_CHUNK_SIZE = 100;
+const MAX_CHUNK_SIZE = 100;
 
-/**
- Get the key to get messages from a dialog.
+function totalOf(page: Api.messages.TypeDialogs): number {
+    return "count" in page ? page.count : page.dialogs.length;
+}
 
- We cannot just use the message ID because channels share message IDs,
- and the peer ID is required to distinguish between them. But it is not
- necessary in small group chats and private chats.
- * @param {Api.TypePeer} [peer] the dialog peer
- * @param {number} [messageId] the message id
- * @returns {[number,number]} the channel id and message id
- */
-function _dialogMessageKey(peer: Api.TypePeer, messageId: number): string {
-    // can't use arrays as keys for map :( need to convert to string.
-    return (
-        "" +
-        [
-            peer instanceof Api.PeerChannel ? peer.channelId : undefined,
-            messageId,
-        ]
-    );
+function messageKey(peer: Api.TypePeer, messageId: number): string {
+    return peer instanceof Api.PeerChannel ? `${peer.channelId}:${messageId}` : `${messageId}`;
 }
 
 export interface DialogsIterInterface {
@@ -49,7 +37,7 @@ export interface DialogsIterInterface {
  */
 export class _DialogsIter<IncludeCommunities extends boolean = false> extends RequestIter {
     private request?: Api.messages.GetDialogs;
-    private seen?: Set<any>;
+    private seen?: Set<string>;
     private filterDate?: number;
     private ignoreMigrated?: boolean;
     private lastOffset?: string;
@@ -74,14 +62,7 @@ export class _DialogsIter<IncludeCommunities extends boolean = false> extends Re
             folderId: folder,
         });
         if (this.limit <= 0) {
-            // Special case, get a single dialog and determine count
-            const dialogs = await this.client.invoke(this.request);
-            if ("count" in dialogs) {
-                this.total = dialogs.count;
-            } else {
-                this.total = dialogs.dialogs.length;
-            }
-
+            this.total = totalOf(await this.client.invoke(this.request));
             return true;
         }
 
@@ -96,147 +77,119 @@ export class _DialogsIter<IncludeCommunities extends boolean = false> extends Re
     }
 
     async _loadNextChunk(): Promise<boolean | undefined> {
-        if (!this.request || !this.seen || !this.buffer) {
-            return;
-        }
-        while (true) {
-            this.request.limit = Math.min(this.left, _MAX_CHUNK_SIZE);
-            const r = await this.client.invoke(this.request);
-            if (r instanceof Api.messages.DialogsNotModified) {
-                return;
+        const { request, seen } = this;
+        if (!request || !seen || !this.buffer) return undefined;
+        do {
+            request.limit = Math.min(this.left, MAX_CHUNK_SIZE);
+            const page = await this.client.invoke(request);
+            if (page instanceof Api.messages.DialogsNotModified) return undefined;
+            this.total = totalOf(page);
+            const entities = collectEntities(page.users, page.chats.filter((chat) => !(chat instanceof Api.ChatEmpty)));
+            const messages = await this.readMessages(page.messages, entities);
+            for (const item of page.dialogs) {
+                const dialog = this.toDialog(item, seen, entities, messages);
+                if (dialog) this.buffer.push(dialog);
             }
-            if ("count" in r) {
-                this.total = r.count;
-            } else {
-                this.total = r.dialogs.length;
-            }
-            const entities = new Map<string, Api.TypeUser | Api.TypeChat>();
-            const messages = new Map<string, Api.Message>();
+            if (!(await this.moveOn(request, page, entities, messages))) return true;
+        } while (!this.buffer.length);
+        return undefined;
+    }
 
-            for (const entity of [...r.users, ...r.chats]) {
-                if (
-                    entity instanceof Api.UserEmpty ||
-                    entity instanceof Api.ChatEmpty
-                ) {
-                    continue;
-                }
-                entities.set(utils.getPeerId(entity), entity);
+    private async readMessages(messages: Api.TypeMessage[], entities: EntityMap): Promise<Map<string, Api.Message>> {
+        const { client } = this;
+        const read = new Map<string, Api.Message>();
+        for (const message of messages as Api.Message[]) {
+            try {
+                message._finishInit(client, entities, undefined);
+            } catch (error) {
+                client._log.error(`Got error while trying to finish init message with id ${message.id}`, error);
+                if (client._errorHandler) await client._errorHandler(error as Error);
             }
-            for (const m of r.messages) {
-                let message = m as unknown as Api.Message;
-                try {
-                    if (message && "_finishInit" in message) {
-                        message._finishInit(this.client, entities, undefined);
-                    }
-                } catch (e) {
-                    this.client._log.error(
-                        "Got error while trying to finish init message with id " +
-                            m.id,
-                        e
-                    );
-                    if (this.client._errorHandler) {
-                        await this.client._errorHandler(e as Error);
-                    }
-                }
-                messages.set(
-                    _dialogMessageKey(message.peerId!, message.id),
-                    message
-                );
-            }
-
-            for (const d of r.dialogs) {
-                if (d instanceof Api.DialogFolder || (!this.includeCommunities && d instanceof Api.DialogCommunity)) {
-                    continue;
-                }
-                const peer = d instanceof Api.DialogCommunity
-                    ? new Api.PeerChannel({ channelId: d.communityId })
-                    : d.peer;
-                const message = d instanceof Api.Dialog
-                    ? messages.get(_dialogMessageKey(d.peer, d.topMessage))
-                    : undefined;
-                if (this.filterDate != undefined && d instanceof Api.Dialog) {
-                    const date = message?.date!;
-                    if (date == undefined || date > this.filterDate) {
-                        continue;
-                    }
-                }
-                const peerId = utils.getPeerId(peer);
-                if (!this.seen.has(peerId)) {
-                    this.seen.add(peerId);
-                    if (!entities.has(peerId)) {
-                        /*
-                         > In which case can a UserEmpty appear in the list of banned members?
-                         > In a very rare cases. This is possible but isn't an expected behavior.
-                         Real world example: https://t.me/TelethonChat/271471
-                         */
-                        continue;
-                    }
-                    const cd = new Dialog(this.client, d, entities, message);
-                    if (
-                        !this.ignoreMigrated ||
-                        !(cd.entity instanceof Api.Chat && cd.entity.migratedTo)
-                    ) {
-                        this.buffer.push(cd);
-                    }
-                }
-            }
-            if (
-                r.dialogs.length < this.request.limit ||
-                !(r instanceof Api.messages.DialogsSlice)
-            ) {
-                return true;
-            }
-            const lastDialog = [...r.dialogs].reverse().find(
-                (dialog): dialog is Api.Dialog => dialog instanceof Api.Dialog
-            );
-            if (!lastDialog) {
-                if (this.request.excludePinned) return true;
-                this.request.excludePinned = true;
-                if (this.buffer.length) return;
-                continue;
-            }
-            const lastMessage = messages.get(_dialogMessageKey(lastDialog.peer, lastDialog.topMessage));
-            const offsetEntity = entities.get(utils.getPeerId(lastDialog.peer));
-            const offsetPeer = offsetEntity
-                ? utils.getInputPeer(offsetEntity)
-                : await this.client.getInputEntity(lastDialog.peer);
-            const offset = `${utils.getPeerId(lastDialog.peer)}:${lastDialog.topMessage}`;
-            if (this.lastOffset === offset) return true;
-            this.lastOffset = offset;
-            this.request.excludePinned = true;
-            this.request.offsetId = lastDialog.topMessage;
-            this.request.offsetDate = lastMessage ? lastMessage.date! : 0;
-            this.request.offsetPeer = offsetPeer;
-            if (this.buffer.length) return;
+            read.set(messageKey(message.peerId, message.id), message);
         }
+        return read;
+    }
+
+    private toDialog(
+        item: Api.TypeDialog,
+        seen: Set<string>,
+        entities: EntityMap,
+        messages: Map<string, Api.Message>
+    ): Dialog<Api.Dialog | Api.DialogCommunity> | undefined {
+        if (item instanceof Api.DialogFolder) return undefined;
+        const isCommunity = item instanceof Api.DialogCommunity;
+        if (isCommunity && !this.includeCommunities) return undefined;
+        const message = isCommunity ? undefined : messages.get(messageKey(item.peer, item.topMessage));
+        if (this.filterDate != undefined && !isCommunity) {
+            const date = message?.date;
+            if (date == undefined || date > this.filterDate) return undefined;
+        }
+
+        const peerId = utils.getPeerId(isCommunity ? new Api.PeerChannel({ channelId: item.communityId }) : item.peer);
+        if (seen.has(peerId)) return undefined;
+        seen.add(peerId);
+        if (!entities.has(peerId)) return undefined;
+        const dialog = new Dialog(this.client, item, entities, message);
+        const isMigrated = dialog.entity instanceof Api.Chat && !!dialog.entity.migratedTo;
+        return this.ignoreMigrated && isMigrated ? undefined : dialog;
+    }
+
+    private async moveOn(
+        request: Api.messages.GetDialogs,
+        page: Exclude<Api.messages.TypeDialogs, Api.messages.DialogsNotModified>,
+        entities: EntityMap,
+        messages: Map<string, Api.Message>
+    ): Promise<boolean> {
+        if (page.dialogs.length < request.limit || !(page instanceof Api.messages.DialogsSlice)) return false;
+        const last = [...page.dialogs].reverse().find((dialog): dialog is Api.Dialog => dialog instanceof Api.Dialog);
+        if (!last) {
+            if (request.excludePinned) return false;
+            request.excludePinned = true;
+            return true;
+        }
+        const { peer, topMessage } = last;
+        const peerId = utils.getPeerId(peer);
+        const entity = entities.get(peerId);
+        const offsetPeer = entity ? utils.getInputPeer(entity) : await this.client.getInputEntity(peer);
+        const offset = `${peerId}:${topMessage}`;
+        if (this.lastOffset === offset) return false;
+        this.lastOffset = offset;
+        const message = messages.get(messageKey(peer, topMessage));
+        request.excludePinned = true;
+        request.offsetId = topMessage;
+        request.offsetDate = message ? message.date : 0;
+        request.offsetPeer = offsetPeer;
+        return true;
     }
 }
 
-/** interface for iterating and getting dialogs. */
+/** Parameters for {@link TelegramClient.iterDialogs} and {@link TelegramClient.getDialogs}. */
 export interface IterDialogsParams<IncludeCommunities extends boolean = false> {
     /** Include community rows; defaults to false to preserve conversation-only results. */
     includeCommunities?: IncludeCommunities;
-    /**  How many dialogs to be retrieved as maximum. Can be set to undefined to retrieve all dialogs.<br/>
-     * Note that this may take whole minutes if you have hundreds of dialogs, as Telegram will tell the library to slow down through a FloodWaitError.*/
+    /**
+     * How many dialogs to retrieve at most, all of them when left out.
+     * That may take whole minutes if you have hundreds of dialogs, as Telegram tells the library to slow down through a `FloodWaitError`.
+     */
     limit?: number;
     /** The offset date of last message of dialog to be used. */
     offsetDate?: DateLike;
     /** The message ID to be used as offset. */
     offsetId?: number;
-    /** offset Peer to be used (defaults to Empty = no offset) */
+    /** The peer to be used as offset. Defaults to no offset. */
     offsetPeer?: EntityLike;
-    /** Whether pinned dialogs should be ignored or not. When set to true, these won't be yielded at all. */
+    /** Whether pinned dialogs should be ignored. When set to `true`, these won't be yielded at all. */
     ignorePinned?: boolean;
-    /**  Whether Chat that have migratedTo a Supergroup should be included or not.<br/>
-     * By default all the chats in your dialogs are returned, but setting this to True will ignore (i.e. skip) them in the same way official applications do.*/
+    /** Whether to skip chats that have been migrated to a supergroup, as official applications do. By default all your chats are returned. */
     ignoreMigrated?: boolean;
-    /** The folder from which the dialogs should be retrieved.<br/>
-     * If left unspecified, all dialogs (including those from folders) will be returned.<br/>
-     * If set to 0, all dialogs that don't belong to any folder will be returned.<br/>
-     * If set to a folder number like 1, only those from said folder will be returned.<br/>
-     * By default Telegram assigns the folder ID 1 to archived chats, so you should use that if you need to fetch the archived dialogs.<br/> */
+    /**
+     * The folder from which the dialogs should be retrieved.
+     * - If left unspecified, all dialogs (including those from folders) are returned.
+     * - If set to 0, all dialogs that don't belong to any folder are returned.
+     * - If set to a folder number like 1, only those from said folder are returned. Telegram assigns the folder ID 1 to archived chats.
+     */
     folder?: number;
-    /**  Alias for folder. If unspecified, all will be returned, false implies `folder:0` and True implies `folder:1`.*/
+    /** Alias for `folder`: `false` implies `folder: 0` and `true` implies `folder: 1`. */
     archived?: boolean;
 }
 

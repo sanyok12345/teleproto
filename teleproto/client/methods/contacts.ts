@@ -19,7 +19,7 @@ export async function getContacts(
     );
 }
 
-function _toNote(
+function toNote(
     note: string | Api.TypeTextWithEntities | undefined
 ): Api.TypeTextWithEntities | undefined {
     if (note == undefined) {
@@ -54,12 +54,12 @@ export async function addContact(
     const user = await client.getInputEntity(entity);
     return client.invoke(
         new Api.contacts.AddContact({
-            id: user as unknown as Api.TypeInputUser,
+            id: user,
             firstName: params.firstName,
             lastName: params.lastName || "",
             phone: params.phone || "",
             addPhonePrivacyException: params.addPhonePrivacyException,
-            note: _toNote(params.note),
+            note: toNote(params.note),
         })
     );
 }
@@ -70,14 +70,8 @@ export async function deleteContacts(
     users: EntityLike | EntityLike[]
 ) {
     const list = Array.isArray(users) ? users : [users];
-    const ids: Api.TypeInputUser[] = [];
-    for (const user of list) {
-        ids.push(
-            (await client.getInputEntity(
-                user
-            )) as unknown as Api.TypeInputUser
-        );
-    }
+    const ids: Api.TypeInputPeer[] = [];
+    for (const user of list) ids.push(await client.getInputEntity(user));
     return client.invoke(new Api.contacts.DeleteContacts({ id: ids }));
 }
 
@@ -109,7 +103,7 @@ export async function importContacts(
                         phone: contact.phone,
                         firstName: contact.firstName,
                         lastName: contact.lastName || "",
-                        note: _toNote(contact.note),
+                        note: toNote(contact.note),
                     })
             ),
         })

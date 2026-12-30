@@ -1,5 +1,6 @@
 import type { TelegramClient } from "../../client/TelegramClient";
 import type { ButtonLike, EntityLike, MessageIDLike } from "../../define";
+import type { RPCError } from "../../errors";
 import { Api } from "../api";
 import { Button } from "./button";
 import { computeCheck } from "../../Password";
@@ -61,33 +62,19 @@ export class MessageButton {
     }
 
     /**
-     * Emulates the behaviour of clicking this button.
-
-     If it's a normal `KeyboardButton` with a `ButtonTypeDefault` type, a
-     message will be sent, and the sent `Message <Message>` returned.
-
-     If it's an inline `InlineButtonTypeCallback` with text and data,
-     it will be "clicked" and the `BotCallbackAnswer` returned.
-
-     If it's an inline `InlineButtonTypeSwitchInline` button, the
-     `StartBot` will be invoked and the resulting updates
-     returned.
-
-     If it's an `InlineButtonTypeUrl`, the URL of the button will
-     be returned.
-
-     If it's a `ButtonTypeRequestPhone`, you must indicate that you
-     want to ``sharePhone=True`` in order to share it. Sharing it is not a
-     default because it is a privacy concern and could happen accidentally.
-
-     You may also use ``sharePhone=phone`` to share a specific number, in
-     which case either `str` or `InputMediaContact` should be used.
-
-     If it's a `ButtonTypeRequestGeoLocation`, you must pass a
-     tuple in ``shareGeo=[longitude, latitude]``. Note that Telegram seems
-     to have some heuristics to determine impossible locations, so changing
-     this value a lot quickly may not work as expected. You may also pass a
-     `InputGeoPoint` if you find the order confusing.
+     * Does what a tap on this button does. What comes back depends on the type of the button:
+     *
+     * - `InlineButtonTypeCallback`, `InlineButtonTypeGame`: the `BotCallbackAnswer`, or `null` if the bot does not answer
+     *   in time. Pass your 2FA `password` if the bot asks for it.
+     * - `InlineButtonTypeSwitchInline`: the updates of the `StartBot` request.
+     * - `InlineButtonTypeUrl`: the URL of the button.
+     * - `ButtonTypeDefault`: the message that was sent with the text of the button.
+     * - `ButtonTypeRequestPhone`: the message that was sent with your contact. For your privacy this needs `sharePhone`:
+     *   `true` for your own number, a string for another one, or an {@link Api.InputMediaContact}.
+     * - `ButtonTypeRequestGeoLocation`: the message that was sent with the location in `shareGeo`: `[longitude, latitude]`
+     *   or an {@link Api.InputMediaGeoPoint}. Telegram seems to notice locations that change too fast.
+     *
+     * Other buttons do nothing.
      */
     async click({
         sharePhone = false,
@@ -98,97 +85,62 @@ export class MessageButton {
         shareGeo?: [number, number] | Api.InputMediaGeoPoint;
         password?: string;
     }) {
-        const inlineType = this._inlineType;
-        if (inlineType instanceof Api.InlineButtonTypeCallback) {
-            let encryptedPassword;
-            if (password != undefined) {
-                const pwd = await this.client.invoke(
-                    new Api.account.GetPassword()
-                );
-                encryptedPassword = await computeCheck(pwd, password);
-            }
-            const request = new Api.messages.GetBotCallbackAnswer({
-                peer: this._chat,
-                msgId: this._msgId,
-                data: inlineType.data,
-                password: encryptedPassword,
-            });
-            try {
-                return await this._client.invoke(request);
-            } catch (e: any) {
-                if (e.errorMessage == "BOT_RESPONSE_TIMEOUT") {
-                    return null;
-                }
-                throw e;
-            }
-        } else if (inlineType instanceof Api.InlineButtonTypeSwitchInline) {
-            return this._client.invoke(
-                new Api.messages.StartBot({
-                    bot: this._bot,
-                    peer: this._chat,
-                    startParam: inlineType.query,
-                })
-            );
-        } else if (inlineType instanceof Api.InlineButtonTypeUrl) {
-            return inlineType.url;
-        } else if (inlineType instanceof Api.InlineButtonTypeGame) {
-            const request = new Api.messages.GetBotCallbackAnswer({
-                peer: this._chat,
-                msgId: this._msgId,
-                game: true,
-            });
-            try {
-                return await this._client.invoke(request);
-            } catch (e: any) {
-                if (e.errorMessage == "BOT_RESPONSE_TIMEOUT") {
-                    return null;
-                }
-                throw e;
-            }
-        } else if (this.button instanceof Api.KeyboardButton) {
-            const type = this.button.type;
-            if (type instanceof Api.ButtonTypeDefault) {
-                return this._client.sendMessage(this._chat, {
-                    message: this.button.text,
-                    parseMode: undefined,
-                });
-            } else if (type instanceof Api.ButtonTypeRequestPhone) {
-                if (!sharePhone) {
-                    throw new Error(
-                        "cannot click on phone buttons unless sharePhone=true"
-                    );
-                }
-                if (sharePhone == true || typeof sharePhone == "string") {
-                    const me = await this._client.getMe();
-                    sharePhone = new Api.InputMediaContact({
-                        phoneNumber:
-                            (sharePhone == true ? me.phone : sharePhone) || "",
-                        firstName: me.firstName || "",
-                        lastName: me.lastName || "",
-                        vcard: "",
-                    });
-                }
-                return this._client.sendFile(this._chat, {
-                    file: sharePhone,
-                });
-            } else if (type instanceof Api.ButtonTypeRequestGeoLocation) {
-                if (!shareGeo) {
-                    throw new Error(
-                        "cannot click on geo buttons unless shareGeo=[longitude, latitude]"
-                    );
-                }
-                if (Array.isArray(shareGeo)) {
-                    shareGeo = new Api.InputMediaGeoPoint({
-                        geoPoint: new Api.InputGeoPoint({
-                            long: shareGeo[0],
-                            lat: shareGeo[1],
-                        }),
-                    });
-                }
-                return this._client.sendFile(this._chat, {
-                    file: shareGeo,
-                });
-            }
+        const { button } = this;
+        if (button instanceof Api.KeyboardInlineButton) return this.clickInline(button.type, password);
+        if (button instanceof Api.KeyboardButton) return this.clickPlain(button, sharePhone, shareGeo);
+    }
+
+    private async clickInline(type: Api.TypeInlineButtonType, password?: string) {
+        const { _client: client, _chat: peer, _msgId: msgId } = this;
+        if (type instanceof Api.InlineButtonTypeCallback) {
+            const proof = password == undefined ? undefined : await computeCheck(await client.invoke(new Api.account.GetPassword()), password);
+            return this.askBot(new Api.messages.GetBotCallbackAnswer({ peer, msgId, data: type.data, password: proof }));
+        }
+        if (type instanceof Api.InlineButtonTypeGame) {
+            return this.askBot(new Api.messages.GetBotCallbackAnswer({ peer, msgId, game: true }));
+        }
+        if (type instanceof Api.InlineButtonTypeSwitchInline) {
+            return client.invoke(new Api.messages.StartBot({ bot: this._bot, peer, startParam: type.query }));
+        }
+        if (type instanceof Api.InlineButtonTypeUrl) return type.url;
+    }
+
+    private async clickPlain(
+        { type, text }: Api.KeyboardButton,
+        sharePhone: boolean | string | Api.InputMediaContact,
+        shareGeo?: [number, number] | Api.InputMediaGeoPoint
+    ) {
+        if (type instanceof Api.ButtonTypeDefault) return this._client.sendMessage(this._chat, { message: text, parseMode: undefined });
+        if (type instanceof Api.ButtonTypeRequestPhone) return this.sendContact(sharePhone);
+        if (type instanceof Api.ButtonTypeRequestGeoLocation) return this._client.sendFile(this._chat, { file: locationOf(shareGeo) });
+    }
+
+    private async askBot(request: Api.messages.GetBotCallbackAnswer) {
+        try {
+            return await this._client.invoke(request);
+        } catch (error) {
+            if ((error as RPCError).errorMessage === "BOT_RESPONSE_TIMEOUT") return null;
+            throw error;
         }
     }
+
+    private async sendContact(sharePhone: boolean | string | Api.InputMediaContact) {
+        if (!sharePhone) throw new Error("cannot click on phone buttons unless sharePhone=true");
+        const isOwn = sharePhone == true;
+        if (!isOwn && typeof sharePhone !== "string") return this._client.sendFile(this._chat, { file: sharePhone });
+        const me = await this._client.getMe();
+        const contact = new Api.InputMediaContact({
+            phoneNumber: (isOwn ? me.phone : sharePhone) || "",
+            firstName: me.firstName || "",
+            lastName: me.lastName || "",
+            vcard: "",
+        });
+        return this._client.sendFile(this._chat, { file: contact });
+    }
+}
+
+function locationOf(geo?: [number, number] | Api.InputMediaGeoPoint): Api.InputMediaGeoPoint {
+    if (!geo) throw new Error("cannot click on geo buttons unless shareGeo=[longitude, latitude]");
+    if (!Array.isArray(geo)) return geo;
+    return new Api.InputMediaGeoPoint({ geoPoint: new Api.InputGeoPoint({ long: geo[0], lat: geo[1] }) });
 }

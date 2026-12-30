@@ -1,6 +1,6 @@
 import type { ButtonLike, EntityLike } from "../../define";
 import { Api } from "../api";
-import { getInputUser } from "../../Utils";
+import { getInputUser } from "../../peers/inputPeers";
 import type { BigInteger } from "big-integer";
 import { Buffer } from "../../platform";
 

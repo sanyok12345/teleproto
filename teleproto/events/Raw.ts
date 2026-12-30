@@ -4,16 +4,15 @@ import { Api } from "../tl";
 
 export interface RawInterface {
     /**
-     * The types that the {@link Api.TypeUpdate} instance must be.
-     * Equivalent to ``if (update instanceof type) return update``.
+     * The classes that are handled, for example `[Api.UpdateNewMessage]`; all of them by default.
      */
     types?: Function[];
     func?: CallableFunction;
 }
 
 /**
- * The RAW updates that telegram sends. these are {@link Api.TypeUpdate} objects.
- * The are useful to handle custom events that you need like user typing or games.
+ * The raw updates that Telegram sends. These are {@link Api.TypeUpdate} objects.
+ * They are useful for everything that has no event of its own.
  * @example
  * ```ts
  * client.addEventHandler((update) => {
@@ -39,18 +38,7 @@ export class Raw extends EventBuilder {
     }
 
     filter(event: EventCommon) {
-        if (this.types) {
-            let correct = false;
-            for (const type of this.types) {
-                if (event instanceof type) {
-                    correct = true;
-                    break;
-                }
-            }
-            if (!correct) {
-                return;
-            }
-        }
+        if (this.types && !this.types.some((type) => event instanceof type)) return;
         return super.filter(event);
     }
 }

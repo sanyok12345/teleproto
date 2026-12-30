@@ -3,7 +3,10 @@ import type { Entity, EntityLike } from "../../define";
 import { Api } from "../api";
 import type { TelegramClient } from "../../client/TelegramClient";
 import { ChatGetter } from "./chatGetter";
-import * as utils from "../../Utils";
+import { getReplyId, isPosted } from "../../messages/messageIds";
+import { getInnerText } from "../../messages/messageText";
+import { _getEntityPair } from "../../peers/inputPeers";
+import { getMarkedId, getPeerId } from "../../peers/peerIds";
 import { Forward } from "./forward";
 import { File } from "./file";
 import {
@@ -58,114 +61,114 @@ interface MessageBaseInterface {
 }
 
 function chatMessageId(message: CustomMessage): number {
-    if (!utils.isPosted(message)) {
+    if (!isPosted(message)) {
         message._client?._log.warn(`Message ${message.id} is not in the chat yet, the request goes to the chat message with this ID`);
     }
     return message.id;
 }
 
-/**
- * Interface for clicking a message button.
- * Calls `SendVote` with the specified poll option
- * or `button.click <MessageButton.click>`
- * on the specified button.
- * Does nothing if the message is not a poll or has no buttons.
- * @example
- * ```ts
- *    # Click the first button
- *    await message.click(0)
- *
- *    # Click some row/column
- *    await message.click(row, column)
- *
- *    # Click by text
- *    await message.click({text:'👍'})
- *
- *    # Click by data
- *    await message.click({data:'payload'})
- *
- *    # Click on a button requesting a phone
- *    await message.click(0, {share_phone:true})
- * ```
- */
+function toReaction(reaction: string | BigInteger | Api.TypeReaction): Api.TypeReaction {
+    if (typeof reaction === "string") return new Api.ReactionEmoji({ emoticon: reaction });
+    const isReady =
+        reaction instanceof Api.ReactionEmoji ||
+        reaction instanceof Api.ReactionCustomEmoji ||
+        reaction instanceof Api.ReactionPaid ||
+        reaction instanceof Api.ReactionEmpty;
+    return isReady ? reaction : new Api.ReactionCustomEmoji({ documentId: returnBigInt(reaction) });
+}
 
+function peerIdsOf(action: Api.TypeMessageAction): string[] | undefined {
+    if (action instanceof Api.MessageActionChatAddUser || action instanceof Api.MessageActionChatCreate) {
+        return action.users.map((id) => id.toString());
+    }
+    if (action instanceof Api.MessageActionChatDeleteUser) return [action.userId.toString()];
+    if (action instanceof Api.MessageActionChatJoinedByLink) return [getPeerId(new Api.PeerChannel({ channelId: action.inviterId }))];
+    if (action instanceof Api.MessageActionChannelMigrateFrom) return [getPeerId(new Api.PeerChat({ chatId: action.chatId }))];
+}
+
+function rowsOf(markup?: Api.TypeReplyMarkup) {
+    const isKeyboard = markup instanceof Api.ReplyInlineMarkup || markup instanceof Api.ReplyKeyboardMarkup;
+    return isKeyboard ? markup.rows : undefined;
+}
+
+function switchInlineOf(markup?: Api.TypeReplyMarkup): Api.InlineButtonTypeSwitchInline | undefined {
+    for (const { buttons } of rowsOf(markup) ?? []) {
+        for (const { type } of buttons) {
+            if (type instanceof Api.InlineButtonTypeSwitchInline) return type;
+        }
+    }
+}
+
+async function findMarkupBot(message: CustomMessage): Promise<EntityLike | undefined> {
+    try {
+        return message._neededMarkupBot();
+    } catch {
+        await message._reloadMessage();
+    }
+    try {
+        return message._neededMarkupBot();
+    } catch (error) {
+        const bot = message.viaBotId ? await message.client!.getInputEntity(message.viaBotId) : await message.getInputSender();
+        if (!bot) throw error;
+        return bot;
+    }
+}
+
+/** What {@link CustomMessage.click} chooses, and what it may share. */
 export interface ButtonClickParam {
-    /** Clicks the i'th button or poll option (starting from the index 0).
-     For multiple-choice polls, a list with the indices should be used.
-     Will ``raise IndexError`` if out of bounds. Example:
-
-     >>> message = ...  # get the message somehow
-     >>> # Clicking the 3rd button
-     >>> # [button1] [button2]
-     >>> # [     button3     ]
-     >>> # [button4] [button5]
-     >>> await message.click(2)  # index
-     . */
-    i?: number | number[];
     /**
-     * Clicks the button at position (i, j), these being the
-     * indices for the (row, column) respectively. Example:
-
-     >>> # Clicking the 2nd button on the 1st row.
-     >>> # [button1] [button2]
-     >>> # [     button3     ]
-     >>> # [button4] [button5]
-     >>> await message.click(0, 1)  # (row, column)
-
-     This is equivalent to ``message.buttons[0][1].click()``.
+     * Index of the button or poll answer, starting from 0. Buttons are counted through all rows; with `j` this is the
+     * index of the row. Pass a list to choose several answers of a poll.
      */
+    i?: number | number[];
+    /** Index of the button in row `i`. */
     j?: number;
-    /**                 Clicks the first button or poll option with the text "text". This may
-     also be a callable, like a ``new RegExp('foo*').test``,
-     and the text will be passed to it.
-
-     If you need to select multiple options in a poll,
-     pass a list of indices to the ``i`` parameter.
+    /**
+     * Chooses the first button or poll answer with this text, or the first one for which this function returns a truthy
+     * value. The function gets the text of the button, or the {@link Api.TextWithEntities} of the answer.
      */
     text?: string | Function;
-    /** Clicks the first button or poll option for which the callable
-     returns `True`. The callable should accept a single
-     `MessageButton <messagebutton.MessageButton>`
-     or `PollAnswer <PollAnswer>` argument.
-     If you need to select multiple options in a poll,
-     pass a list of indices to the ``i`` parameter.
-     */
+    /** Chooses the first {@link MessageButton} or {@link Api.PollAnswer} for which this function returns a truthy value. */
     filter?: Function;
-    /** This argument overrides the rest and will not search any
-     buttons. Instead, it will directly send the request to
-     behave as if it clicked a button with said data. Note
-     that if the message does not have this data, it will
-     ``DATA_INVALID``.
+    /**
+     * Sends this callback data without looking for a button; everything above is ignored then.
+     * The request fails with `DATA_INVALID` if the message has no such button.
      */
     data?: Buffer;
-    /** When clicking on a keyboard button requesting a phone number
-     (`ButtonTypeRequestPhone`), this argument must be
-     explicitly set to avoid accidentally sharing the number.
-
-     It can be `true` to automatically share the current user's
-     phone, a string to share a specific phone number, or a contact
-     media to specify all details.
-
-     If the button is pressed without this, `new Error("Value Error")` is raised.
+    /**
+     * Needed for a button that asks for your phone number, so that you never share it by accident: `true` for your own
+     * number, a string for another one, or a contact with all details. The click fails without it.
      */
     sharePhone?: boolean | string | Api.InputMediaContact;
-    /** When clicking on a keyboard button requesting a geo location
-     (`ButtonTypeRequestGeoLocation`), this argument must
-     be explicitly set to avoid accidentally sharing the location.
-
-     It must be a `list` of `float` as ``(longitude, latitude)``,
-     or a :tl:`InputGeoPoint` instance to avoid accidentally using
-     the wrong roder.
-
-     If the button is pressed without this, `ValueError` is raised.
+    /**
+     * Needed for a button that asks for your location: `[longitude, latitude]`, or an {@link Api.InputMediaGeoPoint}
+     * that cannot be taken the wrong way round. The click fails without it.
      */
     shareGeo?: [number, number] | Api.InputMediaGeoPoint;
-    /**When clicking certain buttons (such as BotFather's confirmation
-     button to transfer ownership), if your account has 2FA enabled,
-     you need to provide your account's password. Otherwise,
-     `PASSWORD_HASH_INVALID` is raised.
+    /**
+     * Your 2FA password. Some buttons need it, like the one of BotFather that transfers a bot; the request fails with
+     * `PASSWORD_HASH_INVALID` without it.
      */
     password?: string;
+}
+
+function chosenButton({ _buttons: rows = [], _buttonsFlat: buttons = [] }: CustomMessage, { i, j, text, filter }: ButtonClickParam) {
+    if (typeof text === "function") return buttons.find((button) => text(button.text));
+    if (text != undefined) return buttons.find((button) => button.text == text);
+    if (filter != undefined) return buttons.find((button) => filter(button));
+    const index = (Array.isArray(i) ? i[0] : i) ?? 0;
+    return j == undefined ? buttons[index] : rows[index][j];
+}
+
+function chosenOptions(answers: Api.PollAnswer[], { i, text, filter }: ButtonClickParam): Buffer[] {
+    if (Array.isArray(i)) return i.map((_, place) => answers[place].option);
+    if (i != undefined) return [answers[i].option];
+    const chosen = answers.find((answer) => {
+        if (typeof text === "function") return text(answer.text);
+        if (text != undefined) return answer.text.text == text;
+        return filter?.(answer);
+    });
+    return chosen ? [chosen.option] : [];
 }
 
 export interface CustomMessage {
@@ -174,10 +177,9 @@ export interface CustomMessage {
 }
 
 /**
- * This custom class aggregates both {@link Api.Message} and {@link Api.MessageService} to ease accessing their members.<br/>
- * <br/>
- * Remember that this class implements {@link ChatGetter} and {@link SenderGetter}<br/>
- * which means you have access to all their sender and chat properties and methods.
+ * The members that {@link Api.Message} and {@link Api.MessageService} share.
+ *
+ * It is also a {@link ChatGetter} and a {@link SenderGetter}, so you have access to all their properties and methods.
  */
 export class CustomMessage extends SenderGetter {
     static CONSTRUCTOR_ID: number;
@@ -188,7 +190,7 @@ export class CustomMessage extends SenderGetter {
     /**
      * Whether the message is outgoing (i.e. you sent it from
      * another session) or incoming (i.e. someone else sent it).
-     * <br/>
+     *
      * Note that messages in your own chat are always incoming,
      * but this member will be `true` if you send a message
      * to your own chat. Messages you forward to your chat are
@@ -206,9 +208,8 @@ export class CustomMessage extends SenderGetter {
      */
     mediaUnread?: boolean;
     /**
-     * Whether the message should notify people with sound or not.
-     * Previously used in channels, but since 9 August 2019, it can
-     * also be {@link https://telegram.org/blog/silent-messages-slow-mode|used in private chats}
+     * Whether people are notified of this message without a sound,
+     * see {@link https://telegram.org/blog/silent-messages-slow-mode|silent messages}.
      */
     silent?: boolean;
     /**
@@ -226,8 +227,7 @@ export class CustomMessage extends SenderGetter {
      */
     legacy?: boolean;
     /**
-     * Whether the edited mark of this message is edited
-     * should be hidden (e.g. in GUI clients) or shown.
+     * Whether apps should hide that this message was edited.
      */
     editHide?: boolean;
     /**
@@ -242,7 +242,7 @@ export class CustomMessage extends SenderGetter {
     /**
      * The peer who sent this message, which is either
      * {@link Api.PeerUser}, {@link Api.PeerChat} or {@link Api.PeerChannel}.
-     * This value will be `undefined` for anonymous messages.
+     * It is not set for anonymous messages.
      */
     fromId?: Api.TypePeer;
     /**
@@ -279,9 +279,6 @@ export class CustomMessage extends SenderGetter {
      * The media sent with this message if any (such as photos, videos, documents, gifs, stickers, etc.).
      *
      * You may want to access the `photo`, `document` etc. properties instead.
-     *
-     * If the media was not present or it was {@link Api.MessageMediaEmpty},
-     * this member will instead be `undefined` for convenience.
      */
     media?: Api.TypeMessageMedia;
     /**
@@ -304,7 +301,7 @@ export class CustomMessage extends SenderGetter {
      */
     forwards?: number;
     /**
-     *  The number of times another message has replied to this message.
+     * How many replies this message has, and details about the comments of a post.
      */
     replies?: Api.TypeMessageReplies;
     /**
@@ -321,8 +318,7 @@ export class CustomMessage extends SenderGetter {
      */
     groupedId?: BigInteger;
     /**
-     * An optional list of reasons why this message was restricted.
-     * If the list is `undefined`, this message has not been restricted.
+     * The reasons why this message was restricted, if it was.
      */
     restrictionReason?: Api.TypeRestrictionReason[];
     /**
@@ -391,46 +387,15 @@ export class CustomMessage extends SenderGetter {
     patternMatch?: RegExpMatchArray;
 
     init({
-        id,
-        peerId = undefined,
-        date = undefined,
-        out = undefined,
-        mentioned = undefined,
-        mediaUnread = undefined,
-        silent = undefined,
-        post = undefined,
-        fromId = undefined,
-        replyTo = undefined,
-        message = undefined,
-        fwdFrom = undefined,
-        viaBotId = undefined,
-        media = undefined,
-        replyMarkup = undefined,
-        entities = undefined,
-        views = undefined,
-        editDate = undefined,
-        postAuthor = undefined,
-        groupedId = undefined,
-        fromScheduled = undefined,
-        legacy = undefined,
-        editHide = undefined,
-        pinned = undefined,
-        restrictionReason = undefined,
-        forwards = undefined,
-        replies = undefined,
-        action = undefined,
-        reactions = undefined,
-        noforwards = undefined,
-        ttlPeriod = undefined,
-        _entities = new Map<string, Entity>(),
+        id, peerId, date, out, mentioned, mediaUnread, silent, post, fromId, replyTo, message, fwdFrom, viaBotId, media, replyMarkup,
+        entities, views, editDate, postAuthor, groupedId, fromScheduled, legacy, editHide, pinned, restrictionReason, forwards, replies,
+        action, reactions, noforwards, ttlPeriod, _entities,
     }: MessageBaseInterface) {
         if (!id) throw new Error("id is a required attribute for Message");
-        // Common properties to all messages
         this.out = out;
         this.mentioned = mentioned;
         this.mediaUnread = mediaUnread;
         this.silent = silent;
-        this.post = post;
         this.post = post;
         this.fromScheduled = fromScheduled;
         this.legacy = legacy;
@@ -478,10 +443,9 @@ export class CustomMessage extends SenderGetter {
         this._viaInputBot = undefined;
         this._actionEntities = undefined;
 
-        // Note: these calls would reset the client
         ChatGetter.initChatClass(this, { chatPeer: peerId, broadcast: post });
         SenderGetter.initSenderClass(this, {
-            senderId: sender ? utils.getMarkedId(sender) : undefined,
+            senderId: sender ? getMarkedId(sender) : undefined,
         });
 
         this._forward = undefined;
@@ -492,82 +456,17 @@ export class CustomMessage extends SenderGetter {
         this.init(args);
     }
 
-    _finishInit(
-        client: TelegramClient,
-        entities: Map<string, Entity>,
-        inputChat?: EntityLike
-    ) {
-        this._client = client;
+    _finishInit(client: TelegramClient, entities: Map<string, Entity>, inputChat?: EntityLike) {
         const cache = client._entityCache;
-        if (this.senderId) {
-            [this._sender, this._inputSender] = utils._getEntityPair(
-                this.senderId.toString(),
-                entities,
-                cache
-            );
-        }
-        const chatId = this.chatId;
-        if (chatId) {
-            [this._chat, this._inputChat] = utils._getEntityPair(
-                chatId.toString(),
-                entities,
-                cache
-            );
-        }
-
-        if (inputChat) {
-            // This has priority
-            this._inputChat = inputChat;
-        }
-
-        if (this.viaBotId) {
-            [this._viaBot, this._viaInputBot] = utils._getEntityPair(
-                this.viaBotId.toString(),
-                entities,
-                cache
-            );
-        }
-
-        if (this.fwdFrom) {
-            this._forward = new Forward(this._client, this.fwdFrom, entities);
-        }
-
-        if (this.action) {
-            if (
-                this.action instanceof Api.MessageActionChatAddUser ||
-                this.action instanceof Api.MessageActionChatCreate
-            ) {
-                this._actionEntities = this.action.users.map((i) =>
-                    entities.get(i.toString())
-                );
-            } else if (this.action instanceof Api.MessageActionChatDeleteUser) {
-                this._actionEntities = [
-                    entities.get(this.action.userId.toString()),
-                ];
-            } else if (
-                this.action instanceof Api.MessageActionChatJoinedByLink
-            ) {
-                this._actionEntities = [
-                    entities.get(
-                        utils.getPeerId(
-                            new Api.PeerChannel({
-                                channelId: this.action.inviterId,
-                            })
-                        )
-                    ),
-                ];
-            } else if (
-                this.action instanceof Api.MessageActionChannelMigrateFrom
-            ) {
-                this._actionEntities = [
-                    entities.get(
-                        utils.getPeerId(
-                            new Api.PeerChat({ chatId: this.action.chatId })
-                        )
-                    ),
-                ];
-            }
-        }
+        this._client = client;
+        const { senderId, chatId, viaBotId, fwdFrom, action } = this;
+        if (senderId) [this._sender, this._inputSender] = _getEntityPair(senderId.toString(), entities, cache);
+        if (chatId) [this._chat, this._inputChat] = _getEntityPair(chatId.toString(), entities, cache);
+        if (inputChat) this._inputChat = inputChat;
+        if (viaBotId) [this._viaBot, this._viaInputBot] = _getEntityPair(viaBotId.toString(), entities, cache);
+        if (fwdFrom) this._forward = new Forward(client, fwdFrom, entities);
+        const peerIds = action && peerIdsOf(action);
+        if (peerIds) this._actionEntities = peerIds.map((id) => entities.get(id));
     }
 
     get client() {
@@ -576,35 +475,22 @@ export class CustomMessage extends SenderGetter {
 
     get text() {
         if (this._text === undefined && this._client) {
-            if (!this._client.parseMode) {
-                this._text = this.message;
-            } else {
-                this._text = this._client.parseMode.unparse(
-                    this.message || "",
-                    this.entities || []
-                );
-            }
+            const { parseMode } = this._client;
+            this._text = parseMode ? parseMode.unparse(this.message || "", this.entities || []) : this.message;
         }
         return this._text || "";
     }
 
     set text(value: string) {
         this._text = value;
-        if (this._client && this._client.parseMode) {
-            [this.message, this.entities] = this._client.parseMode.parse(value);
-        } else {
-            this.message = value;
-            this.entities = [];
-        }
+        const parseMode = this._client?.parseMode;
+        [this.message, this.entities] = parseMode ? parseMode.parse(value) : [value, []];
     }
 
     get rawText() {
         return this.message || "";
     }
 
-    /**
-     * @param {string} value
-     */
     set rawText(value: string) {
         this.message = value;
         this.entities = [];
@@ -631,102 +517,54 @@ export class CustomMessage extends SenderGetter {
         await this._reloadMessage();
     }
 
-    /**
-     * Re-fetches this message to reload the sender and chat entities,
-     * along with their input versions.
-     * @private
-     */
+    /** @hidden */
     async _reloadMessage() {
-        if (!this._client || !utils.isPosted(this)) return;
-        let msg: CustomMessage | undefined = undefined;
+        const client = this._client;
+        if (!client || !isPosted(this)) return;
+        let fresh: CustomMessage | undefined;
         try {
             const chat = this.isChannel ? await this.getInputChat() : undefined;
-            let temp = await this._client.getMessages(chat, { ids: this.id });
-            if (temp) {
-                msg = temp[0] as CustomMessage;
-            }
+            [fresh] = await client.getMessages(chat, { ids: this.id });
         } catch (e) {
-            this._client._log.error(
-                "Got error while trying to finish init message with id " +
-                this.id,
-                e
-            );
-            if (this._client._errorHandler) {
-                await this._client._errorHandler(e as Error);
-            }
+            client._log.error("Got error while trying to finish init message with id " + this.id, e);
+            if (client._errorHandler) await client._errorHandler(e as Error);
         }
-        if (msg == undefined) return;
-
-        this._sender = msg._sender;
-        this._inputSender = msg._inputSender;
-        this._chat = msg._chat;
-        this._inputChat = msg._inputChat;
-        this._viaBot = msg._viaBot;
-        this._viaInputBot = msg._viaInputBot;
-        this._forward = msg._forward;
-        this._actionEntities = msg._actionEntities;
+        if (!fresh) return;
+        this._sender = fresh._sender;
+        this._inputSender = fresh._inputSender;
+        this._chat = fresh._chat;
+        this._inputChat = fresh._inputChat;
+        this._viaBot = fresh._viaBot;
+        this._viaInputBot = fresh._viaInputBot;
+        this._forward = fresh._forward;
+        this._actionEntities = fresh._actionEntities;
     }
 
     /**
-     * Returns a list of lists of `MessageButton <MessageButton>`, if any.
-     * Otherwise, it returns `undefined`.
+     * The buttons of this message, row by row. `undefined` if it has none, or if the library first has to ask for the
+     * chat or the bot: {@link getButtons} does that.
      */
     get buttons() {
-        if (!this._buttons && this.replyMarkup) {
-            if (!this.inputChat) {
-                return;
-            }
+        if (!this._buttons && this.replyMarkup && this.inputChat) {
             try {
-                const bot = this._neededMarkupBot();
-                this._setButtons(this.inputChat, bot);
-            } catch (e) {
-                return;
-            }
+                this._setButtons(this.inputChat, this._neededMarkupBot());
+            } catch {}
         }
         return this._buttons;
     }
 
-    /**
-     * Returns `buttons` when that property fails (this is rarely needed).
-     */
+    /** Same as {@link buttons}, but asks for the chat and the bot if they are not known yet. */
     async getButtons() {
         if (!this.buttons && this.replyMarkup) {
             const chat = await this.getInputChat();
             if (!chat) return;
-            let bot;
-            try {
-                bot = this._neededMarkupBot();
-            } catch (e) {
-                await this._reloadMessage();
-                try {
-                    bot = this._neededMarkupBot();
-                } catch (err) {
-                    bot = this.viaBotId
-                        ? await this.client!.getInputEntity(this.viaBotId)
-                        : await this.getInputSender();
-                    if (!bot) throw err;
-                }
-            }
-            this._setButtons(chat, bot);
+            this._setButtons(chat, await findMarkupBot(this));
         }
         return this._buttons;
     }
 
     get buttonCount() {
-        if (!this._buttonsCount) {
-            if (
-                this.replyMarkup instanceof Api.ReplyInlineMarkup ||
-                this.replyMarkup instanceof Api.ReplyKeyboardMarkup
-            ) {
-                this._buttonsCount = this.replyMarkup.rows
-                    .map((r) => r.buttons.length)
-                    .reduce(function (a, b) {
-                        return a + b;
-                    }, 0);
-            } else {
-                this._buttonsCount = 0;
-            }
-        }
+        this._buttonsCount ||= rowsOf(this.replyMarkup)?.reduce((count, { buttons }) => count + buttons.length, 0) ?? 0;
         return this._buttonsCount;
     }
 
@@ -741,37 +579,23 @@ export class CustomMessage extends SenderGetter {
     }
 
     get photo() {
-        if (this.media instanceof Api.MessageMediaPhoto) {
-            if (this.media.photo instanceof Api.Photo) return this.media.photo;
-        } else if (this.action instanceof Api.MessageActionChatEditPhoto) {
-            return this.action.photo;
-        } else {
-            return this.webPreview && this.webPreview.photo instanceof Api.Photo
-                ? this.webPreview.photo
-                : undefined;
-        }
-        return undefined;
+        const { media, action } = this;
+        if (media instanceof Api.MessageMediaPhoto) return media.photo instanceof Api.Photo ? media.photo : undefined;
+        if (action instanceof Api.MessageActionChatEditPhoto) return action.photo;
+        const web = this.webPreview;
+        return web && web.photo instanceof Api.Photo ? web.photo : undefined;
     }
 
     get document() {
-        if (this.media instanceof Api.MessageMediaDocument) {
-            if (this.media.document instanceof Api.Document)
-                return this.media.document;
-        } else {
-            const web = this.webPreview;
-
-            return web && web.document instanceof Api.Document
-                ? web.document
-                : undefined;
-        }
-        return undefined;
+        const { media } = this;
+        if (media instanceof Api.MessageMediaDocument) return media.document instanceof Api.Document ? media.document : undefined;
+        const web = this.webPreview;
+        return web && web.document instanceof Api.Document ? web.document : undefined;
     }
 
     get webPreview() {
-        if (this.media instanceof Api.MessageMediaWebPage) {
-            if (this.media.webpage instanceof Api.WebPage)
-                return this.media.webpage;
-        }
+        const { media } = this;
+        if (media instanceof Api.MessageMediaWebPage && media.webpage instanceof Api.WebPage) return media.webpage;
     }
 
     get audio() {
@@ -880,21 +704,21 @@ export class CustomMessage extends SenderGetter {
 
     /** Plain-text rendering of {@link richMessage}, or `undefined` if the message is not rich. */
     get richText(): string | undefined {
-        return this.richMessage && this.richMessage instanceof Api.RichMessage
+        return this.richMessage instanceof Api.RichMessage
             ? rich.toPlainText(this.richMessage)
             : undefined;
     }
 
     /** Markdown rendering of {@link richMessage}, or `undefined` if the message is not rich. */
     get richMarkdown(): string | undefined {
-        return this.richMessage && this.richMessage instanceof Api.RichMessage
+        return this.richMessage instanceof Api.RichMessage
             ? rich.toMarkdown(this.richMessage)
             : undefined;
     }
 
     /** HTML rendering of {@link richMessage}, or `undefined` if the message is not rich. */
     get richHtml(): string | undefined {
-        return this.richMessage && this.richMessage instanceof Api.RichMessage
+        return this.richMessage instanceof Api.RichMessage
             ? rich.toHtml(this.richMessage)
             : undefined;
     }
@@ -908,70 +732,36 @@ export class CustomMessage extends SenderGetter {
      */
     async fetchRichMessage(): Promise<Api.Message> {
         const current = this.richMessage;
-        if (
-            !this._client ||
-            !current ||
-            !(current instanceof Api.RichMessage) ||
-            !current.part
-        ) {
-            return this as unknown as Api.Message;
-        }
+        if (!this._client || !(current instanceof Api.RichMessage) || !current.part) return this as unknown as Api.Message;
         const full = await this._client.getRichMessage(
             (await this.getInputChat())!,
             this.id
         );
-        if (full && full.richMessage) {
-            this.richMessage = full.richMessage;
-        }
+        if (full?.richMessage) this.richMessage = full.richMessage;
         return this as unknown as Api.Message;
     }
 
-    getEntitiesText(cls?: Function) {
-        let ent = this.entities;
-        if (!ent || ent.length == 0) return;
-
-        if (cls) {
-            ent = ent.filter((v: any) => v instanceof cls);
-        }
-
-        const texts = utils.getInnerText(this.message || "", ent);
-        const zip = (rows: any[]) =>
-            rows[0].map((_: any, c: string | number) =>
-                rows.map((row) => row[c])
-            );
-
-        return zip([ent, texts]);
+    getEntitiesText(cls?: Function): any {
+        if (!this.entities?.length) return;
+        const entities = cls ? this.entities.filter((entity) => entity instanceof cls) : this.entities;
+        const texts = getInnerText(this.message || "", entities);
+        return entities.map((entity, index) => [entity, texts[index]]);
     }
 
+    /**
+     * Fetches the message this one replies to. It is asked for through the reply, because bots cannot get the messages of
+     * other bots by ID; the ID is used if that finds nothing, for example because this message was deleted.
+     */
     async getReplyMessage(): Promise<Api.Message | undefined> {
-        if (!this._replyMessage && this._client) {
-            if (!this.replyTo) return undefined;
-
-            // Bots cannot access other bots' messages by their ID.
-            // However they can access them through replies...
-            this._replyMessage = utils.isPosted(this) ? (
-                await this._client.getMessages(
-                    this.isChannel ? await this.getInputChat() : undefined,
-                    {
-                        ids: new Api.InputMessageReplyTo({ id: this.id }),
-                    }
-                )
-            )[0] : undefined;
-
-            if (!this._replyMessage) {
-                // ...unless the current message got deleted.
-                //
-                // If that's the case, give it a second chance accessing
-                // directly by its ID.
-                this._replyMessage = (
-                    await this._client.getMessages(
-                        this.isChannel ? this._inputChat : undefined,
-                        {
-                            ids: this.replyToMsgId,
-                        }
-                    )
-                )[0];
-            }
+        const client = this._client;
+        if (this._replyMessage || !client) return this._replyMessage;
+        if (!this.replyTo) return undefined;
+        if (isPosted(this)) {
+            const chat = this.isChannel ? await this.getInputChat() : undefined;
+            [this._replyMessage] = await client.getMessages(chat, { ids: new Api.InputMessageReplyTo({ id: this.id }) });
+        }
+        if (!this._replyMessage) {
+            [this._replyMessage] = await client.getMessages(this.isChannel ? this._inputChat : undefined, { ids: this.replyToMsgId });
         }
         return this._replyMessage;
     }
@@ -987,7 +777,7 @@ export class CustomMessage extends SenderGetter {
 
     async reply(params: SendMessageParams) {
         if (this._client) {
-            params.replyTo = utils.getReplyId(this as unknown as Api.Message, params.quickReplyShortcut);
+            params.replyTo = getReplyId(this as unknown as Api.Message, params.quickReplyShortcut);
             return this._client.sendMessage(
                 (await this.getInputChat())!,
                 params
@@ -1012,12 +802,8 @@ export class CustomMessage extends SenderGetter {
     async edit(params: Omit<EditMessageParams, "message">) {
         const param = { ...params } as EditMessageParams;
         if (this.fwdFrom || !this._client) return undefined;
-        if (param.linkPreview == undefined) {
-            param.linkPreview = !!this.webPreview;
-        }
-        if (param.buttons == undefined) {
-            param.buttons = this.replyMarkup;
-        }
+        param.linkPreview ??= !!this.webPreview;
+        param.buttons ??= this.replyMarkup;
         param.message = this.id;
         if (this.isScheduled) {
             param.schedule ??= this.date;
@@ -1031,7 +817,7 @@ export class CustomMessage extends SenderGetter {
         if (this._client) {
             return this._client.deleteMessages(
                 await this.getInputChat(),
-                [utils.isPosted(this) ? this.id : (this as unknown as Api.Message)],
+                [isPosted(this) ? this.id : (this as unknown as Api.Message)],
                 {
                     revoke,
                 }
@@ -1064,9 +850,7 @@ export class CustomMessage extends SenderGetter {
     }
 
     async downloadMedia(params?: DownloadMediaInterface): Promise<string | Buffer | undefined> {
-        // small hack for patched method
-        if (this._client)
-            return this._client.downloadMedia(this as any, params || {});
+        if (this._client) return this._client.downloadMedia(this as unknown as Api.Message, params || {});
     }
 
     async markAsRead(params?: MarkAsReadParams) {
@@ -1092,42 +876,9 @@ export class CustomMessage extends SenderGetter {
     ) {
         if (!this._client) return;
 
-        function toReaction(
-            r: string | BigInteger | Api.TypeReaction
-        ): Api.TypeReaction {
-            if (typeof r === "string") {
-                return new Api.ReactionEmoji({ emoticon: r });
-            }
-            if (
-                r instanceof Api.ReactionEmoji ||
-                r instanceof Api.ReactionCustomEmoji ||
-                r instanceof Api.ReactionPaid ||
-                r instanceof Api.ReactionEmpty
-            ) {
-                return r;
-            }
-            // BigInteger
-            return new Api.ReactionCustomEmoji({
-                documentId: returnBigInt(r),
-            });
-        }
-
-        let reactionList: Api.TypeReaction[];
-        if (reaction == undefined) {
-            reactionList = [];
-        } else if (Array.isArray(reaction)) {
-            reactionList = reaction.map(toReaction);
-        } else {
-            reactionList = [toReaction(reaction)];
-        }
-
-        return this._client.sendReaction(
-            (await this.getInputChat())!,
-            chatMessageId(this),
-            reactionList,
-            big,
-            addToRecent
-        );
+        const given = Array.isArray(reaction) ? reaction : reaction == undefined ? [] : [reaction];
+        const reactions = given.map(toReaction);
+        return this._client.sendReaction((await this.getInputChat())!, chatMessageId(this), reactions, big, addToRecent);
     }
 
     async getReactions(
@@ -1161,6 +912,27 @@ export class CustomMessage extends SenderGetter {
         return sent[0];
     }
 
+    /**
+     * Clicks a button of this message, see {@link MessageButton.click}, or votes in its poll.
+     *
+     * Does nothing if the message has neither, or if no button matches. In a poll, a choice that matches no answer takes
+     * your vote back.
+     * @example
+     * ```ts
+     * // The first button
+     * await message.click({ i: 0 });
+     *
+     * // The first button of the second row
+     * await message.click({ i: 1, j: 0 });
+     *
+     * // By text, or by callback data
+     * await message.click({ text: "👍" });
+     * await message.click({ data: Buffer.from("payload") });
+     *
+     * // A button that asks for your phone number
+     * await message.click({ i: 0, sharePhone: true });
+     * ```
+     */
     async click({
         i,
         j,
@@ -1171,224 +943,49 @@ export class CustomMessage extends SenderGetter {
         shareGeo,
         password,
     }: ButtonClickParam) {
-        if (!this.client) {
-            return;
-        }
+        const { client } = this;
+        if (!client) return;
         if (data) {
             const chat = await this.getInputChat();
-            if (!chat) {
-                return;
-            }
-
-            const button = new Api.KeyboardInlineButton({
-                text: "",
-                type: new Api.InlineButtonTypeCallback({
-                    data: data,
-                }),
-            });
-            return await new MessageButton(
-                this.client,
-                button,
-                chat,
-                undefined,
-                chatMessageId(this)
-            ).click({
-                sharePhone: sharePhone,
-                shareGeo: shareGeo,
-                password: password,
-            });
+            if (!chat) return;
+            const button = new Api.KeyboardInlineButton({ text: "", type: new Api.InlineButtonTypeCallback({ data }) });
+            return new MessageButton(client, button, chat, undefined, chatMessageId(this)).click({ sharePhone, shareGeo, password });
         }
         if (this.poll) {
-            function findPoll(answers: Api.PollAnswer[]) {
-                if (i != undefined) {
-                    if (Array.isArray(i)) {
-                        const corrects = [];
-                        for (let x = 0; x < i.length; x++) {
-                            corrects.push(answers[x].option);
-                        }
-                        return corrects;
-                    }
-                    return [answers[i].option];
-                }
-                if (text != undefined) {
-                    if (typeof text == "function") {
-                        for (const answer of answers) {
-                            if (text(answer.text)) {
-                                return [answer.option];
-                            }
-                        }
-                    } else {
-                        for (const answer of answers) {
-                            if (answer.text.text == text) {
-                                return [answer.option];
-                            }
-                        }
-                    }
-                    return;
-                }
-                if (filter != undefined) {
-                    for (const answer of answers) {
-                        if (filter(answer)) {
-                            return [answer.option];
-                        }
-                    }
-                    return;
-                }
-            }
-
-            const options = findPoll(this.poll.poll.answers as Api.PollAnswer[]) || [];
+            const options = chosenOptions(this.poll.poll.answers as Api.PollAnswer[], { i, text, filter });
             const chat = await this.getInputChat();
-            if (!chat) {
-                return;
-            }
-            return await this.client.invoke(
-                new Api.messages.SendVote({
-                    peer: chat,
-                    msgId: chatMessageId(this),
-                    options: options,
-                })
-            );
+            if (!chat) return;
+            return client.invoke(new Api.messages.SendVote({ peer: chat, msgId: chatMessageId(this), options }));
         }
-
-        if (!(await this.getButtons())) {
-            return; // Accessing the property sets this._buttons[_flat]
-        }
-
-        function findButton(self: CustomMessage) {
-            if (!self._buttonsFlat || !self._buttons) {
-                return;
-            }
-            if (Array.isArray(i)) {
-                i = i[0];
-            }
-            if (text != undefined) {
-                if (typeof text == "function") {
-                    for (const button of self._buttonsFlat) {
-                        if (text(button.text)) {
-                            return button;
-                        }
-                    }
-                } else {
-                    for (const button of self._buttonsFlat) {
-                        if (button.text == text) {
-                            return button;
-                        }
-                    }
-                }
-                return;
-            }
-            if (filter != undefined) {
-                for (const button of self._buttonsFlat) {
-                    if (filter(button)) {
-                        return button;
-                    }
-                }
-                return;
-            }
-            if (i == undefined) {
-                i = 0;
-            }
-            if (j == undefined) {
-                return self._buttonsFlat[i];
-            } else {
-                return self._buttons[i][j];
-            }
-        }
-
-        const button = findButton(this);
-        if (button) {
-            return await button.click({
-                sharePhone: sharePhone,
-                shareGeo: shareGeo,
-                password: password,
-            });
-        }
+        if (!(await this.getButtons())) return;
+        return chosenButton(this, { i, j, text, filter })?.click({ sharePhone, shareGeo, password });
     }
 
-    /**
-     * Helper methods to set the buttons given the input sender and chat.
-     */
+    /** @hidden */
     _setButtons(chat: EntityLike, bot?: EntityLike) {
-        if (
-            this.client &&
-            (this.replyMarkup instanceof Api.ReplyInlineMarkup ||
-                this.replyMarkup instanceof Api.ReplyKeyboardMarkup)
-        ) {
-            this._buttons = [];
-            this._buttonsFlat = [];
-            for (const row of this.replyMarkup.rows) {
-                const tmp = [];
-                for (const button of row.buttons) {
-                    const btn = new MessageButton(
-                        this.client,
-                        button,
-                        chat,
-                        bot,
-                        this.id
-                    );
-                    tmp.push(btn);
-                    this._buttonsFlat.push(btn);
-                }
-                this._buttons.push(tmp);
-            }
-        }
+        const { client, id } = this;
+        const rows = rowsOf(this.replyMarkup);
+        if (!client || !rows) return;
+        this._buttons = rows.map(({ buttons }) => buttons.map((button) => new MessageButton(client, button, chat, bot, id)));
+        this._buttonsFlat = this._buttons.flat();
     }
 
-    /**
-     *Returns the input peer of the bot that's needed for the reply markup.
-
-     This is necessary for `InlineButtonTypeSwitchInline` since we need
-     to know what bot we want to start. Raises ``Error`` if the bot
-     cannot be found but is needed. Returns `None` if it's not needed.
-     */
+    /** @hidden */
     _neededMarkupBot() {
-        if (!this.client || this.replyMarkup == undefined) {
-            return;
-        }
-        if (
-            !(
-                this.replyMarkup instanceof Api.ReplyInlineMarkup ||
-                this.replyMarkup instanceof Api.ReplyKeyboardMarkup
-            )
-        ) {
-            return;
-        }
-        for (const row of this.replyMarkup.rows) {
-            for (const button of row.buttons) {
-                if (
-                    button instanceof Api.KeyboardInlineButton &&
-                    button.type instanceof Api.InlineButtonTypeSwitchInline
-                ) {
-                    if (button.type.samePeer || !this.viaBotId) {
-                        const bot = this._inputSender;
-                        if (!bot) throw new Error("No input sender");
-                        return bot;
-                    } else {
-                        const ent = this.client!._entityCache.getMarked(
-                            this.viaBotId.toString()
-                        );
-                        if (!ent) throw new Error("No input sender");
-                        return ent;
-                    }
-                }
-            }
-        }
+        if (!this.client) return;
+        const switchInline = switchInlineOf(this.replyMarkup);
+        if (!switchInline) return;
+        const bot = switchInline.samePeer || !this.viaBotId
+            ? this._inputSender
+            : this.client._entityCache.getMarked(this.viaBotId.toString());
+        if (!bot) throw new Error("No input sender");
+        return bot;
     }
 
+    /** @hidden */
     _documentByAttribute(kind: Function, condition?: Function) {
-        const doc = this.document;
-        if (doc) {
-            for (const attr of doc.attributes) {
-                if (attr instanceof kind) {
-                    if (
-                        condition == undefined ||
-                        (typeof condition == "function" && condition(attr))
-                    ) {
-                        return doc;
-                    }
-                    return undefined;
-                }
-            }
-        }
+        const { document } = this;
+        const attribute = document?.attributes.find((candidate) => candidate instanceof kind);
+        return attribute && (!condition || condition(attribute)) ? document : undefined;
     }
 }

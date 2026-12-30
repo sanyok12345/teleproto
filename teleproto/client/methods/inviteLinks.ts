@@ -4,8 +4,8 @@ import { TotalList } from "../../Helpers";
 import { RequestIter } from "../../requestIter";
 import { Api } from "../../tl";
 
-const _MAX_INVITES_CHUNK_SIZE = 100;
-const _MAX_IMPORTERS_CHUNK_SIZE = 100;
+const MAX_INVITES_CHUNK_SIZE = 100;
+const MAX_IMPORTERS_CHUNK_SIZE = 100;
 
 /**
  * Extracts the hash from an invite link (`t.me/+hash`, `t.me/joinchat/hash`)
@@ -36,7 +36,7 @@ export interface ExportChatInviteParams {
     subscriptionPricing?: Api.TypeStarsSubscriptionPricing;
 }
 
-function _toDate(value: number | Date | undefined): number | undefined {
+function toDate(value: number | Date | undefined): number | undefined {
     return value instanceof Date
         ? Math.floor(value.getTime() / 1000)
         : value;
@@ -53,7 +53,7 @@ export async function exportChatInvite(
         new Api.messages.ExportChatInvite({
             peer: peer,
             title: params.title,
-            expireDate: _toDate(params.expireDate),
+            expireDate: toDate(params.expireDate),
             usageLimit: params.usageLimit,
             requestNeeded: params.requestNeeded,
             legacyRevokePermanent: params.legacyRevokePermanent,
@@ -89,7 +89,7 @@ export async function editExportedChatInvite(
             peer: peer,
             link: link,
             revoked: params.revoked,
-            expireDate: _toDate(params.expireDate),
+            expireDate: toDate(params.expireDate),
             usageLimit: params.usageLimit,
             requestNeeded: params.requestNeeded,
             title: params.title,
@@ -136,7 +136,7 @@ export async function deleteRevokedExportedChatInvites(
     return client.invoke(
         new Api.messages.DeleteRevokedExportedChatInvites({
             peer: peer,
-            adminId: adminId as unknown as Api.TypeInputUser,
+            adminId,
         })
     );
 }
@@ -170,7 +170,7 @@ export class _ExportedChatInvitesIter extends RequestIter {
             : new Api.InputUserSelf();
         this.request = new Api.messages.GetExportedChatInvites({
             peer: peer,
-            adminId: adminId as unknown as Api.TypeInputUser,
+            adminId,
             revoked: params.revoked,
             limit: 0,
         });
@@ -180,7 +180,7 @@ export class _ExportedChatInvitesIter extends RequestIter {
         if (!this.request) {
             return true;
         }
-        this.request.limit = Math.min(this.left, _MAX_INVITES_CHUNK_SIZE);
+        this.request.limit = Math.min(this.left, MAX_INVITES_CHUNK_SIZE);
         const result = await this.client.invoke(this.request);
         this.total = result.count;
         if (!result.invites.length) {
@@ -276,7 +276,7 @@ export class _ChatInviteImportersIter extends RequestIter {
         if (!this.request) {
             return true;
         }
-        this.request.limit = Math.min(this.left, _MAX_IMPORTERS_CHUNK_SIZE);
+        this.request.limit = Math.min(this.left, MAX_IMPORTERS_CHUNK_SIZE);
         const result = await this.client.invoke(this.request);
         this.total = result.count;
         if (!result.importers.length) {
@@ -287,9 +287,7 @@ export class _ChatInviteImportersIter extends RequestIter {
         }
         const last = result.importers[result.importers.length - 1];
         this.request.offsetDate = last.date;
-        this.request.offsetUser = (await this.client.getInputEntity(
-            last.userId
-        )) as unknown as Api.TypeInputUser;
+        this.request.offsetUser = await this.client.getInputEntity(last.userId);
         if (result.importers.length < this.request.limit) {
             return true;
         }
@@ -343,7 +341,7 @@ export async function hideChatJoinRequest(
     return client.invoke(
         new Api.messages.HideChatJoinRequest({
             peer: peer,
-            userId: userId as unknown as Api.TypeInputUser,
+            userId,
             approved: params.approved,
         })
     );

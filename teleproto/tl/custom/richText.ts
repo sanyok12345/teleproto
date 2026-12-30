@@ -1,7 +1,7 @@
 import bigInt = require("big-integer");
 import { Api } from "../api";
 import { Buffer } from "../../platform";
-import { getInputUser } from "../../Utils";
+import { getInputUser } from "../../peers/inputPeers";
 import { returnBigInt } from "../../Helpers";
 
 /** Rich text input: a string, a TL rich text object, or a list of them joined together. */

@@ -130,3 +130,10 @@ test("HTML messages may use any named character", async () => {
         '<>&" — — a\u00a0b', [["Bold", 0, 4]],
     ]);
 });
+
+test("a link to a user becomes a mention, one to nobody loses its link", async () => {
+    const { send } = sender();
+    await expect(send({ message: "[Ann](tg://user?id=7), [no one](tg://user?id=8), [site](example.com)" })).resolves.toEqual([
+        "Ann, no one, site", [["InputMentionName", 0, 3], ["TextUrl", 13, 4]],
+    ]);
+});

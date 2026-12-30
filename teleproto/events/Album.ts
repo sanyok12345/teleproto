@@ -1,11 +1,11 @@
-import { DefaultEventInterface, EventBuilder, EventCommon } from "./common";
-import { Entity } from "../define";
+import { DefaultEventInterface, EventBuilder, EventCommon, finishMessage } from "./common";
+import type { Entity } from "../define";
 import { Api } from "../tl";
 import type { TelegramClient } from "../client/TelegramClient";
 import { StopPropagation } from "../client/updates/StopPropagation";
 import { reportHandlerError } from "../client/updates/reportHandlerError";
 
-const _ALBUM_DELAY = 500; // 0.5 sec
+const ALBUM_DELAY_MS = 500;
 const ids = new WeakMap<object, number>();
 let lastId = 0;
 
@@ -30,8 +30,7 @@ export class Album extends EventBuilder {
     func?: { (event: Album): boolean };
 
     constructor(albumParams: DefaultEventInterface) {
-        let { chats, func, blacklistChats = false } = albumParams;
-        super({ chats, blacklistChats, func });
+        super(albumParams);
     }
 
     build(update: Api.TypeUpdate, dispatch?: CallableFunction): any {
@@ -40,9 +39,7 @@ export class Album extends EventBuilder {
         }
 
         const groupedId = update.message.groupedId;
-        if (!groupedId) {
-            return;
-        }
+        if (!groupedId) return;
         const client = this.client!;
         const albums = client._ALBUMS;
         const key = `${groupedId}:${idOf(this)}:${idOf(dispatch)}`;
@@ -53,7 +50,7 @@ export class Album extends EventBuilder {
             setTimeout(() => {
                 albums.delete(key);
                 void deliver(client, updates, dispatch);
-            }, _ALBUM_DELAY),
+            }, ALBUM_DELAY_MS),
             updates,
         ]);
     }
@@ -93,23 +90,6 @@ export class AlbumEvent extends EventCommon {
 
     _setClient(client: TelegramClient) {
         super._setClient(client);
-        for (let i = 0; i < this.messages.length; i++) {
-            try {
-                this.messages[i]._finishInit(
-                    client,
-                    this.originalUpdates[i]._entities || new Map(),
-                    undefined
-                );
-            } catch (e) {
-                client._log.error(
-                    "Got error while trying to finish init message with id " +
-                        this.messages[i].id,
-                    e
-                );
-                if (client._errorHandler) {
-                    client._errorHandler(e as Error);
-                }
-            }
-        }
+        this.messages.forEach((message, index) => finishMessage(message, client, this.originalUpdates[index]));
     }
 }

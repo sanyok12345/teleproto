@@ -13,7 +13,7 @@ export interface EditedMessageInterface extends NewMessageInterface {
  * async function editedEventPrint(event: EditedMessageEvent) {
  *   const message = event.message as Api.Message;
  *
- *   console.log(`Message ${message.id} from channel ${message.chatId!.toString();} was edited at ${message.editDate}`)
+ *   console.log(`Message ${message.id} from channel ${message.chatId} was edited at ${message.editDate}`);
  * }
  * // adds an event handler for edited messages
  * client.addEventHandler(editedEventPrint, new EditedMessage({}));
@@ -31,13 +31,8 @@ export class EditedMessage extends NewMessage {
         callback: undefined,
         selfId: bigInt.BigInteger
     ) {
-        if (
-            update instanceof Api.UpdateEditChannelMessage ||
-            update instanceof Api.UpdateEditMessage
-        ) {
-            if (!(update.message instanceof Api.Message)) {
-                return undefined;
-            }
+        if (update instanceof Api.UpdateEditChannelMessage || update instanceof Api.UpdateEditMessage) {
+            if (!(update.message instanceof Api.Message)) return undefined;
             const event = new EditedMessageEvent(update.message, update);
             this.addAttributes(event);
             return event;
@@ -45,11 +40,4 @@ export class EditedMessage extends NewMessage {
     }
 }
 
-export class EditedMessageEvent extends NewMessageEvent {
-    constructor(
-        message: Api.Message,
-        originalUpdate: Api.TypeUpdate | Api.TypeUpdates
-    ) {
-        super(message, originalUpdate);
-    }
-}
+export class EditedMessageEvent extends NewMessageEvent {}

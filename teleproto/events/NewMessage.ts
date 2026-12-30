@@ -1,9 +1,4 @@
-import {
-    _intoIdSet,
-    DefaultEventInterface,
-    EventBuilder,
-    EventCommon,
-} from "./common";
+import { _intoIdSet, DefaultEventInterface, EventBuilder, EventCommon, finishMessage } from "./common";
 import type { Entity, EntityLike } from "../define";
 import type { TelegramClient } from "../client/TelegramClient";
 import { messageOfShort } from "../client/updates/updateKinds";
@@ -14,26 +9,25 @@ export interface NewMessageInterface extends DefaultEventInterface {
     func?: { (event: NewMessageEvent): boolean };
     /**
      * If set to `true`, only **incoming** messages will be handled.
-     Mutually exclusive with ``outgoing`` (can only set one of either).
+     * Mutually exclusive with `outgoing` (can only set one of either).
      */
     incoming?: boolean;
     /**
      * If set to `true`, only **outgoing** messages will be handled.
-     * Mutually exclusive with ``incoming`` (can only set one of either).
+     * Mutually exclusive with `incoming` (can only set one of either).
      */
     outgoing?: boolean;
     /**
      * Unlike `chats`, this parameter filters the *senders* of the
      * message. That is, only messages *sent by these users* will be
-     * handled. Use `chats` if you want private messages with this/these
-     * users. `from_users` lets you filter by messages sent by *one or
-     * more* users across the desired chats (doesn't need a list).
+     * handled, in any of the desired chats. Use `chats` if you want
+     * private messages with these users.
      */
     fromUsers?: EntityLike[];
     /**
      * Whether forwarded messages should be handled or not. By default,
-     * both forwarded and normal messages are included. If it's `True`
-     * **only** forwards will be handled. If it's `False` only messages
+     * both forwarded and normal messages are included. If it's `true`,
+     * **only** forwards will be handled. If it's `false`, only messages
      * that are *not* forwards will be handled.
      */
     forwards?: boolean;
@@ -41,6 +35,16 @@ export interface NewMessageInterface extends DefaultEventInterface {
      *  If set, only messages matching this pattern will be handled.
      */
     pattern?: RegExp;
+}
+
+function directionsOf({ incoming, outgoing }: NewMessageInterface): Pick<NewMessageInterface, "incoming" | "outgoing"> {
+    if (incoming && outgoing) return {};
+    if (incoming == undefined && outgoing != undefined) return { incoming: !outgoing, outgoing };
+    if (outgoing == undefined && incoming != undefined) return { incoming, outgoing: !incoming };
+    if (incoming == false && outgoing == false) {
+        throw new Error("Don't create an event handler if you don't want neither incoming nor outgoing!");
+    }
+    return { incoming, outgoing };
 }
 
 /**
@@ -80,42 +84,15 @@ export class NewMessage extends EventBuilder {
     private readonly _noCheck: boolean;
 
     constructor(newMessageParams: NewMessageInterface = {}) {
-        let {
-            chats,
-            func,
-            incoming,
-            outgoing,
-            fromUsers,
-            forwards,
-            pattern,
-            blacklistChats = false,
-        } = newMessageParams;
-        if (incoming && outgoing) {
-            incoming = outgoing = undefined;
-        } else if (incoming != undefined && outgoing == undefined) {
-            outgoing = !incoming;
-        } else if (outgoing != undefined && incoming == undefined) {
-            incoming = !outgoing;
-        } else if (outgoing == false && incoming == false) {
-            throw new Error(
-                "Don't create an event handler if you don't want neither incoming nor outgoing!"
-            );
-        }
-        super({ chats, blacklistChats, func });
+        const { chats, func, fromUsers, forwards, pattern } = newMessageParams;
+        const { incoming, outgoing } = directionsOf(newMessageParams);
+        super(newMessageParams);
         this.incoming = incoming;
         this.outgoing = outgoing;
         this.fromUsers = fromUsers;
         this.forwards = forwards;
         this.pattern = pattern;
-        this._noCheck = [
-            incoming,
-            outgoing,
-            chats,
-            pattern,
-            fromUsers,
-            forwards,
-            func,
-        ].every((v) => v == undefined);
+        this._noCheck = [incoming, outgoing, chats, pattern, fromUsers, forwards, func].every((filter) => filter == undefined);
     }
 
     async _resolve(client: TelegramClient) {
@@ -128,13 +105,8 @@ export class NewMessage extends EventBuilder {
         callback: undefined,
         selfId: bigInt.BigInteger
     ) {
-        if (
-            update instanceof Api.UpdateNewMessage ||
-            update instanceof Api.UpdateNewChannelMessage
-        ) {
-            if (!(update.message instanceof Api.Message)) {
-                return undefined;
-            }
+        if (update instanceof Api.UpdateNewMessage || update instanceof Api.UpdateNewChannelMessage) {
+            if (!(update.message instanceof Api.Message)) return undefined;
             const event = new NewMessageEvent(update.message, update);
             this.addAttributes(event);
             return event;
@@ -145,36 +117,16 @@ export class NewMessage extends EventBuilder {
     }
 
     filter(event: NewMessageEvent) {
-        if (this._noCheck) {
-            return event;
-        }
-        if (this.incoming && event.message.out) {
-            return;
-        }
-        if (this.outgoing && !event.message.out) {
-            return;
-        }
-        if (this.forwards != undefined) {
-            if (this.forwards != !!event.message.fwdFrom) {
-                return;
-            }
-        }
-
-        if (this.fromUsers != undefined) {
-            if (
-                !event.message.senderId ||
-                !this.fromUsers.includes(event.message.senderId.toString())
-            ) {
-                return;
-            }
-        }
-
+        if (this._noCheck) return event;
+        const { message } = event;
+        if (this.incoming && message.out) return;
+        if (this.outgoing && !message.out) return;
+        if (this.forwards != undefined && this.forwards != !!message.fwdFrom) return;
+        if (this.fromUsers && (!message.senderId || !this.fromUsers.includes(message.senderId.toString()))) return;
         if (this.pattern) {
-            const match = event.message.message?.match(this.pattern);
-            if (!match) {
-                return;
-            }
-            event.message.patternMatch = match;
+            const match = message.message?.match(this.pattern);
+            if (!match) return;
+            message.patternMatch = match;
         }
         return super.filter(event);
     }
@@ -202,25 +154,11 @@ export class NewMessageEvent extends EventCommon {
     }
 
     _setClient(client: TelegramClient) {
-        const m = this.message;
-        try {
-            m._finishInit(
-                client,
-                this.originalUpdate._entities || new Map(),
-                undefined
-            );
-        } catch (e) {
-            client._log.error(
-                "Got error while trying to finish init message with id " + m.id,
-                e
-            );
-            if (client._errorHandler) {
-                client._errorHandler(e as Error);
-            }
-        }
+        const { message } = this;
+        finishMessage(message, client, this.originalUpdate);
         this._client = client;
-        this._chat = m._chat;
-        this._inputChat = m._inputChat;
+        this._chat = message._chat;
+        this._inputChat = message._inputChat;
     }
 
     /**

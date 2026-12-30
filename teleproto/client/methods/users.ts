@@ -1,14 +1,6 @@
 import { Api } from "../../tl";
 import type { Entity, EntityLike } from "../../define";
-import { getPeerId as peerUtils, parseID } from "../../Utils";
-import {
-    _entityType,
-    _EntityType,
-    isArrayLike,
-    returnBigInt,
-    unionId,
-    TotalList,
-} from "../../Helpers";
+import { _entityType, _EntityType, isArrayLike, returnBigInt, TotalList, unionId } from "../../Helpers";
 import * as utils from "../../Utils";
 import type { TelegramClient } from "../TelegramClient";
 import { rememberSelf } from "../rememberSelf";
@@ -74,118 +66,77 @@ export async function getEntity(
     client: TelegramClient,
     entity: EntityLike | EntityLike[]
 ): Promise<Entity | Entity[]> {
-    const single = !isArrayLike(entity);
-    let entityArray: EntityLike[] = [];
-    if (isArrayLike<EntityLike>(entity)) {
-        entityArray = entity;
-    } else {
-        entityArray.push(entity);
-    }
-
-    const inputs = [];
-    for (const x of entityArray) {
-        if (typeof x === "string") {
-            const valid = parseID(x);
-            if (valid) {
-                inputs.push(await client.getInputEntity(valid));
-            } else {
-                inputs.push(x);
-            }
+    const isList = isArrayLike<EntityLike>(entity);
+    const inputs: (Api.TypeInputPeer | string)[] = [];
+    for (const item of isList ? entity : [entity]) inputs.push(await inputPeerOrName(client, item));
+    const known = await fetchEntities(client, inputs);
+    const result: Entity[] = [];
+    for (const input of inputs) {
+        if (typeof input === "string") {
+            result.push((await _getEntityFromString(client, input)) as Entity);
+        } else if (input instanceof Api.InputPeerSelf) {
+            const self = [...known.values()].find((found) => found instanceof Api.User && found.self);
+            if (self) result.push(self);
         } else {
-            inputs.push(await client.getInputEntity(x));
+            result.push(known.get(utils.getPeerId(input))!);
         }
     }
-    const lists = new Map<number, any[]>([
-        [_EntityType.USER, []],
-        [_EntityType.CHAT, []],
-        [_EntityType.CHANNEL, []],
-    ]);
-    for (const x of inputs) {
-        try {
-            lists.get(_entityType(x))!.push(x);
-        } catch (e) {}
-    }
-    let users = lists.get(_EntityType.USER)!;
-    let chats = lists.get(_EntityType.CHAT)!;
-    let channels = lists.get(_EntityType.CHANNEL)!;
-
-    if (users.length) {
-        users = await client.api.users.getUsers({
-            id: users,
-        });
-    }
-    if (chats.length) {
-        const chatIds = chats.map((x) => x.chatId);
-        chats = (await client.api.messages.getChats({ id: chatIds })).chats;
-    }
-    if (channels.length) {
-        channels = await _getChannelsWithCommunityFallback(client, channels);
-    }
-    const idEntity = new Map<string, any>();
-
-    for (const user of users) {
-        idEntity.set(peerUtils(user), user);
-    }
-
-    for (const channel of channels) {
-        idEntity.set(peerUtils(channel), channel);
-    }
-
-    for (const chat of chats) {
-        idEntity.set(peerUtils(chat), chat);
-    }
-
-    const result = [];
-    for (const x of inputs) {
-        if (typeof x === "string") {
-            result.push(await _getEntityFromString(client, x));
-        } else if (!(x instanceof Api.InputPeerSelf)) {
-            result.push(idEntity.get(peerUtils(x)));
-        } else {
-            for (const u of idEntity.values()) {
-                if (u instanceof Api.User && u.self) {
-                    result.push(u);
-                    break;
-                }
-            }
-        }
-    }
-    return single ? result[0] : result;
+    return isList ? result : result[0];
 }
 
-async function _getChannelsWithCommunityFallback(
-    client: TelegramClient,
-    inputs: Api.TypeInputChannel[]
-): Promise<Api.TypeChat[]> {
+function inputPeerOrName(client: TelegramClient, entity: EntityLike): Promise<Api.TypeInputPeer> | string {
+    if (typeof entity !== "string") return client.getInputEntity(entity);
+    const id = utils.parseID(entity);
+    return id ? client.getInputEntity(id) : entity;
+}
+
+function typeOf(input: Api.TypeInputPeer | string): number | undefined {
+    try {
+        return _entityType(input);
+    } catch {
+        return undefined;
+    }
+}
+
+async function fetchEntities(client: TelegramClient, inputs: (Api.TypeInputPeer | string)[]): Promise<Map<string, Entity>> {
+    const ofType = (type: number) => inputs.filter((input) => typeOf(input) === type);
+    const users = ofType(_EntityType.USER) as unknown as Api.TypeInputUser[];
+    const chats = ofType(_EntityType.CHAT) as Api.InputPeerChat[];
+    const channels = ofType(_EntityType.CHANNEL) as unknown as Api.TypeInputChannel[];
+    const foundUsers = users.length ? await client.api.users.getUsers({ id: users }) : [];
+    const foundChats = chats.length ? (await client.api.messages.getChats({ id: chats.map(({ chatId }) => chatId) })).chats : [];
+    const foundChannels = channels.length ? await fetchChannels(client, channels) : [];
+    return new Map([...foundUsers, ...foundChannels, ...foundChats].map((found) => [utils.getPeerId(found), found]));
+}
+
+async function fetchChannels(client: TelegramClient, inputs: Api.TypeInputChannel[]): Promise<Api.TypeChat[]> {
     try {
         return (await client.api.channels.getChannels({ id: inputs })).chats;
     } catch (e: any) {
         if (e?.errorMessage !== "COMMUNITY_ID_INVALID") throw e;
     }
     const joined = await client.api.communities.getJoinedCommunities();
-    const byId = new Map<string, Api.TypeChat>();
-    for (const chat of joined.chats) {
-        byId.set(chat.id.toString(), chat);
-    }
-    const resolved: Api.TypeChat[] = [];
+    const communities = new Map(joined.chats.map((chat) => [chat.id.toString(), chat]));
+    const found: Api.TypeChat[] = [];
     const rest: Api.TypeInputChannel[] = [];
     for (const input of inputs) {
-        const id = (input as { channelId?: bigInt.BigInteger }).channelId;
-        const hit = id && byId.get(id.toString());
-        if (hit) resolved.push(hit);
+        const { channelId } = input as Api.InputChannel;
+        const community = channelId && communities.get(channelId.toString());
+        if (community) found.push(community);
         else rest.push(input);
     }
-    if (rest.length) {
-        resolved.push(
-            ...(await client.api.channels.getChannels({ id: rest })).chats
-        );
-    }
-    return resolved;
+    if (!rest.length) return found;
+    const { chats } = await client.api.channels.getChannels({ id: rest });
+    return [...found, ...chats];
+}
+
+function isId(peer: EntityLike): boolean {
+    if (typeof peer === "string") return !!utils.parseID(peer);
+    return typeof peer === "number" || typeof peer === "bigint" || bigInt.isInstance(peer);
 }
 
 function findKnown({ _entityCache: cache }: TelegramClient, peer: EntityLike): Api.TypeInputPeer | undefined {
-    const isNumeric = typeof peer === "number" || typeof peer === "bigint" || bigInt.isInstance(peer);
-    if (isNumeric || (typeof peer === "string" && parseID(peer))) {
+    if (isId(peer)) {
         const id = peer.toString();
         return cache.has(id) ? cache.get(id) : undefined;
     }
@@ -220,157 +171,88 @@ export async function getInputEntity(
 ): Promise<Api.TypeInputPeer> {
     const known = findKnown(client, peer);
     if (known) return known;
-    // Then come known strings that take precedence
-    if (typeof peer == "string") {
-        if (["me", "this", "self"].includes(peer)) {
-            return new Api.InputPeerSelf();
-        }
-    }
-
-    // No InputPeer, cached peer, or known string. Fetch from disk cache
+    if (typeof peer === "string" && ["me", "this", "self"].includes(peer)) return new Api.InputPeerSelf();
     try {
-        if (peer != undefined) {
-            return await client.session.getInputEntity(peer);
-        }
-    } catch (e) {}
-    // Only network left to try
-    if (typeof peer === "string") {
-        return utils.getInputPeer(await _getEntityFromString(client, peer));
-    }
-
-    // If we're a bot and the user has messaged us privately users.getUsers
-    // will work with accessHash = 0. Similar for channels.getChannels.
-    // If we're not a bot but the user is in our contacts, it seems to work
-    // regardless. These are the only two special-cased requests.
-    if (typeof peer === "number") {
-        peer = returnBigInt(peer);
-    }
-    peer = utils.getPeer(peer);
-    if (peer instanceof Api.PeerUser) {
-        const users = await client.api.users.getUsers({
-            id: [
-                new Api.InputUser({
-                    userId: peer.userId,
-                    accessHash: bigInt.zero,
-                }),
-            ],
-        });
-        if (users.length && !(users[0] instanceof Api.UserEmpty)) {
-            // If the user passed a valid ID they expect to work for
-            // channels but would be valid for users, we get UserEmpty.
-            // Avoid returning the invalid empty input peer for that.
-            //
-            // We *could* try to guess if it's a channel first, and if
-            // it's not, work as a chat and try to validate it through
-            // another request, but that becomes too much work.
-            return utils.getInputPeer(users[0]);
-        }
-    } else if (peer instanceof Api.PeerChat) {
-        return new Api.InputPeerChat({
-            chatId: peer.chatId,
-        });
-    } else if (peer instanceof Api.PeerChannel) {
-        try {
-            const channels = await _getChannelsWithCommunityFallback(client,
-                [
-                    new Api.InputChannel({
-                        channelId: peer.channelId,
-                        accessHash: bigInt.zero,
-                    }),
-                ]
-            );
-
-            return utils.getInputPeer(channels[0]);
-        } catch (e) {
-            client._log.error("Error while resolving channel entity", e);
-            if (client._errorHandler) {
-                await client._errorHandler(e as Error);
-            }
-        }
-    }
+        if (peer != undefined) return await client.session.getInputEntity(peer);
+    } catch {}
+    if (typeof peer === "string") return utils.getInputPeer(await _getEntityFromString(client, peer));
+    const wanted = utils.getPeer(typeof peer === "number" ? returnBigInt(peer) : peer);
+    const found = await fetchInputPeer(client, wanted);
+    if (found) return found;
     throw new Error(
-        `Could not find the input entity for ${JSON.stringify(peer)}.
-         Please read https://` +
-            "docs.teleproto.dev/concepts/entities to" +
-            " find out more details."
+        `Could not find the input entity for ${JSON.stringify(wanted)}.
+         Please read https://docs.teleproto.dev/concepts/entities to find out more details.`
     );
+}
+
+async function fetchInputPeer(client: TelegramClient, peer: Api.TypePeer): Promise<Api.TypeInputPeer | undefined> {
+    if (peer instanceof Api.PeerChat) return new Api.InputPeerChat({ chatId: peer.chatId });
+    if (peer instanceof Api.PeerUser) return fetchInputUser(client, peer);
+    return peer instanceof Api.PeerChannel ? fetchInputChannel(client, peer) : undefined;
+}
+
+async function fetchInputUser(client: TelegramClient, { userId }: Api.PeerUser): Promise<Api.TypeInputPeer | undefined> {
+    const [user] = await client.api.users.getUsers({ id: [new Api.InputUser({ userId, accessHash: bigInt.zero })] });
+    return user && !(user instanceof Api.UserEmpty) ? utils.getInputPeer(user) : undefined;
+}
+
+async function fetchInputChannel(client: TelegramClient, { channelId }: Api.PeerChannel): Promise<Api.TypeInputPeer | undefined> {
+    try {
+        const [channel] = await fetchChannels(client, [new Api.InputChannel({ channelId, accessHash: bigInt.zero })]);
+        return utils.getInputPeer(channel);
+    } catch (e) {
+        client._log.error("Error while resolving channel entity", e);
+        if (client._errorHandler) await client._errorHandler(e as Error);
+        return undefined;
+    }
 }
 
 /** @hidden */
 export async function _getEntityFromString(
     client: TelegramClient,
     string: string
-) {
+): Promise<Api.TypeUser | Api.TypeInputPeer | Api.TypeChat> {
     const phone = utils.parsePhone(string);
-    if (phone) {
-        try {
-            const result = await client.api.contacts.getContacts({
-                hash: bigInt.zero,
-            });
-            if (!(result instanceof Api.contacts.ContactsNotModified)) {
-                for (const user of result.users) {
-                    if (user instanceof Api.User && user.phone === phone) {
-                        return user;
-                    }
-                }
-            }
-        } catch (e: any) {
-            if (e.errorMessage === "BOT_METHOD_INVALID") {
-                throw new Error(
-                    "Cannot get entity by phone number as a " +
-                        "bot (try using integer IDs, not strings)"
-                );
-            }
-            throw e;
-        }
-    }
+    const contact = phone && (await findContact(client, phone));
+    if (contact) return contact;
     const id = utils.parseID(string);
-    if (id != undefined) {
-        return getInputEntity(client, id);
-    } else if (["me", "this"].includes(string.toLowerCase())) {
-        return client.getMe();
-    } else {
-        const { username, isInvite } = utils.parseUsername(string);
-        if (isInvite) {
-            const invite = await client.api.messages.checkChatInvite({
-                hash: username,
-            });
-            if (invite instanceof Api.ChatInvite) {
-                throw new Error(
-                    "Cannot get entity from a channel (or group) " +
-                        "that you are not part of. Join the group and retry"
-                );
-            } else if (invite instanceof Api.ChatInviteAlready) {
-                return invite.chat;
-            }
-        } else if (username) {
-            try {
-                const result = await client.api.contacts.resolveUsername({
-                    username: username,
-                });
-                const pid = utils.getPeerId(result.peer, false);
-                if (result.peer instanceof Api.PeerUser) {
-                    for (const x of result.users) {
-                        if (returnBigInt(x.id).equals(returnBigInt(pid))) {
-                            return x;
-                        }
-                    }
-                } else {
-                    for (const x of result.chats) {
-                        if (returnBigInt(x.id).equals(returnBigInt(pid))) {
-                            return x;
-                        }
-                    }
-                }
-            } catch (e: any) {
-                if (e.errorMessage === "USERNAME_NOT_OCCUPIED") {
-                    throw new Error(`No user has "${username}" as username`);
-                }
-                throw e;
-            }
-        }
-    }
+    if (id) return getInputEntity(client, id);
+    if (["me", "this"].includes(string.toLowerCase())) return client.getMe();
+    const { username, isInvite } = utils.parseUsername(string);
+    const found = isInvite ? await chatOfInvite(client, username) : username && (await findByUsername(client, username));
+    if (found) return found;
     throw new Error(`Cannot find any entity corresponding to "${string}"`);
+}
+
+async function findContact(client: TelegramClient, phone: string): Promise<Api.TypeUser | undefined> {
+    try {
+        const result = await client.api.contacts.getContacts({ hash: bigInt.zero });
+        if (result instanceof Api.contacts.ContactsNotModified) return undefined;
+        return result.users.find((user) => user instanceof Api.User && user.phone === phone);
+    } catch (e: any) {
+        if (e.errorMessage !== "BOT_METHOD_INVALID") throw e;
+        throw new Error("Cannot get entity by phone number as a bot (try using integer IDs, not strings)");
+    }
+}
+
+async function chatOfInvite(client: TelegramClient, hash: string): Promise<Api.TypeChat | undefined> {
+    const invite = await client.api.messages.checkChatInvite({ hash });
+    if (invite instanceof Api.ChatInvite) {
+        throw new Error("Cannot get entity from a channel (or group) that you are not part of. Join the group and retry");
+    }
+    return invite instanceof Api.ChatInviteAlready ? invite.chat : undefined;
+}
+
+async function findByUsername(client: TelegramClient, username: string): Promise<Api.TypeUser | Api.TypeChat | undefined> {
+    try {
+        const { peer, users, chats } = await client.api.contacts.resolveUsername({ username });
+        const id = returnBigInt(utils.getPeerId(peer, false));
+        const candidates: (Api.TypeUser | Api.TypeChat)[] = peer instanceof Api.PeerUser ? users : chats;
+        return candidates.find((candidate) => returnBigInt(candidate.id).equals(id));
+    } catch (e: any) {
+        if (e.errorMessage !== "USERNAME_NOT_OCCUPIED") throw e;
+        throw new Error(`No user has "${username}" as username`);
+    }
 }
 
 /** @hidden */
@@ -379,28 +261,11 @@ export async function getPeerId(
     peer: EntityLike,
     addMark = true
 ) {
-    if (typeof peer == "string") {
-        const valid = parseID(peer);
-        if (valid) {
-            return utils.getPeerId(peer, addMark);
-        } else {
-            peer = await client.getInputEntity(peer);
-        }
-    }
-    if (
-        typeof peer == "number" ||
-        typeof peer == "bigint" ||
-        bigInt.isInstance(peer)
-    ) {
-        return utils.getPeerId(peer, addMark);
-    }
-    if (peer.SUBCLASS_OF_ID == unionId("Peer") || peer.SUBCLASS_OF_ID == unionId("InputPeer")) {
-        peer = await client.getInputEntity(peer);
-    }
-    if (peer instanceof Api.InputPeerSelf) {
-        peer = await client.getMe(true);
-    }
-    return utils.getPeerId(peer, addMark);
+    if (isId(peer)) return utils.getPeerId(peer, addMark);
+    const entity = (typeof peer === "string" ? await client.getInputEntity(peer) : peer) as Api.TypeInputPeer;
+    const isPeer = entity.SUBCLASS_OF_ID === unionId("Peer") || entity.SUBCLASS_OF_ID === unionId("InputPeer");
+    const input = isPeer ? await client.getInputEntity(entity) : entity;
+    return utils.getPeerId(input instanceof Api.InputPeerSelf ? await client.getMe(true) : input, addMark);
 }
 
 /** @hidden */
@@ -418,70 +283,53 @@ export async function _getPeer(client: TelegramClient, peer: EntityLike) {
     });
 }
 
-/** @hidden */
-export async function _getInputDialog(client: TelegramClient, dialog: any) {
-    if (dialog?.inputDialog) return _getInputDialog(client, dialog.inputDialog);
-    if (dialog instanceof Api.InputDialogPeerCommunity) {
-        dialog.community = utils.getInputChannel(await client.getInputEntity(dialog.community));
-        return dialog;
-    }
-    if (dialog instanceof Api.InputDialogPeerFolder) return dialog;
-    if (dialog instanceof Api.Community || dialog instanceof Api.CommunityForbidden) {
-        return utils.getInputDialog(dialog);
-    }
-    if (dialog instanceof Api.DialogCommunity || dialog instanceof Api.DialogPeerCommunity) {
-        return new Api.InputDialogPeerCommunity({
-            community: utils.getInputChannel(await client.getInputEntity(
-                new Api.PeerChannel({ channelId: dialog.communityId })
-            )),
-        });
-    }
-    try {
-        if (dialog.SUBCLASS_OF_ID == unionId("InputDialogPeer")) {
-
-            dialog.peer = await client.getInputEntity(dialog.peer);
-            return dialog;
-        } else if (dialog.SUBCLASS_OF_ID == unionId("InputPeer")) {
-
-            return new Api.InputDialogPeer({
-                peer: dialog,
-            });
-        }
-    } catch (e) {}
-    return new Api.InputDialogPeer({
-        peer: await client.getInputEntity(dialog),
-    });
+async function inputChannelOf(client: TelegramClient, entity: EntityLike): Promise<Api.TypeInputChannel> {
+    return utils.getInputChannel(await client.getInputEntity(entity));
 }
 
 /** @hidden */
-export async function _getInputNotify(client: TelegramClient, notify: any) {
+export async function _getInputDialog(client: TelegramClient, dialog: any): Promise<any> {
+    if (dialog?.inputDialog) return _getInputDialog(client, dialog.inputDialog);
+    if (dialog instanceof Api.InputDialogPeerCommunity) {
+        dialog.community = await inputChannelOf(client, dialog.community);
+        return dialog;
+    }
+    if (dialog instanceof Api.InputDialogPeerFolder) return dialog;
+    if (dialog instanceof Api.Community || dialog instanceof Api.CommunityForbidden) return utils.getInputDialog(dialog);
+    if (dialog instanceof Api.DialogCommunity || dialog instanceof Api.DialogPeerCommunity) {
+        const community = new Api.PeerChannel({ channelId: dialog.communityId });
+        return new Api.InputDialogPeerCommunity({ community: await inputChannelOf(client, community) });
+    }
+    if (dialog?.SUBCLASS_OF_ID === unionId("InputPeer")) return new Api.InputDialogPeer({ peer: dialog });
+    if (dialog?.SUBCLASS_OF_ID === unionId("InputDialogPeer")) {
+        try {
+            dialog.peer = await client.getInputEntity(dialog.peer);
+            return dialog;
+        } catch {}
+    }
+    return new Api.InputDialogPeer({ peer: await client.getInputEntity(dialog) });
+}
+
+/** @hidden */
+export async function _getInputNotify(client: TelegramClient, notify: any): Promise<any> {
     if (notify instanceof Api.Community || notify instanceof Api.CommunityForbidden) {
-        return new Api.InputNotifyCommunity({
-            community: utils.getInputChannel(await client.getInputEntity(notify)),
-        });
+        return new Api.InputNotifyCommunity({ community: await inputChannelOf(client, notify) });
     }
     if (notify instanceof Api.InputNotifyCommunity) {
-        notify.community = utils.getInputChannel(await client.getInputEntity(notify.community));
+        notify.community = await inputChannelOf(client, notify.community);
         return notify;
     }
     if (notify instanceof Api.NotifyCommunity || notify instanceof Api.DialogCommunity) {
-        return new Api.InputNotifyCommunity({
-            community: utils.getInputChannel(await client.getInputEntity(
-                new Api.PeerChannel({ channelId: notify.communityId })
-            )),
-        });
+        const community = new Api.PeerChannel({ channelId: notify.communityId });
+        return new Api.InputNotifyCommunity({ community: await inputChannelOf(client, community) });
     }
-    try {
-        if (notify.SUBCLASS_OF_ID == unionId("InputNotifyPeer")) {
-            if (notify instanceof Api.InputNotifyPeer) {
-                notify.peer = await client.getInputEntity(notify.peer);
-            }
+    if (notify?.SUBCLASS_OF_ID === unionId("InputNotifyPeer")) {
+        try {
+            if (notify instanceof Api.InputNotifyPeer) notify.peer = await client.getInputEntity(notify.peer);
             return notify;
-        }
-    } catch (e) {}
-    return new Api.InputNotifyPeer({
-        peer: await client.getInputEntity(notify),
-    });
+        } catch {}
+    }
+    return new Api.InputNotifyPeer({ peer: await client.getInputEntity(notify) });
 }
 
 /** @hidden */

@@ -7,7 +7,7 @@ import type {
 } from "../../define";
 import { _uploadPhoto } from "./uploads";
 import { _parseInviteHash } from "./inviteLinks";
-import { collectEntities } from "../updates/updateKinds";
+import { collectEntities, type EntityMap } from "../updates/updateKinds";
 import {
     sleep,
     getMinBigInt,
@@ -22,8 +22,9 @@ import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
 import { getPeerId } from "../../Utils";
 
-const _MAX_PARTICIPANTS_CHUNK_SIZE = 200;
-const _MAX_ADMIN_LOG_CHUNK_SIZE = 100;
+const MAX_PARTICIPANTS_CHUNK_SIZE = 200;
+const MAX_ADMIN_LOG_CHUNK_SIZE = 100;
+const KICK_PAUSE_MS = 500;
 
 export type UserWithParticipant = Api.User & {
     participant?: Api.TypeChannelParticipant | Api.TypeChatParticipant;
@@ -53,16 +54,36 @@ const CHAT_ACTIONS = {
     cancel: () => new Api.SendMessageCancelAction(),
 };
 
+type ParticipantsFilterClass = new (args?: { q: string }) => Api.TypeChannelParticipantsFilter;
+
 interface ParticipantsIterInterface {
     entity: EntityLike;
-    filter: any;
+    filter?: Api.TypeChannelParticipantsFilter | ParticipantsFilterClass;
     offset?: number;
     search?: string;
     showTotal?: boolean;
 }
 
+function toFilter(filter: ParticipantsIterInterface["filter"]): Api.TypeChannelParticipantsFilter | undefined {
+    if (typeof filter !== "function") return filter;
+    const withQuery: unknown[] = [
+        Api.ChannelParticipantsBanned, Api.ChannelParticipantsKicked, Api.ChannelParticipantsSearch, Api.ChannelParticipantsContacts,
+    ];
+    return new filter(withQuery.includes(filter) ? { q: "" } : undefined);
+}
+
+function isNamed(entity: Entity, query: string): boolean {
+    const username = "username" in entity ? entity.username || "" : "";
+    return [utils.getDisplayName(entity), username].some((name) => name.toLowerCase().includes(query));
+}
+
+function userIdOf(participant: Api.TypeChatParticipant | Api.TypeChannelParticipant): BigInteger | undefined {
+    if ("userId" in participant) return participant.userId;
+    return participant.peer instanceof Api.PeerUser ? participant.peer.userId : undefined;
+}
+
 export class _ParticipantsIter extends RequestIter {
-    private filterEntity: ((entity: Entity) => boolean) | undefined;
+    private query?: string;
     private request?: Api.channels.GetParticipants;
 
     async _init({
@@ -72,152 +93,37 @@ export class _ParticipantsIter extends RequestIter {
         search,
         showTotal,
     }: ParticipantsIterInterface): Promise<boolean | void> {
-        if (!offset) {
-            offset = 0;
-        }
-        if (filter && filter.constructor === Function) {
-            if (
-                [
-                    Api.ChannelParticipantsBanned,
-                    Api.ChannelParticipantsKicked,
-                    Api.ChannelParticipantsSearch,
-                    Api.ChannelParticipantsContacts,
-                ].includes(filter)
-            ) {
-                filter = new filter({
-                    q: "",
-                });
-            } else {
-                filter = new filter();
-            }
-        }
-        entity = await this.client.getInputEntity(entity);
-        const ty = helpers._entityType(entity);
-        if (search && (filter || ty != helpers._EntityType.CHANNEL)) {
-            // We need to 'search' ourselves unless we have a PeerChannel
-            search = search.toLowerCase();
-            this.filterEntity = (entity: Entity) => {
-                return (
-                    utils
-                        .getDisplayName(entity)
-                        .toLowerCase()
-                        .includes(search!) ||
-                    ("username" in entity ? entity.username || "" : "")
-                        .toLowerCase()
-                        .includes(search!)
-                );
-            };
-        } else {
-            this.filterEntity = (entity: Entity) => true;
-        }
-        // Only used for channels, but we should always set the attribute
+        const channelFilter = toFilter(filter);
+        const peer = await this.client.getInputEntity(entity);
+        const isChannel = helpers._entityType(peer) === helpers._EntityType.CHANNEL;
+        this.query = search && (channelFilter || !isChannel) ? search.toLowerCase() : undefined;
         this.request = undefined;
-        if (ty == helpers._EntityType.CHANNEL) {
-            if (showTotal) {
-                const channel = await this.client.api.channels.getFullChannel(
-                    { channel: utils.getInputChannel(entity) }
-                );
-                
-                if (channel.fullChat instanceof Api.ChannelFull) {
-                    this.total = channel.fullChat.participantsCount;
-                }
-            }
-            if (this.total && this.total <= 0) {
-                return false;
-            }
-            this.request = new Api.channels.GetParticipants({
-                channel: entity,
-                filter:
-                    filter ||
-                    new Api.ChannelParticipantsSearch({
-                        q: search || "",
-                    }),
-                offset,
-                limit: _MAX_PARTICIPANTS_CHUNK_SIZE,
-                hash: bigInt.zero,
-            });
-        } else if (ty == helpers._EntityType.CHAT) {
-            if (!("chatId" in entity)) {
-                throw new Error(
-                    "Found chat without id " + JSON.stringify(entity)
-                );
-            }
-            const full = await this.client.api.messages.getFullChat({
-                chatId: entity.chatId,
-            });
-
-            if (full.fullChat instanceof Api.ChatFull) {
-                if (
-                    !(
-                        full.fullChat.participants instanceof
-                        Api.ChatParticipantsForbidden
-                    )
-                ) {
-                    this.total = full.fullChat.participants.participants.length;
-                } else {
-                    this.total = 0;
-                    return false;
-                }
-
-                const users = new Map<string, Entity>();
-                for (const user of full.users) {
-                    users.set(user.id.toString(), user);
-                }
-                for (const participant of full.fullChat.participants
-                    .participants) {
-                    const user = users.get(participant.userId.toString())!;
-                    if (!user || !this.filterEntity(user)) {
-                        continue;
-                    }
-                    (user as any).participant = participant;
-                    this.buffer?.push(user);
-                }
-                return true;
-            }
-        } else {
-            this.total = 1;
-            if (this.limit != 0) {
-                const user = await this.client.getEntity(entity);
-                if (this.filterEntity(user)) {
-                    (user as any).participant = undefined;
-                    this.buffer?.push(user);
-                }
-            }
-            return true;
+        if (peer instanceof Api.InputPeerChat) return this.readChat(peer);
+        if (!isChannel) return this.readUser(peer);
+        if (showTotal) {
+            const { fullChat } = await this.client.api.channels.getFullChannel({ channel: utils.getInputChannel(peer) });
+            if (fullChat instanceof Api.ChannelFull) this.total = fullChat.participantsCount;
         }
+        this.request = new Api.channels.GetParticipants({
+            channel: peer,
+            filter: channelFilter || new Api.ChannelParticipantsSearch({ q: search || "" }),
+            offset: offset || 0,
+            limit: MAX_PARTICIPANTS_CHUNK_SIZE,
+            hash: bigInt.zero,
+        });
     }
 
     async _loadNextChunk(): Promise<boolean | undefined> {
         while (this.request) {
-            const request = this.request;
-            request.limit = Math.min(this.left, _MAX_PARTICIPANTS_CHUNK_SIZE);
-            const participants = await this.client.invoke(request);
-            if (
-                participants instanceof
-                    Api.channels.ChannelParticipantsNotModified ||
-                !participants.participants.length
-            ) {
+            const { request } = this;
+            request.limit = Math.min(this.left, MAX_PARTICIPANTS_CHUNK_SIZE);
+            const page = await this.client.invoke(request);
+            if (page instanceof Api.channels.ChannelParticipantsNotModified || !page.participants.length) {
                 this.request = undefined;
                 return true;
             }
-            request.offset += participants.participants.length;
-            const users = new Map<string, Entity>();
-            for (const user of participants.users) {
-                users.set(user.id.toString(), user);
-            }
-            for (const participant of participants.participants) {
-                const userId = "userId" in participant
-                    ? participant.userId
-                    : "peer" in participant && participant.peer instanceof Api.PeerUser
-                      ? participant.peer.userId
-                      : undefined;
-                const user = userId && users.get(userId.toString());
-                if (!user || (this.filterEntity && !this.filterEntity(user))) {
-                    continue;
-                }
-                (user as any).participant = participant;
-                this.buffer?.push(user);
-            }
+            request.offset += page.participants.length;
+            this.addMembers(page.participants, page.users);
             if (this.buffer?.length) return undefined;
         }
         return true;
@@ -225,6 +131,40 @@ export class _ParticipantsIter extends RequestIter {
 
     [Symbol.asyncIterator](): AsyncIterator<UserWithParticipant, any, undefined> {
         return super[Symbol.asyncIterator]();
+    }
+
+    private async readChat({ chatId }: Api.InputPeerChat): Promise<boolean | undefined> {
+        const { fullChat, users } = await this.client.api.messages.getFullChat({ chatId });
+        if (!(fullChat instanceof Api.ChatFull)) return undefined;
+        if (fullChat.participants instanceof Api.ChatParticipantsForbidden) {
+            this.total = 0;
+            return false;
+        }
+        const { participants } = fullChat.participants;
+        this.total = participants.length;
+        this.addMembers(participants, users);
+        return true;
+    }
+
+    private async readUser(peer: Api.TypeInputPeer): Promise<boolean> {
+        this.total = 1;
+        if (this.limit !== 0) this.addMember((await this.client.getEntity(peer)) as UserWithParticipant);
+        return true;
+    }
+
+    private addMembers(participants: (Api.TypeChatParticipant | Api.TypeChannelParticipant)[], users: Api.TypeUser[]) {
+        const known = new Map(users.map((user) => [user.id.toString(), user]));
+        for (const participant of participants) {
+            const userId = userIdOf(participant);
+            const user = userId && known.get(userId.toString());
+            if (user) this.addMember(user as UserWithParticipant, participant);
+        }
+    }
+
+    private addMember(user: UserWithParticipant, participant?: UserWithParticipant["participant"]) {
+        if (this.query && !isNamed(user, this.query)) return;
+        user.participant = participant;
+        this.buffer?.push(user);
     }
 }
 
@@ -291,71 +231,40 @@ export class _AdminLogIter extends RequestIter {
     private request?: Api.channels.GetAdminLog;
 
     async _init(params: { entity: EntityLike } & AdminLogParams) {
-        const { entity, search, admins, minId, maxId, limit, ...filterArgs } =
-            params;
-        let eventsFilter = undefined;
-
-        if (Object.values(filterArgs).find((element) => element === true)) {
-            eventsFilter = new Api.ChannelAdminLogEventsFilter({
-                ...filterArgs,
-            });
-        }
+        const { entity, search, admins, minId, maxId, limit, ...events } = params;
         this.entity = await this.client.getInputEntity(entity);
-        let adminList = undefined;
-        if (admins) {
-            adminList = [];
-            for (const admin of admins) {
-                adminList.push(await this.client.getInputEntity(admin));
-            }
-        }
+        const adminPeers: Api.TypeInputPeer[] = [];
+        for (const admin of admins || []) adminPeers.push(await this.client.getInputEntity(admin));
         this.request = new Api.channels.GetAdminLog({
             channel: this.entity,
             q: search || "",
             minId: minId ?? bigInt.zero,
             maxId: maxId ?? bigInt.zero,
             limit: 0,
-            eventsFilter: eventsFilter,
-            admins: adminList,
+            eventsFilter: Object.values(events).includes(true) ? new Api.ChannelAdminLogEventsFilter(events) : undefined,
+            admins: admins ? adminPeers : undefined,
         });
     }
 
     async _loadNextChunk() {
-        if (!this.request) {
-            return true;
+        const { client, request } = this;
+        if (!request) return true;
+        request.limit = Math.min(this.left, MAX_ADMIN_LOG_CHUNK_SIZE);
+        const { events, users, chats } = await client.invoke(request);
+        if (!events.length) return true;
+        request.maxId = getMinBigInt(events.map(({ id }) => id));
+        const entities = collectEntities(users, chats);
+        for (const event of events) {
+            if (event.action instanceof Api.ChannelAdminLogEventActionEditMessage) this.finishEdit(event.action, entities);
+            this.buffer?.push(event);
         }
-        this.request.limit = Math.min(this.left, _MAX_ADMIN_LOG_CHUNK_SIZE);
-        const r = await this.client.invoke(this.request);
-        if (!r.events.length) {
-            return true;
-        }
-        const entities = collectEntities(r.users, r.chats);
-        const eventIds: BigInteger[] = [];
-        for (const e of r.events) {
-            eventIds.push(e.id);
-        }
-        this.request.maxId = getMinBigInt(eventIds);
-        for (const ev of r.events) {
-            if (
-                ev.action instanceof Api.ChannelAdminLogEventActionEditMessage
-            ) {
-                try {
-                    (ev.action.prevMessage as Api.Message)._finishInit?.(
-                        this.client,
-                        entities,
-                        this.entity
-                    );
-                    (ev.action.newMessage as Api.Message)._finishInit?.(
-                        this.client,
-                        entities,
-                        this.entity
-                    );
-                } catch (e) {}
-            }
-            this.buffer?.push(ev);
-        }
-        if (r.events.length < this.request.limit) {
-            return true;
-        }
+        if (events.length < request.limit) return true;
+    }
+
+    private finishEdit({ prevMessage, newMessage }: Api.ChannelAdminLogEventActionEditMessage, entities: EntityMap) {
+        try {
+            for (const message of [prevMessage, newMessage] as Api.Message[]) message._finishInit(this.client, entities, this.entity);
+        } catch {}
     }
 
     [Symbol.asyncIterator](): AsyncIterator<
@@ -367,19 +276,17 @@ export class _AdminLogIter extends RequestIter {
     }
 }
 
-/**
- * Used in iterParticipant and getParticipant. all params are optional.
- */
+/** Parameters for {@link TelegramClient.iterParticipants} and {@link TelegramClient.getParticipants}. */
 export interface IterParticipantsParams {
-    /** how many members to retrieve. defaults to Number.MAX_SAFE_INTEGER (everyone) */
+    /** How many members to retrieve. Defaults to everyone. */
     limit?: number;
-    /** how many members to skip. defaults to 0 */
+    /** How many members to skip. Defaults to 0. */
     offset?: number;
-    /** a query string to filter participants based on their display names and usernames. defaults to "" (everyone) */
+    /** A query string to filter participants based on their display names and usernames. Defaults to `""` (everyone). */
     search?: string;
-    /** optional filter to be used. E.g only admins filter or only banned members filter. PS : some filters need more permissions. */
+    /** Optional filter to be used, e.g. only admins or only banned members. Some filters need more permissions. */
     filter?: Api.TypeChannelParticipantsFilter;
-    /** whether to call an extra request (GetFullChannel) to show the total of users in the group/channel. if set to false total will be 0 */
+    /** Whether to send an extra request (`channels.getFullChannel`) for the total number of members of a channel. Without it `total` is not set. */
     showTotal?: boolean;
 }
 
@@ -421,45 +328,34 @@ export async function kickParticipant(
 ) {
     const peer = await client.getInputEntity(entity);
     const user = await client.getInputEntity(participant);
-    let resp;
-    let request;
-
     const type = helpers._entityType(peer);
     if (type === helpers._EntityType.CHAT) {
-        request = new Api.messages.DeleteChatUser({
+        const request = new Api.messages.DeleteChatUser({
             chatId: returnBigInt(getPeerId(entity)),
             userId: returnBigInt(getPeerId(participant)),
         });
-        resp = await client.invoke(request);
-    } else if (type === helpers._EntityType.CHANNEL) {
-        if (user instanceof Api.InputPeerSelf) {
-            request = new Api.channels.LeaveChannel({
-                channel: peer,
-            });
-            resp = await client.invoke(request);
-        } else {
-            request = new Api.channels.EditBanned({
-                channel: peer,
-                participant: user,
-                bannedRights: new Api.ChatBannedRights({
-                    untilDate: 0,
-                    viewMessages: true,
-                }),
-            });
-            resp = await client.invoke(request);
-            await sleep(500);
-            await client.invoke(
-                new Api.channels.EditBanned({
-                    channel: peer,
-                    participant: user,
-                    bannedRights: new Api.ChatBannedRights({ untilDate: 0 }),
-                })
-            );
-        }
-    } else {
-        throw new Error("You must pass either a channel or a chat");
+        return client._getResponseMessage(request, await client.invoke(request), entity);
     }
-    return client._getResponseMessage(request, resp, entity);
+    if (type !== helpers._EntityType.CHANNEL) throw new Error("You must pass either a channel or a chat");
+    if (user instanceof Api.InputPeerSelf) {
+        const request = new Api.channels.LeaveChannel({ channel: peer });
+        return client._getResponseMessage(request, await client.invoke(request), entity);
+    }
+    const ban = new Api.channels.EditBanned({
+        channel: peer,
+        participant: user,
+        bannedRights: new Api.ChatBannedRights({ untilDate: 0, viewMessages: true }),
+    });
+    const result = await client.invoke(ban);
+    await sleep(KICK_PAUSE_MS);
+    await client.invoke(
+        new Api.channels.EditBanned({
+            channel: peer,
+            participant: user,
+            bannedRights: new Api.ChatBannedRights({ untilDate: 0 }),
+        })
+    );
+    return client._getResponseMessage(ban, result, entity);
 }
 
 // region admin rights
@@ -516,7 +412,7 @@ export interface EditBannedParams {
     manageLinkedPeers?: boolean;
 }
 
-function _toBannedRights(
+function toBannedRights(
     params: EditBannedParams | Api.ChatBannedRights
 ): Api.ChatBannedRights {
     if (params instanceof Api.ChatBannedRights) {
@@ -545,7 +441,7 @@ export async function editBanned(
         new Api.channels.EditBanned({
             channel: channel,
             participant: peer,
-            bannedRights: _toBannedRights(params),
+            bannedRights: toBannedRights(params),
         })
     );
 }
@@ -592,6 +488,17 @@ export interface EditAdminParams {
     rank?: string;
 }
 
+function toAdminRights(params: EditAdminParams | Api.ChatAdminRights): { adminRights: Api.ChatAdminRights; rank: string | undefined } {
+    if (params instanceof Api.ChatAdminRights) return { adminRights: params, rank: undefined };
+    const { rank, ...rights } = params;
+    return { adminRights: new Api.ChatAdminRights(rights), rank };
+}
+
+function grantsRights(params: EditAdminParams | Api.ChatAdminRights): boolean {
+    if (params instanceof Api.ChatAdminRights) return true;
+    return Object.entries(params).some(([right, isGranted]) => right !== "rank" && isGranted === true);
+}
+
 /** @hidden */
 export async function editAdmin(
     client: TelegramClient,
@@ -601,38 +508,11 @@ export async function editAdmin(
 ) {
     const peer = await client.getInputEntity(entity);
     const user = await client.getInputEntity(participant);
-    const type = helpers._entityType(peer);
-    if (type === helpers._EntityType.CHAT) {
-        const isAdmin =
-            params instanceof Api.ChatAdminRights ||
-            Object.entries(params).some(
-                ([key, value]) => key !== "rank" && value === true
-            );
-        return client.invoke(
-            new Api.messages.EditChatAdmin({
-                chatId: returnBigInt(utils.getPeerId(peer, false)),
-                userId: user as unknown as Api.TypeInputUser,
-                isAdmin: isAdmin,
-            })
-        );
+    if (helpers._entityType(peer) === helpers._EntityType.CHAT) {
+        const chatId = returnBigInt(utils.getPeerId(peer, false));
+        return client.invoke(new Api.messages.EditChatAdmin({ chatId, userId: user, isAdmin: grantsRights(params) }));
     }
-    let rights: Api.ChatAdminRights;
-    let rank: string | undefined;
-    if (params instanceof Api.ChatAdminRights) {
-        rights = params;
-    } else {
-        const { rank: paramsRank, ...flags } = params;
-        rank = paramsRank;
-        rights = new Api.ChatAdminRights({ ...flags });
-    }
-    return client.invoke(
-        new Api.channels.EditAdmin({
-            channel: peer,
-            userId: user as unknown as Api.TypeInputUser,
-            adminRights: rights,
-            rank: rank,
-        })
-    );
+    return client.invoke(new Api.channels.EditAdmin({ channel: peer, userId: user, ...toAdminRights(params) }));
 }
 
 /** @hidden */
@@ -645,7 +525,7 @@ export async function editChatDefaultBannedRights(
     return client.invoke(
         new Api.messages.EditChatDefaultBannedRights({
             peer: peer,
-            bannedRights: _toBannedRights(params),
+            bannedRights: toBannedRights(params),
         })
     );
 }
@@ -691,6 +571,20 @@ export async function editTitle(
     return client.api.channels.editTitle({ channel: utils.getInputChannel(peer), title: title });
 }
 
+async function toChatPhoto(client: TelegramClient, photo?: FileLike | Api.TypeInputChatPhoto): Promise<Api.TypeInputChatPhoto> {
+    if (photo == undefined) return new Api.InputChatPhotoEmpty();
+    if (
+        photo instanceof Api.InputChatPhotoEmpty ||
+        photo instanceof Api.InputChatUploadedPhoto ||
+        photo instanceof Api.InputChatPhoto
+    ) {
+        return photo;
+    }
+    const file = await _uploadPhoto(client, photo as FileLike);
+    if (!file) throw new Error(`Cannot use ${photo} as a chat photo`);
+    return new Api.InputChatUploadedPhoto({ file });
+}
+
 /** @hidden */
 export async function editPhoto(
     client: TelegramClient,
@@ -698,33 +592,12 @@ export async function editPhoto(
     photo?: FileLike | Api.TypeInputChatPhoto
 ) {
     const peer = await client.getInputEntity(entity);
-    let chatPhoto: Api.TypeInputChatPhoto;
-    if (photo == undefined) {
-        chatPhoto = new Api.InputChatPhotoEmpty();
-    } else if (
-        photo instanceof Api.InputChatPhotoEmpty ||
-        photo instanceof Api.InputChatUploadedPhoto ||
-        photo instanceof Api.InputChatPhoto
-    ) {
-        chatPhoto = photo;
-    } else {
-        const fileHandle = await _uploadPhoto(client, photo as FileLike);
-        if (!fileHandle) {
-            throw new Error(`Cannot use ${photo} as a chat photo`);
-        }
-        chatPhoto = new Api.InputChatUploadedPhoto({ file: fileHandle });
-    }
+    const chatPhoto = await toChatPhoto(client, photo);
     if (helpers._entityType(peer) === helpers._EntityType.CHAT) {
-        return client.invoke(
-            new Api.messages.EditChatPhoto({
-                chatId: returnBigInt(utils.getPeerId(peer, false)),
-                photo: chatPhoto,
-            })
-        );
+        const chatId = returnBigInt(utils.getPeerId(peer, false));
+        return client.invoke(new Api.messages.EditChatPhoto({ chatId, photo: chatPhoto }));
     }
-    return client.invoke(
-        new Api.channels.EditPhoto({ channel: peer, photo: chatPhoto })
-    );
+    return client.invoke(new Api.channels.EditPhoto({ channel: peer, photo: chatPhoto }));
 }
 
 /** @hidden */
@@ -792,14 +665,10 @@ export async function createChannel(
             ttlPeriod: params.ttlPeriod,
         })
     );
-    if ("chats" in result) {
-        for (const chat of result.chats) {
-            if (chat instanceof Api.Channel) {
-                return chat;
-            }
-        }
-    }
-    throw new Error("Could not find the created channel in the response");
+    const chats = "chats" in result ? result.chats : [];
+    const channel = chats.find((chat): chat is Api.Channel => chat instanceof Api.Channel);
+    if (!channel) throw new Error("Could not find the created channel in the response");
+    return channel;
 }
 
 /** Parameters for {@link TelegramClient.createChat} (small group chats). */
@@ -817,29 +686,19 @@ export async function createChat(
     client: TelegramClient,
     params: CreateChatParams
 ): Promise<{ chat: Api.Chat; missingInvitees: Api.TypeMissingInvitee[] }> {
-    const users: Api.TypeInputUser[] = [];
-    for (const user of params.users) {
-        users.push(
-            (await client.getInputEntity(
-                user
-            )) as unknown as Api.TypeInputUser
-        );
-    }
-    const result = await client.invoke(
+    const users: Api.TypeInputPeer[] = [];
+    for (const user of params.users) users.push(await client.getInputEntity(user));
+    const { updates, missingInvitees } = await client.invoke(
         new Api.messages.CreateChat({
             title: params.title,
-            users: users,
+            users,
             ttlPeriod: params.ttlPeriod,
         })
     );
-    if ("chats" in result.updates) {
-        for (const chat of result.updates.chats) {
-            if (chat instanceof Api.Chat) {
-                return { chat, missingInvitees: result.missingInvitees };
-            }
-        }
-    }
-    throw new Error("Could not find the created chat in the response");
+    const chats = "chats" in updates ? updates.chats : [];
+    const created = chats.find((chat): chat is Api.Chat => chat instanceof Api.Chat);
+    if (!created) throw new Error("Could not find the created chat in the response");
+    return { chat: created, missingInvitees };
 }
 
 /** @hidden */
@@ -908,19 +767,11 @@ export async function editPeerFolders(
     entity: EntityLike | EntityLike[],
     folderId: number
 ) {
-    const entities = Array.isArray(entity) ? entity : [entity];
     const folderPeers: Api.InputFolderPeer[] = [];
-    for (const e of entities) {
-        folderPeers.push(
-            new Api.InputFolderPeer({
-                peer: await client.getInputEntity(e),
-                folderId: folderId,
-            })
-        );
+    for (const item of Array.isArray(entity) ? entity : [entity]) {
+        folderPeers.push(new Api.InputFolderPeer({ peer: await client.getInputEntity(item), folderId }));
     }
-    return client.invoke(
-        new Api.folders.EditPeerFolders({ folderPeers: folderPeers })
-    );
+    return client.invoke(new Api.folders.EditPeerFolders({ folderPeers }));
 }
 
 // endregion

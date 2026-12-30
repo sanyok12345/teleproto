@@ -40,19 +40,11 @@ export class InlineResult {
     }
 
     get photo() {
-        if (this.result instanceof Api.BotInlineResult) {
-            return this.result.thumb;
-        } else {
-            return this.result.photo;
-        }
+        return this.result instanceof Api.BotInlineResult ? this.result.thumb : this.result.photo;
     }
 
     get document() {
-        if (this.result instanceof Api.BotInlineResult) {
-            return this.result.content;
-        } else {
-            return this.result.document;
-        }
+        return this.result instanceof Api.BotInlineResult ? this.result.content : this.result.document;
     }
 
     async click(
@@ -62,27 +54,19 @@ export class InlineResult {
         clearDraft: boolean = false,
         hideVia: boolean = false
     ) {
-        if (entity) {
-            entity = await this._client.getInputEntity(entity);
-        } else if (this._entity) {
-            entity = this._entity;
-        } else {
-            throw new Error(
-                "You must provide the entity where the result should be sent to"
-            );
-        }
+        const peer = entity ? await this._client.getInputEntity(entity) : this._entity;
+        if (!peer) throw new Error("You must provide the entity where the result should be sent to");
         const replyToMsgId = getReplyId(replyTo);
-        const replyObject = replyToMsgId == undefined ? undefined : new Api.InputReplyToMessage({ replyToMsgId });
-
-        const request = new Api.messages.SendInlineBotResult({
-            peer: entity,
-            queryId: this._queryId,
-            id: this.result.id,
-            silent: silent,
-            clearDraft: clearDraft,
-            hideVia: hideVia,
-            replyTo: replyObject,
-        });
-        return await this._client.invoke(request);
+        return this._client.invoke(
+            new Api.messages.SendInlineBotResult({
+                peer,
+                queryId: this._queryId,
+                id: this.result.id,
+                silent,
+                clearDraft,
+                hideVia,
+                replyTo: replyToMsgId == undefined ? undefined : new Api.InputReplyToMessage({ replyToMsgId }),
+            })
+        );
     }
 }

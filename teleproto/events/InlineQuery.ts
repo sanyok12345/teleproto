@@ -1,8 +1,10 @@
 import { Api } from "../tl";
 import type { TelegramClient } from "../client/TelegramClient";
 import type { Entity, EntityLike } from "../define";
-import { EventBuilder, EventCommonSender, _intoIdSet } from "./common";
+import { EventBuilder, EventCommonSender, fetchUser } from "./common";
 import bigInt from "big-integer";
+
+const MAX_RESULTS = 50;
 
 export interface InlineQueryInterface {
     /**
@@ -61,11 +63,7 @@ export class InlineQuery extends EventBuilder {
             func: params.func,
         });
         this._blacklistUsers = params.blacklistUsers ?? false;
-        if (params.pattern) {
-            this._pattern = typeof params.pattern === "string"
-                ? new RegExp(params.pattern)
-                : params.pattern;
-        }
+        if (params.pattern) this._pattern = typeof params.pattern === "string" ? new RegExp(params.pattern) : params.pattern;
     }
 
     async _resolve(client: TelegramClient) {
@@ -74,39 +72,21 @@ export class InlineQuery extends EventBuilder {
     }
 
     build(update: Api.TypeUpdate): InlineQueryEvent | undefined {
-        if (update instanceof Api.UpdateBotInlineQuery) {
-            return new InlineQueryEvent(update);
-        }
-        if (update instanceof Api.UpdateBotInlineSend) {
-            return new InlineQueryEvent(update);
-        }
-        return undefined;
+        const isQuery = update instanceof Api.UpdateBotInlineQuery || update instanceof Api.UpdateBotInlineSend;
+        return isQuery ? new InlineQueryEvent(update) : undefined;
     }
 
     filter(event: InlineQueryEvent): InlineQueryEvent | undefined {
-        // Filter by users
-        if (this._users !== undefined) {
-            const userIdStr = event.userId?.toString();
-            if (!userIdStr) return undefined;
-            const inside = this._users.includes(userIdStr);
-            if (inside === this._blacklistUsers) {
-                return undefined;
-            }
+        if (this._users) {
+            const inside = this._users.includes(event.userId.toString());
+            if (inside === this._blacklistUsers) return undefined;
         }
-
-        // Apply pattern matching
         if (this._pattern && event.text) {
             const match = event.text.match(this._pattern);
-            if (!match) {
-                return undefined;
-            }
+            if (!match) return undefined;
             event._patternMatch = match;
         }
-
-        if (this.func && !this.func(event)) {
-            return undefined;
-        }
-
+        if (this.func && !this.func(event)) return undefined;
         return event;
     }
 }
@@ -370,7 +350,6 @@ export class InlineQueryEvent extends EventCommonSender {
             this._geo = update.geo;
             this._peerType = update.peerType;
         } else {
-            // UpdateBotInlineSend
             this._userId = update.userId;
             this._text = update.query;
             this._offset = "";
@@ -461,9 +440,7 @@ export class InlineQueryEvent extends EventCommonSender {
      * A helper to build inline results.
      */
     get builder(): InlineBuilder {
-        if (!this._builder) {
-            this._builder = new InlineBuilder();
-        }
+        this._builder ??= new InlineBuilder();
         return this._builder;
     }
 
@@ -491,34 +468,14 @@ export class InlineQueryEvent extends EventCommonSender {
             switchWebview?: { text: string; url: string };
         } = {}
     ): Promise<boolean> {
-        if (!this._client || !this._queryId) {
-            return false;
-        }
-
-        if (this._answered) {
-            return false;
-        }
-
-        if (results.length > 50) {
-            throw new Error("Cannot send more than 50 inline results");
-        }
-
-        let switchPm: Api.InlineBotSwitchPM | undefined;
-        if (params.switchPm) {
-            switchPm = new Api.InlineBotSwitchPM({
-                text: params.switchPm.text,
-                startParam: params.switchPm.startParam,
-            });
-        }
-
-        let switchWebview: Api.InlineBotWebView | undefined;
-        if (params.switchWebview) {
-            switchWebview = new Api.InlineBotWebView({
-                text: params.switchWebview.text,
-                url: params.switchWebview.url,
-            });
-        }
-
+        if (!this._client || !this._queryId || this._answered) return false;
+        if (results.length > MAX_RESULTS) throw new Error(`Cannot send more than ${MAX_RESULTS} inline results`);
+        const switchPm = params.switchPm
+            ? new Api.InlineBotSwitchPM({ text: params.switchPm.text, startParam: params.switchPm.startParam })
+            : undefined;
+        const switchWebview = params.switchWebview
+            ? new Api.InlineBotWebView({ text: params.switchWebview.text, url: params.switchWebview.url })
+            : undefined;
         try {
             await this._client.invoke(
                 new Api.messages.SetInlineBotResults({
@@ -543,17 +500,6 @@ export class InlineQueryEvent extends EventCommonSender {
      * Get the user who sent the query.
      */
     async getUser(): Promise<Api.User | undefined> {
-        if (!this._client) return undefined;
-        try {
-            const entity = await this._client.getEntity(
-                new Api.PeerUser({ userId: this._userId })
-            );
-            if (entity instanceof Api.User) {
-                return entity;
-            }
-        } catch {
-            return undefined;
-        }
-        return undefined;
+        return fetchUser(this._client, this._userId);
     }
 }

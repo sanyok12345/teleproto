@@ -21,6 +21,8 @@ export interface ParseInterface {
 export { DEFAULT_DELIMITERS } from "../../compat/extensions/markdown";
 export type { messageEntities } from "../../compat/extensions/markdown";
 
+const MENTION_LINK = /^(?:@|\+|tg:\/\/user\?id=(\d+))/;
+
 /** @hidden */
 export async function _replaceWithMention(
     client: TelegramClient,
@@ -35,7 +37,7 @@ export async function _replaceWithMention(
             userId: utils.getInputUser(await client.getInputEntity(user)),
         });
         return true;
-    } catch (e) {
+    } catch {
         return false;
     }
 }
@@ -89,6 +91,17 @@ export async function _prepareText(
     return [prepared.text, fromOutgoingModel(outgoingEntities(prepared.entities), mentions)];
 }
 
+function readMarkup(
+    client: TelegramClient,
+    source: string,
+    parseMode: false | string | ParseInterface | undefined
+): [string, Api.TypeMessageEntity[]] {
+    if (parseMode == undefined && client.parseMode) return client.parseMode.parse(source);
+    if (!parseMode) return [source, []];
+    if (typeof parseMode === "string") return client._sanitizeParseMode(parseMode).parse(source);
+    return parseMode.parse(source);
+}
+
 /** @hidden */
 export async function _parseMessageText(
     client: TelegramClient,
@@ -96,35 +109,13 @@ export async function _parseMessageText(
     parseMode: false | string | ParseInterface
 ): Promise<[string, Api.TypeMessageEntity[]]> {
     const source = typeof message === "string" ? message : String(message ?? "");
-    if (parseMode == false) {
-        return _prepareText(client, source, []);
+    const [text, entities] = readMarkup(client, source, parseMode);
+    for (let i = entities.length - 1; i >= 0; i--) {
+        const entity = entities[i];
+        const link = entity instanceof Api.MessageEntityTextUrl && MENTION_LINK.exec(entity.url);
+        if (!link) continue;
+        const user = link[1] ? Number(link[1]) : entity.url;
+        if (!(await _replaceWithMention(client, entities, i, user))) entities.splice(i, 1);
     }
-    if (parseMode == undefined) {
-        if (client.parseMode == undefined) {
-            return _prepareText(client, source, []);
-        }
-        parseMode = client.parseMode;
-    } else if (typeof parseMode === "string") {
-        parseMode = client._sanitizeParseMode(parseMode);
-    }
-    const [rawMessage, msgEntities] = parseMode.parse(source);
-    for (let i = msgEntities.length - 1; i >= 0; i--) {
-        const e = msgEntities[i];
-        if (e instanceof Api.MessageEntityTextUrl) {
-            const m = /^(?:@|\+|tg:\/\/user\?id=(\d+))/.exec(e.url);
-            if (m) {
-                const userIdOrUsername = m[1] ? Number(m[1]) : e.url;
-                const isMention = await _replaceWithMention(
-                    client,
-                    msgEntities,
-                    i,
-                    userIdOrUsername
-                );
-                if (!isMention) {
-                    msgEntities.splice(i, 1);
-                }
-            }
-        }
-    }
-    return _prepareText(client, rawMessage, msgEntities);
+    return _prepareText(client, text, entities);
 }

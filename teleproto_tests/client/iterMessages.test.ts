@@ -71,3 +71,51 @@ test("a history that mentions an empty user can be read", async () => {
         expect([read.message, (read.chat as Api.User).firstName]).toEqual(["hi", "Ann"]);
     }
 });
+
+test.each([
+    [{}, "messages.GetHistory"],
+    [{ search: "" }, "messages.Search"],
+    [{ filter: Api.InputMessagesFilterPhotos }, "messages.Search"],
+    [{ fromUser: "me" }, "messages.Search"],
+    [{ topMsgId: 5 }, "messages.Search"],
+    [{ replyTo: 5, search: "x" }, "messages.GetReplies"],
+])("reading with %j sends one %s", async (params, className) => {
+    const { client, invoke } = history(20);
+    await client.getMessages(channel, { limit: 5, ...params } as object);
+    expect(invoke.mock.calls.map(([request]) => (request as Api.AnyRequest).className)).toEqual([className]);
+});
+
+test("a search without a chat goes to all of them, and cannot be reversed", async () => {
+    const { client, invoke } = history(20);
+    await client.getMessages(undefined, { limit: 5, search: "x" });
+    expect(invoke.mock.lastCall?.[0]).toMatchObject({ className: "messages.SearchGlobal", q: "x", limit: 5 });
+    await expect(client.getMessages(undefined, { search: "x", reverse: true })).rejects.toThrow("Cannot reverse global search");
+    expect(() => client.iterMessages(channel, { community: channel })).toThrow("Community search requires global search");
+});
+
+test("only messages between the bounds are read, and none are asked for if nothing lies between", async () => {
+    const { client, invoke } = history(20);
+    expect(await idsOf(client, { minId: 3, maxId: 7 })).toEqual([6, 5, 4]);
+    expect(await idsOf(client, { minId: 3, maxId: 7, reverse: true })).toEqual([4, 5, 6]);
+    invoke.mockClear();
+    for (const reverse of [false, true]) expect(await idsOf(client, { minId: 6, maxId: 7, reverse })).toEqual([]);
+    expect(invoke).not.toHaveBeenCalled();
+});
+
+test("with a limit of 0 only the messages are counted", async () => {
+    const { client, invoke } = history(20);
+    const counted = await client.getMessages(channel, { limit: 0 });
+    expect([counted.length, counted.total, invoke.mock.calls.length]).toEqual([0, 20, 1]);
+});
+
+test("messages asked by their IDs keep their places, missing ones and those of other chats are undefined", async () => {
+    const { client, invoke } = history(20);
+    const chat = new Api.InputPeerUser({ userId: bigInt(9), accessHash: bigInt(1) });
+    const own = new Api.Message({ id: 2, peerId: new Api.PeerUser({ userId: bigInt(9) }), date: 1, message: "own" });
+    const messages = [new Api.MessageEmpty({ id: 1 }), own, post(3)];
+    invoke.mockResolvedValue(new Api.messages.Messages({ messages, topics: [], users: [], chats: [] }) as never);
+    expect(Array.from(await client.getMessages(chat, { ids: [1, 2, 3] }), (message) => message?.id)).toEqual([undefined, 2, undefined]);
+    invoke.mockRejectedValue(Object.assign(new Error(), { errorMessage: "MESSAGE_IDS_EMPTY" }));
+    expect(Array.from(await client.getMessages(channel, { ids: [1, 2] }))).toEqual([undefined, undefined]);
+    await expect(client.getMessages(chat, { ids: [1, 2] })).rejects.toMatchObject({ errorMessage: "MESSAGE_IDS_EMPTY" });
+});

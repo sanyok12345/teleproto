@@ -1,7 +1,6 @@
 import { Api } from "../tl";
-import type { TelegramClient } from "../client/TelegramClient";
 import type { Entity, EntityLike } from "../define";
-import { EventBuilder, EventCommonSender, _intoIdSet } from "./common";
+import { chatPeerOf, EventBuilder, EventCommonSender, fetchUser } from "./common";
 import bigInt = require("big-integer");
 
 export interface UserUpdateInterface {
@@ -27,6 +26,20 @@ type TypingUpdate =
 
 type UserUpdateType = Api.UpdateUserStatus | TypingUpdate;
 
+function isOneOf(value: object | undefined, ...kinds: Function[]): boolean | undefined {
+    return value ? kinds.some((kind) => value instanceof kind) : undefined;
+}
+
+function isUpload(action?: Api.TypeSendMessageAction) {
+    return (
+        action instanceof Api.SendMessageUploadVideoAction ||
+        action instanceof Api.SendMessageUploadAudioAction ||
+        action instanceof Api.SendMessageUploadPhotoAction ||
+        action instanceof Api.SendMessageUploadDocumentAction ||
+        action instanceof Api.SendMessageUploadRoundAction
+    );
+}
+
 /**
  * Occurs whenever a user goes online, starts typing, etc.
  *
@@ -44,45 +57,24 @@ type UserUpdateType = Api.UpdateUserStatus | TypingUpdate;
  */
 export class UserUpdate extends EventBuilder {
     constructor(params: UserUpdateInterface = {}) {
-        super({
-            chats: params.chats,
-            blacklistChats: params.blacklistChats,
-            func: params.func,
-        });
-    }
-
-    async _resolve(client: TelegramClient) {
-        this.chats = await _intoIdSet(client, this.chats);
+        super(params);
     }
 
     build(update: Api.TypeUpdate): UserUpdateEvent | undefined {
-        if (update instanceof Api.UpdateUserStatus) {
-            return new UserUpdateEvent(update);
-        }
-        if (
+        const isAboutUser =
+            update instanceof Api.UpdateUserStatus ||
             update instanceof Api.UpdateUserTyping ||
             update instanceof Api.UpdateChatUserTyping ||
-            update instanceof Api.UpdateChannelUserTyping
-        ) {
-            return new UserUpdateEvent(update);
-        }
-        return undefined;
+            update instanceof Api.UpdateChannelUserTyping;
+        return isAboutUser ? new UserUpdateEvent(update) : undefined;
     }
 
     filter(event: UserUpdateEvent): UserUpdateEvent | undefined {
-        if (this.chats != undefined) {
-            const userId = event.userId?.toString();
-            if (!userId || !this.chats.includes(userId)) {
-                if (!this.blacklistChats) {
-                    return undefined;
-                }
-            } else if (this.blacklistChats) {
-                return undefined;
-            }
+        if (this.chats) {
+            const inside = this.chats.includes(event.userId.toString());
+            if (inside === !!this.blacklistChats) return undefined;
         }
-        if (this.func && !this.func(event)) {
-            return undefined;
-        }
+        if (this.func && !this.func(event)) return undefined;
         return event;
     }
 }
@@ -100,43 +92,14 @@ export class UserUpdateEvent extends EventCommonSender {
     private _chatId?: bigInt.BigInteger;
 
     constructor(update: UserUpdateType) {
-        let chatPeer: Api.TypePeer | undefined;
-        let userId: bigInt.BigInteger;
-
-        if (update instanceof Api.UpdateUserStatus) {
-            userId = update.userId;
-            chatPeer = new Api.PeerUser({ userId: update.userId });
-        } else if (update instanceof Api.UpdateUserTyping) {
-            userId = update.userId;
-            chatPeer = new Api.PeerUser({ userId: update.userId });
-        } else if (update instanceof Api.UpdateChatUserTyping) {
-            userId = update.fromId instanceof Api.PeerUser
-                ? update.fromId.userId
-                : bigInt.zero;
-            chatPeer = new Api.PeerChat({ chatId: update.chatId });
-        } else {
-            // UpdateChannelUserTyping
-            userId = update.fromId instanceof Api.PeerUser
-                ? update.fromId.userId
-                : bigInt.zero;
-            chatPeer = new Api.PeerChannel({ channelId: update.channelId });
-        }
-
-        super({ chatPeer });
-
+        super({ chatPeer: chatPeerOf(update) });
         this.originalUpdate = update;
-        this._userId = userId;
-
-        if (update instanceof Api.UpdateUserStatus) {
-            this._status = update.status;
-        } else {
-            this._action = update.action;
-            if (update instanceof Api.UpdateChatUserTyping) {
-                this._chatId = update.chatId;
-            } else if (update instanceof Api.UpdateChannelUserTyping) {
-                this._chatId = update.channelId;
-            }
-        }
+        if ("userId" in update) this._userId = update.userId;
+        else this._userId = update.fromId instanceof Api.PeerUser ? update.fromId.userId : bigInt.zero;
+        if (update instanceof Api.UpdateUserStatus) this._status = update.status;
+        else this._action = update.action;
+        if (update instanceof Api.UpdateChatUserTyping) this._chatId = update.chatId;
+        if (update instanceof Api.UpdateChannelUserTyping) this._chatId = update.channelId;
     }
 
     /**
@@ -160,23 +123,18 @@ export class UserUpdateEvent extends EventCommonSender {
         return this._action;
     }
 
-
-    // ==================== Status Properties ====================
-
     /**
      * Whether the user is currently online.
      */
     get online(): boolean | undefined {
-        if (!this._status) return undefined;
-        return this._status instanceof Api.UserStatusOnline;
+        return isOneOf(this._status, Api.UserStatusOnline);
     }
 
     /**
      * Whether the user went offline.
      */
     get offline(): boolean | undefined {
-        if (!this._status) return undefined;
-        return this._status instanceof Api.UserStatusOffline;
+        return isOneOf(this._status, Api.UserStatusOffline);
     }
 
     /**
@@ -203,183 +161,126 @@ export class UserUpdateEvent extends EventCommonSender {
      * Whether the user was seen recently.
      */
     get recently(): boolean | undefined {
-        if (!this._status) return undefined;
-        return this._status instanceof Api.UserStatusRecently;
+        return isOneOf(this._status, Api.UserStatusRecently);
     }
 
     /**
      * Whether the user was seen within the last week.
      */
     get withinWeeks(): boolean | undefined {
-        if (!this._status) return undefined;
-        return this._status instanceof Api.UserStatusLastWeek;
+        return isOneOf(this._status, Api.UserStatusLastWeek);
     }
 
     /**
      * Whether the user was seen within the last month.
      */
     get withinMonths(): boolean | undefined {
-        if (!this._status) return undefined;
-        return this._status instanceof Api.UserStatusLastMonth;
+        return isOneOf(this._status, Api.UserStatusLastMonth);
     }
-
-    // ==================== Action Properties ====================
 
     /**
      * Whether the user is typing a message.
      */
     get typing(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageTypingAction;
+        return isOneOf(this._action, Api.SendMessageTypingAction);
     }
 
     /**
      * Whether the user cancelled the action.
      */
     get cancel(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageCancelAction;
+        return isOneOf(this._action, Api.SendMessageCancelAction);
     }
 
     /**
      * Whether the user is recording something (audio, video, or round).
      */
     get recording(): boolean | undefined {
-        if (!this._action) return undefined;
-        return (
-            this._action instanceof Api.SendMessageRecordVideoAction ||
-            this._action instanceof Api.SendMessageRecordAudioAction ||
-            this._action instanceof Api.SendMessageRecordRoundAction
-        );
+        return isOneOf(this._action, Api.SendMessageRecordVideoAction, Api.SendMessageRecordAudioAction, Api.SendMessageRecordRoundAction);
     }
 
     /**
      * Whether the user is uploading something.
      */
     get uploading(): boolean | undefined {
-        if (!this._action) return undefined;
-        return (
-            this._action instanceof Api.SendMessageUploadVideoAction ||
-            this._action instanceof Api.SendMessageUploadAudioAction ||
-            this._action instanceof Api.SendMessageUploadPhotoAction ||
-            this._action instanceof Api.SendMessageUploadDocumentAction ||
-            this._action instanceof Api.SendMessageUploadRoundAction
-        );
+        return this._action ? isUpload(this._action) : undefined;
     }
 
     /**
      * Whether the user is recording or sending audio.
      */
     get audio(): boolean | undefined {
-        if (!this._action) return undefined;
-        return (
-            this._action instanceof Api.SendMessageRecordAudioAction ||
-            this._action instanceof Api.SendMessageUploadAudioAction
-        );
+        return isOneOf(this._action, Api.SendMessageRecordAudioAction, Api.SendMessageUploadAudioAction);
     }
 
     /**
      * Whether the user is recording or sending video.
      */
     get video(): boolean | undefined {
-        if (!this._action) return undefined;
-        return (
-            this._action instanceof Api.SendMessageRecordVideoAction ||
-            this._action instanceof Api.SendMessageUploadVideoAction
-        );
+        return isOneOf(this._action, Api.SendMessageRecordVideoAction, Api.SendMessageUploadVideoAction);
     }
 
     /**
      * Whether the user is recording or sending a round video.
      */
     get round(): boolean | undefined {
-        if (!this._action) return undefined;
-        return (
-            this._action instanceof Api.SendMessageRecordRoundAction ||
-            this._action instanceof Api.SendMessageUploadRoundAction
-        );
+        return isOneOf(this._action, Api.SendMessageRecordRoundAction, Api.SendMessageUploadRoundAction);
     }
 
     /**
      * Whether the user is uploading a photo.
      */
     get photo(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageUploadPhotoAction;
+        return isOneOf(this._action, Api.SendMessageUploadPhotoAction);
     }
 
     /**
      * Whether the user is uploading a document.
      */
     get document(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageUploadDocumentAction;
+        return isOneOf(this._action, Api.SendMessageUploadDocumentAction);
     }
 
     /**
      * Whether the user is sending a geo location.
      */
     get geo(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageGeoLocationAction;
+        return isOneOf(this._action, Api.SendMessageGeoLocationAction);
     }
 
     /**
      * Whether the user is choosing a contact to share.
      */
     get contact(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageChooseContactAction;
+        return isOneOf(this._action, Api.SendMessageChooseContactAction);
     }
 
     /**
      * Whether the user is playing a game.
      */
     get playing(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageGamePlayAction;
+        return isOneOf(this._action, Api.SendMessageGamePlayAction);
     }
 
     /**
      * Whether the user is choosing a sticker.
      */
     get sticker(): boolean | undefined {
-        if (!this._action) return undefined;
-        return this._action instanceof Api.SendMessageChooseStickerAction;
+        return isOneOf(this._action, Api.SendMessageChooseStickerAction);
     }
 
     /**
      * Upload progress (0-100) if uploading, otherwise undefined.
      */
     get uploadProgress(): number | undefined {
-        if (
-            this._action instanceof Api.SendMessageUploadVideoAction ||
-            this._action instanceof Api.SendMessageUploadAudioAction ||
-            this._action instanceof Api.SendMessageUploadPhotoAction ||
-            this._action instanceof Api.SendMessageUploadDocumentAction ||
-            this._action instanceof Api.SendMessageUploadRoundAction
-        ) {
-            return this._action.progress;
-        }
-        return undefined;
+        return isUpload(this._action) ? this._action.progress : undefined;
     }
 
     /**
      * Fetches the User entity for this event.
      */
     async getUser(): Promise<Api.User | undefined> {
-        if (!this._client) return undefined;
-        try {
-            const result = await this._client.getEntity(
-                new Api.PeerUser({ userId: this._userId })
-            );
-            if (result instanceof Api.User) {
-                return result;
-            }
-        } catch {
-            return undefined;
-        }
-        return undefined;
+        return fetchUser(this._client, this._userId);
     }
 
     /**

@@ -1,6 +1,6 @@
 import type { FileLike } from "../../define";
 import { Api } from "../api";
-import { _photoSizeByteCount } from "../../Utils";
+import { _photoSizeByteCount } from "../../media/photoSizes";
 
 export class File {
     private readonly media: FileLike;

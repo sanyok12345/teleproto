@@ -31,27 +31,19 @@ export class SenderGetter extends ChatGetter {
     }
 
     async getSender() {
-        if (
-            this._client &&
-            (!this._sender ||
-                (this._sender instanceof Api.Channel && this._sender.min)) &&
-            (await this.getInputSender())
-        ) {
-            try {
-                this._sender = await this._client.getEntity(this._inputSender!);
-            } catch (e) {
-                await this._refetchSender();
-            }
+        const isKnown = this._sender && !(this._sender instanceof Api.Channel && this._sender.min);
+        if (isKnown || !this._client || !(await this.getInputSender())) return this._sender;
+        try {
+            this._sender = await this._client.getEntity(this._inputSender!);
+        } catch {
+            await this._refetchSender();
         }
-
         return this._sender;
     }
 
     get inputSender() {
         if (!this._inputSender && this._senderId && this._client) {
-            this._inputSender = this._client._entityCache.getMarked(
-                this._senderId.toString()
-            );
+            this._inputSender = this._client._entityCache.getMarked(this._senderId.toString());
         }
         return this._inputSender;
     }
@@ -59,11 +51,9 @@ export class SenderGetter extends ChatGetter {
     async getInputSender() {
         if (!this.inputSender && this._senderId && this._client) {
             try {
-                this._inputSender = await this._client.getInputEntity(
-                    this._senderId
-                );
+                this._inputSender = await this._client.getInputEntity(this._senderId);
                 return this._inputSender;
-            } catch (e) {}
+            } catch {}
             await this._refetchSender();
         }
         return this._inputSender;

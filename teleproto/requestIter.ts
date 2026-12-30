@@ -36,65 +36,40 @@ export class RequestIter implements AsyncIterable<any> {
         this.lastLoad = 0;
     }
 
-    async _init(kwargs: any): Promise<boolean | void> {
-        // for overload
-    }
+    async _init(kwargs: any): Promise<boolean | void> {}
 
     [Symbol.asyncIterator](): AsyncIterator<any, any, undefined> {
         this.buffer = undefined;
         this.index = 0;
         this.lastLoad = 0;
         this.left = this.limit;
-        return {
-            next: async () => {
-                if (this.buffer == undefined) {
-                    this.buffer = [];
-                    if (await this._init(this.kwargs)) {
-                        this.left = Math.min(this.left, this.buffer.length);
-                    }
-                }
-                if (this.left <= 0) {
-                    return {
-                        value: undefined,
-                        done: true,
-                    };
-                }
-                if (this.index == this.buffer.length) {
-                    if (this.waitTime && this.lastLoad) {
-                        const delay = this.waitTime * 1000 - (Date.now() - this.lastLoad);
-                        if (delay > 0) await sleep(delay);
-                    }
-                    this.lastLoad = Date.now();
-                    this.index = 0;
-                    this.buffer = [];
-                    const nextChunk = await this._loadNextChunk();
-                    if (nextChunk === false) {
-                        // we exit;
-                        return {
-                            value: undefined,
-                            done: true,
-                        };
-                    }
-                    if (nextChunk) {
-                        this.left = Math.min(this.left, this.buffer.length);
-                    }
-                }
+        return { next: () => this.nextItem() };
+    }
 
-                if (!this.buffer || !this.buffer.length) {
-                    return {
-                        value: undefined,
-                        done: true,
-                    };
-                }
-                const result = this.buffer[this.index];
-                this.left -= 1;
-                this.index += 1;
-                return {
-                    value: result,
-                    done: false,
-                };
-            },
-        };
+    private async nextItem(): Promise<IteratorResult<any, undefined>> {
+        if (this.buffer == undefined) {
+            this.buffer = [];
+            if (await this._init(this.kwargs)) this.left = Math.min(this.left, this.buffer.length);
+        }
+        if (this.left <= 0) return { value: undefined, done: true };
+        if (this.index === this.buffer.length) {
+            const pause = this.pauseBeforeChunk();
+            if (pause > 0) await sleep(pause);
+            this.lastLoad = Date.now();
+            this.index = 0;
+            this.buffer = [];
+            const answer = await this._loadNextChunk();
+            if (answer === false) return { value: undefined, done: true };
+            if (answer) this.left = Math.min(this.left, this.buffer.length);
+        }
+        if (!this.buffer?.length) return { value: undefined, done: true };
+        this.left -= 1;
+        return { value: this.buffer[this.index++], done: false };
+    }
+
+    private pauseBeforeChunk(): number {
+        if (!this.waitTime || !this.lastLoad) return 0;
+        return this.waitTime * 1000 - (Date.now() - this.lastLoad);
     }
 
     async collect() {

@@ -3,59 +3,27 @@ import { SenderGetter } from "./senderGetter";
 import { Api } from "../api";
 import type { TelegramClient } from "../../client/TelegramClient";
 import type { Entity } from "../../define";
-import {
-    _EntityType,
-    _entityType,
-    returnBigInt,
-} from "../../Helpers";
-import { _getEntityPair, getPeerId } from "../../Utils";
+import { _EntityType, _entityType, returnBigInt } from "../../Helpers";
+import { _getEntityPair } from "../../peers/inputPeers";
+import { getPeerId } from "../../peers/peerIds";
 
 export class Forward extends SenderGetter {
     private originalFwd: Api.MessageFwdHeader;
 
-    constructor(
-        client: TelegramClient,
-        original: Api.MessageFwdHeader,
-        entities: Map<string, Entity>
-    ) {
+    constructor(client: TelegramClient, original: Api.MessageFwdHeader, entities: Map<string, Entity>) {
         super();
-        // contains info for the original header sent by telegram.
         this.originalFwd = original;
-
-        let senderId = undefined;
-        let sender = undefined;
-        let inputSender = undefined;
-        let peer = undefined;
-        let chat = undefined;
-        let inputChat = undefined;
-        if (original.fromId) {
-            const ty = _entityType(original.fromId);
-            if (ty === _EntityType.USER) {
-                senderId = getPeerId(original.fromId);
-                [sender, inputSender] = _getEntityPair(
-                    senderId,
-                    entities,
-                    client._entityCache
-                );
-            } else if (ty === _EntityType.CHANNEL || ty === _EntityType.CHAT) {
-                peer = original.fromId;
-                [chat, inputChat] = _getEntityPair(
-                    getPeerId(peer),
-                    entities,
-                    client._entityCache
-                );
-            }
+        const fromId = original.fromId ?? undefined;
+        const isFromUser = !!fromId && _entityType(fromId) === _EntityType.USER;
+        const markedId = fromId && getPeerId(fromId);
+        const [entity, inputEntity] = markedId ? _getEntityPair(markedId, entities, client._entityCache) : [];
+        if (isFromUser) {
+            ChatGetter.initChatClass(this, {});
+            SenderGetter.initSenderClass(this, { senderId: returnBigInt(markedId!), sender: entity, inputSender: inputEntity });
+        } else {
+            ChatGetter.initChatClass(this, { chatPeer: fromId, chat: entity, inputChat: inputEntity });
+            SenderGetter.initSenderClass(this, {});
         }
-        ChatGetter.initChatClass(this, {
-            chatPeer: peer,
-            chat: chat,
-            inputChat: inputChat,
-        });
-        SenderGetter.initSenderClass(this, {
-            senderId: senderId ? returnBigInt(senderId) : undefined,
-            sender: sender,
-            inputSender: inputSender,
-        });
         this._client = client;
     }
 }

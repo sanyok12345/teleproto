@@ -1,4 +1,4 @@
-import { TLMessage } from "./TLMessage";
+import { TLMessage, readBody } from "./TLMessage";
 import type { Reader } from "../binary/Reader";
 
 export class MessageContainer {
@@ -18,8 +18,7 @@ export class MessageContainer {
             const msgId = reader.readLong();
             const seqNo = reader.readInt();
             const length = reader.readInt();
-            const obj = reader.readMessageBody(length);
-            messages[i] = new TLMessage(msgId, seqNo, obj);
+            messages[i] = new TLMessage(msgId, seqNo, readBody(reader, length));
         }
         return new MessageContainer(messages);
     }

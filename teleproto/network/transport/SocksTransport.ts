@@ -20,7 +20,8 @@ export interface SocksTransportOptions {
 export async function openSocksTunnel(
     options: SocksTransportOptions,
     ip: string,
-    port: number
+    port: number,
+    signal?: AbortSignal
 ): Promise<{ socket: net.Socket }> {
     try {
         const socket = await net.socksConnect({
@@ -31,6 +32,7 @@ export async function openSocksTunnel(
             password: options.password,
             timeoutMs: (options.timeout || 5) * 1000,
             destination: { host: ip, port },
+            signal,
         });
         return { socket };
     } catch (error) {
@@ -52,8 +54,8 @@ export class SocksTransport extends Transport {
     resolve(connection?: typeof Connection): ResolvedTransport {
         const options = this.options;
         class SocksSocket extends NetSocket {
-            protected openTunnel(port: number, ip: string) {
-                return openSocksTunnel(options, ip, port);
+            protected openTunnel(port: number, ip: string, signal?: AbortSignal) {
+                return openSocksTunnel(options, ip, port, signal);
             }
         }
         return {

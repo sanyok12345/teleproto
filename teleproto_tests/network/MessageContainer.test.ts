@@ -7,6 +7,7 @@ import { Writer } from "../../teleproto/tl/binary/Writer";
 import { PlainSender } from "../../teleproto/network/mtproto/PlainSender";
 import type { Connection } from "../../teleproto/network/connection/Connection";
 import { Logger } from "../../teleproto/extensions/Logger";
+import { TypeNotFoundError } from "../../teleproto/errors";
 
 function rpc(data: Buffer) {
     const writer = new Writer();
@@ -54,9 +55,12 @@ test("decodes compressed replies and RPC errors independently", () => {
     expect(failed.error?.errorMessage).toBe("BAD_REQUEST");
 });
 
-test("a truncated object cannot consume fields from the next message", () => {
-    const input = container([pong.subarray(0, 4), pong]);
-    expect(() => new Reader(input).tgReadObject()).toThrow(/No more data/);
+test("a message that cannot be read does not harm the others", () => {
+    const unknown = Buffer.from("78563412", "hex");
+    const messages = (new Reader(container([pong.subarray(0, 4), unknown, pong])).tgReadObject() as MessageContainer).messages;
+    expect(messages[0].obj).toMatchObject({ message: expect.stringMatching(/No more data/) });
+    expect(messages[1].obj).toBeInstanceOf(TypeNotFoundError);
+    expect(messages[2].obj).toBeInstanceOf(Api.Pong);
 });
 
 test.each([-1, 0, 3, 5, 24])("rejects invalid inner length %i", (length) => {

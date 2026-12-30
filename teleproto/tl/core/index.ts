@@ -3,7 +3,7 @@ import { MessageContainer } from "./MessageContainer";
 import { RPCResult } from "./RPCResult";
 import type { Reader } from "../binary/Reader";
 
-export { TLMessage } from "./TLMessage";
+export { TLMessage, readBody } from "./TLMessage";
 export { RPCResult, MessageContainer, GZIPPacked };
 
 export const coreObjects = new Map<number, { fromReader(reader: Reader): unknown }>([

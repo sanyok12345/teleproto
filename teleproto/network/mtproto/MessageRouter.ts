@@ -32,13 +32,22 @@ export interface RouterHost {
     requireInit(): void;
     initAnswered(): void;
     authLost(error: RPCError): void;
-    tempKeyRejected(): void;
+    tempKeyRejected(): boolean;
     stateInfo(reqMsgId: bigInt.BigInteger, info: Buffer): void;
     update(update: Api.TypeUpdates): void;
+    unreadable(error: Error): void;
 }
 
 function isUpdates(body: unknown): body is Api.TypeUpdates {
     return (body as { SUBCLASS_OF_ID?: number } | undefined)?.SUBCLASS_OF_ID === UPDATES_ID;
+}
+
+function unpack({ data }: GZIPPacked): unknown {
+    try {
+        return new Reader(data).tgReadObject();
+    } catch (error) {
+        return error;
+    }
 }
 
 export class MessageRouter {
@@ -47,12 +56,14 @@ export class MessageRouter {
     constructor(private readonly host: RouterHost) {}
 
     route(message: TLMessage): void {
-        this.host.ack(message.msgId);
+        if (message.seqNo & 1) this.host.ack(message.msgId);
         const body = message.obj;
-        if (body instanceof MessageContainer) {
+        if (body instanceof Error) {
+            this.host.unreadable(body);
+        } else if (body instanceof MessageContainer) {
             for (const inner of body.messages) this.route(inner);
         } else if (body instanceof GZIPPacked) {
-            this.route(new TLMessage(message.msgId, 0, new Reader(body.data).tgReadObject()));
+            this.route(new TLMessage(message.msgId, 0, unpack(body)));
         } else if (body instanceof RPCResult) {
             this.rpcResult(body);
         } else if (body instanceof Api.Pong) {
@@ -89,7 +100,7 @@ export class MessageRouter {
         } else if (body instanceof Api.MsgsAllInfo) {
             return;
         } else if (isUpdates(body)) {
-            this.host.update(body);
+            if (this.host.state.isNewUpdate(message.msgId)) this.host.update(body);
         } else {
             this.host.log.warn(`Ignoring unexpected ${(body as { className?: string })?.className ?? typeof body}`);
         }
@@ -108,9 +119,8 @@ export class MessageRouter {
                 this.host.requeue([state]);
                 return;
             }
-            if (error.errorMessage === "AUTH_KEY_PERM_EMPTY") {
+            if (error.errorMessage === "AUTH_KEY_PERM_EMPTY" && this.host.tempKeyRejected()) {
                 this.host.requeue([state]);
-                this.host.tempKeyRejected();
                 return;
             }
             if (state.initWrapped && error.code !== 401) this.host.initAnswered();

@@ -1,8 +1,7 @@
 import { TelegramBaseClient, TelegramClientParams } from "./TelegramBaseClient";
 import * as events from "../events";
-import type { DcAddress } from "../network/dc/DcAddressBook";
+import { DC_PORT, type DcAddress } from "../network/dc/DcAddressBook";
 
-import type { Connection } from "../network/connection/Connection";
 import * as authMethods from "./methods/auth";
 import * as botMethods from "./methods/bots";
 import * as buttonsMethods from "./methods/buttons";
@@ -70,6 +69,8 @@ export class TelegramClient<
     S extends Session = Session
 > extends TelegramBaseClient<S> {
     private _connectTask?: Promise<boolean>;
+    private _reconnectProbe?: Promise<unknown>;
+    private _stops = 0;
     /**
      * The update pipeline: middleware, typed subscriptions and live
      * subscriptions to chats. See {@link ClientUpdates}.
@@ -3313,19 +3314,31 @@ export class TelegramClient<
 
     //endregion
     /** @hidden */
-    private _nextMainConnection(): Connection {
-        const address = this._addresses.next(this.session.dcId, this.session.serverAddress);
-        if (address.ipAddress !== this.session.serverAddress) {
-            this._log.info(`Switching dc ${address.id} to ${address.ipAddress}:${address.port}`);
-            this.session.setDC(address.id, address.ipAddress, address.port);
+    private _savedAddress(): DcAddress {
+        const { dcId, serverAddress, port } = this.session;
+        return { id: dcId, ipAddress: serverAddress, port: port || DC_PORT };
+    }
+
+    /** @hidden */
+    private _saveMainAddress(): boolean {
+        const saved = this._savedAddress();
+        const { id, ipAddress, port } = this._sender?.address ?? saved;
+        if (id !== saved.id || (ipAddress === saved.ipAddress && port === saved.port)) return false;
+        this._log.info(`Switching dc ${id} to ${ipAddress}:${port}`);
+        try {
+            this.session.setDC(id, ipAddress, port);
+        } catch (error) {
+            this._log.warn(`Failed to save the address of dc ${id}: ${error}`);
         }
-        return this._createConnection(address);
+        return true;
     }
 
     async _handleReconnect() {
         this._log.info("Handling reconnect!");
+        this._reconnectProbe ??= this.getMe().finally(() => (this._reconnectProbe = undefined));
         try {
-            await this.getMe();
+            await this._reconnectProbe;
+            this._saveMainAddress();
         } catch (e) {
             if (this._sender?.userDisconnected) {
                 this._log.debug(
@@ -3361,6 +3374,7 @@ export class TelegramClient<
 
     connect(): Promise<boolean> {
         if (this._destroyed) return Promise.reject(new Error("Cannot connect a destroyed client"));
+        this._needConnection();
         if (this._connectTask) return this._connectTask;
         const task = this._connectOnce();
         this._connectTask = task;
@@ -3370,9 +3384,20 @@ export class TelegramClient<
         return task;
     }
 
+    async _disconnect() {
+        this._stops++;
+        this._connectTask = undefined;
+        await super._disconnect();
+    }
+
     private async _connectOnce(): Promise<boolean> {
+        const stops = this._stops;
         await this._initSession();
         if (this._destroyed) throw new Error("Cannot connect a destroyed client");
+        if (stops !== this._stops) {
+            if (this._connectTask) return this._connectTask;
+            if (!this.connected) throw new Error("Connection attempt cancelled");
+        }
         const hasSessionKey = Boolean(this.session.getAuthKey(this.session.dcId)?.getKey());
         if (!this._sender) {
             const dcId = this.session.dcId;
@@ -3395,24 +3420,26 @@ export class TelegramClient<
                 authKeyCallback: this._authKeyCallback.bind(this),
                 updateCallback: (_client, update) => this.updateManager.receive(update),
                 autoReconnectCallback: this._handleReconnect.bind(this),
-                nextConnection: this._nextMainConnection.bind(this),
+                nextConnection: (failed) =>
+                    this._createConnection(this._addresses.next(dcId, failed.ip, failed.port, this._savedAddress())),
                 lifecycleCallback: this._handleConnectionLifecycle.bind(this),
             });
         }
         const sender = this._sender;
-        if (sender.isConnected()) {
+        if (sender.isConnected() && this._connectedDeferred.isResolved) {
             this._updateLoop.start();
             return false;
         }
-        await sender.connect(
-            this._createConnection({ id: this.session.dcId, ipAddress: this.session.serverAddress, port: this.session.port || 443 })
-        );
-        if (this._destroyed || sender.userDisconnected) throw new Error("Connection attempt cancelled");
-        this._log.info(`Connected to dc ${this.session.dcId} with layer ${LAYER}`);
+        if (!sender.isConnected()) {
+            await sender.connect(this._createConnection(this._savedAddress()));
+            if (this._destroyed || sender.userDisconnected) throw new Error("Connection attempt cancelled");
+            this._log.info(`Connected to dc ${this.session.dcId} with layer ${LAYER}`);
+        }
         this.session.setAuthKey(sender.authKey);
         await this.session.save();
         const config = await sender.send(new Api.help.GetConfig());
         if (config instanceof Api.Config) this._setConfig(config);
+        if (this._saveMainAddress()) await this.session.save();
         this._updateLoop.start(hasSessionKey);
         this._connectedDeferred.resolve();
         return true;

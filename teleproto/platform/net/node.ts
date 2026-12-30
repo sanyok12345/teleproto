@@ -24,6 +24,7 @@ export function httpConnect(options: HttpConnectOptions): Promise<HttpConnectRes
         path: options.target,
         headers: options.headers,
         agent: false,
+        signal: options.signal,
     });
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => request.destroy(options.timeoutError()), options.timeoutMs);
@@ -39,8 +40,8 @@ export function httpConnect(options: HttpConnectOptions): Promise<HttpConnectRes
     });
 }
 
-export async function socksConnect(options: SocksConnectOptions): Promise<Socket> {
-    const info = await SocksClient.createConnection({
+export async function socksConnect({ signal, ...options }: SocksConnectOptions): Promise<Socket> {
+    const client = new SocksClient({
         proxy: {
             host: options.host,
             port: options.port,
@@ -52,5 +53,15 @@ export async function socksConnect(options: SocksConnectOptions): Promise<Socket
         timeout: options.timeoutMs,
         destination: options.destination,
     });
-    return info.socket;
+    const cancel = () => client["socket"]?.destroy();
+    try {
+        return await new Promise<Socket>((resolve, reject) => {
+            client.once("established", ({ socket }) => resolve(socket));
+            client.once("error", reject);
+            client.connect();
+            signal?.addEventListener("abort", cancel, { once: true });
+        });
+    } finally {
+        signal?.removeEventListener("abort", cancel);
+    }
 }

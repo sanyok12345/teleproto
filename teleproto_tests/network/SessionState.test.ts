@@ -5,6 +5,8 @@ import { AuthKey } from "../../teleproto/crypto/AuthKey";
 import { IGE } from "../../teleproto/crypto/IGE";
 import { Logger } from "../../teleproto/extensions/Logger";
 import { DuplicateMessageError, InvalidAuthKeyError, SessionState } from "../../teleproto/network/mtproto/SessionState";
+import { readHashed } from "../../teleproto/network/mtproto/authKeyExchange";
+import { Api } from "../../teleproto";
 import { RPCResult } from "../../teleproto/tl/core";
 
 const key = Buffer.alloc(256, 42);
@@ -76,4 +78,21 @@ test("client message IDs advance in steps of four when the clock stalls or goes 
     expect([false, true, false, false, true].map((content) => state.nextSeqNo(content))).toEqual([0, 1, 2, 2, 3]);
     state.reset();
     expect(state.nextSeqNo(true)).toBe(1);
+});
+
+test("an update is new once, whatever message it comes in", () => {
+    const state = session();
+    const id = bigInt(5);
+    expect([state.isNewUpdate(id), state.isNewUpdate(id), state.isNewUpdate(bigInt(1))]).toEqual([true, false, true]);
+    state.reset();
+    expect(state.isNewUpdate(id)).toBe(true);
+});
+
+test("the answer of a key exchange has to match its hash", async () => {
+    const pong = new Api.Pong({ msgId: bigInt(1), pingId: bigInt(2) }).getBytes();
+    const answer = (hash: Buffer, padding: number) => Buffer.concat([hash, pong, Buffer.alloc(padding)]);
+    const right = createHash("sha1").update(pong).digest();
+    expect(await readHashed(answer(right, 15))).toBeInstanceOf(Api.Pong);
+    await expect(readHashed(answer(Buffer.alloc(20), 0))).rejects.toThrow("Invalid hash");
+    await expect(readHashed(answer(right, 16))).rejects.toThrow("Invalid hash");
 });

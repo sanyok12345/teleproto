@@ -22,6 +22,7 @@ import { DcStateRegistry } from "../network/dc/DcState";
 import { SessionPool } from "../network/dc/SessionPool";
 import type { SessionLease } from "../network/dc/SessionPool";
 import { DC_PORT, DcAddressBook, isTestDcAddress, type DcAddress } from "../network/dc/DcAddressBook";
+import { serverDcId } from "../network/dc/dcId";
 import { FileTransfers, type TransferBalance } from "./files/FileTransfers";
 import { LAYER } from "../tl/runtime/Registry";
 import { LogLevel } from "../extensions/Logger";
@@ -38,6 +39,7 @@ import { MTProxyTransport } from "../network/transport/MTProxyTransport";
 import { WebProxyTransport, type WebProxyOptions } from "../network/transport/WebProxyTransport";
 
 const SESSION_IDLE_TIMEOUT_MS = 300_000;
+const CDN_KEYS_PAUSE_MS = 60_000;
 const SESSION_STARTUP_DELAY_MS = 800;
 
 type LifecycleEvent = "connecting" | "connect" | "disconnect" | "reconnecting" | "reconnect" | "destroy";
@@ -440,6 +442,9 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     /** @hidden */
     public _keepAliveInterval?: number;
     _connectedDeferred: Deferred<void>;
+    private _connectionNeeded?: Deferred<void>;
+    private _keyCheck?: MTProtoSender;
+    private _cdnKeysReloadedAt = 0;
     /** Centralised pts/qts/seq tracker and gap recovery driver. */
     public updateManager!: UpdateManager;
     /** @hidden */
@@ -707,6 +712,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     }
 
     async disconnect() {
+        clearTimeout(this._configTimer);
         await this._disconnect();
         this._files.reset();
         await this._network.purge();
@@ -733,7 +739,18 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
 
     async _disconnect() {
         this._updateLoop.stop();
-        await this._sender?.disconnect();
+        await Promise.all([this._sender?.disconnect(), this._keyCheck?.disconnect()]);
+    }
+
+    /** @hidden */
+    _needConnection(): void {
+        this._connectionNeeded?.resolve();
+    }
+
+    /** @hidden */
+    async _reportFailedConnection(error: Error): Promise<void> {
+        this._connectionNeeded = new Deferred();
+        await Promise.race([this._errorHandler?.(error), this._connectionNeeded.promise]);
     }
 
     /**
@@ -743,7 +760,6 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     destroy(): Promise<void> {
         if (this._destroyTask) return this._destroyTask;
         this._destroyed = true;
-        clearTimeout(this._configTimer);
         this._updateDispatcher.clear();
         this._destroyTask = (async () => {
             await this.disconnect();
@@ -781,7 +797,9 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     _ensureCdnKeys(): Promise<void> {
         this._cdnKeysTask ??= this.invoke(new Api.help.GetCdnConfig())
             .then(async (config) => {
-                for (const key of config.publicKeys) await addServerKey(key.publicKey);
+                for (const { dcId, publicKey } of config.publicKeys) {
+                    await addServerKey(publicKey, (this._dcenters.get(dcId).cdnKeys ??= new Map()));
+                }
             })
             .catch((error) => {
                 this._cdnKeysTask = undefined;
@@ -791,17 +809,30 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     }
 
     /** @hidden */
+    _reloadCdnKeys(): void {
+        if (Date.now() - this._cdnKeysReloadedAt < CDN_KEYS_PAUSE_MS) return;
+        this._cdnKeysReloadedAt = Date.now();
+        this._cdnKeysTask = undefined;
+        this._ensureCdnKeys().catch((error) => this._log.debug(`help.getCdnConfig failed: ${error}`));
+    }
+
+    /** @hidden */
     async _connectSender(sender: MTProtoSender, dcId: number, connection?: Connection, mediaCluster = false) {
+        const connect = (to: Connection) => {
+            if (sender.userDisconnected) throw new Error("Connection attempt cancelled");
+            return sender.connect(to);
+        };
+        const media = mediaCluster && !!sender.authKey.getKey();
         try {
             if (!connection && this._addresses.isCdn(dcId)) {
                 await this._ensureCdnKeys();
                 const address = this._addresses.cdn(dcId);
                 if (!address) throw new Error(`No address for CDN dc ${dcId}`);
-                await sender.connect(this._createConnection(address));
+                await connect(this._createConnection(address));
                 return sender;
             }
-            connection ??= this._createConnection(await this.getDC(dcId, mediaCluster && !!sender.authKey.getKey()));
-            await sender.connect(connection);
+            connection ??= this._createConnection(await this.getDC(dcId, media));
+            await connect(connection);
             if (dcId !== this.session.dcId) {
                 await this._dcenters.get(dcId).authorize(async () => {
                     this._log.info(`Exporting authorization for data center ${dcId}`);
@@ -812,7 +843,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             return sender;
         } catch (error) {
             if ((error as { errorMessage?: string }).errorMessage === "DC_ID_INVALID") return sender;
-            this._addresses.fail(dcId, mediaCluster);
+            this._addresses.fail(dcId, media);
             await sender.disconnect().catch(() => {});
             throw error;
         }
@@ -832,13 +863,14 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             securityChecks: this._securityChecks,
             tempBinding: {
                 permAuthKey,
-                dcParam: this._testServers ? dcId + 10000 : dcId,
+                dcParam: serverDcId(dcId, this._testServers),
                 expiresIn: 3600,
                 onFailed: (error) => {
                     failure = error;
                 },
             },
         });
+        this._keyCheck = sender;
         try {
             await sender.connect(template.clone());
             return failure === undefined ? true : undefined;
@@ -846,6 +878,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             const message = ((failure ?? error) as { errorMessage?: string }).errorMessage;
             return message === "ENCRYPTED_MESSAGE_INVALID" ? false : undefined;
         } finally {
+            this._keyCheck = undefined;
             await sender.disconnect().catch(() => {});
         }
     }
@@ -871,15 +904,20 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     }
 
     /** @hidden */
-    _buildInitConnection(query: Api.AnyRequest): Api.InitConnection {
+    _buildInitConnection(query: Api.AnyRequest, dcId = this.session.dcId): Api.InitConnection {
         const init = this._initRequest;
+        const { apiId, appVersion, systemLangCode } = init;
+        if (this._addresses.isCdn(dcId)) {
+            const unknown = { deviceModel: "n/a", systemVersion: "n/a", langPack: "", langCode: "" };
+            return new Api.InitConnection({ apiId, appVersion, systemLangCode, ...unknown, query });
+        }
         const sendLang = !!init.langPack && !init.langCode.startsWith("X");
         return new Api.InitConnection({
-            apiId: init.apiId,
+            apiId,
             deviceModel: init.deviceModel,
             systemVersion: init.systemVersion,
-            appVersion: init.appVersion,
-            systemLangCode: init.systemLangCode,
+            appVersion,
+            systemLangCode,
             langPack: sendLang ? init.langPack : "",
             langCode: sendLang ? init.langCode || "en" : "",
             proxy: init.proxy,
@@ -898,7 +936,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
 
     private _scheduleConfigReload(seconds: number) {
         clearTimeout(this._configTimer);
-        if (this._destroyed) return;
+        if (this._destroyed || this._sender?.userDisconnected) return;
         this._configTimer = setTimeout(() => void this._reloadConfig(), seconds * 1000);
         this._configTimer.unref?.();
     }
@@ -909,9 +947,15 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         try {
             this._setConfig(await this.invoke(new Api.help.GetConfig()));
         } catch (error) {
-            this._log.warn(`help.getConfig failed, retrying in 60s: ${error}`);
-            this._scheduleConfigReload(60);
+            this._postponeConfig(error);
         }
+    }
+
+    /** @hidden */
+    _postponeConfig(error: unknown): void {
+        if (this._sender?.userDisconnected) return;
+        this._log.warn(`help.getConfig failed, retrying in 60s: ${error}`);
+        this._scheduleConfigReload(60);
     }
 
     /** @hidden */
@@ -921,7 +965,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         authKey?: AuthKey,
         autoReconnect = true,
         tempBinding?: SenderTempBinding,
-        media = false
+        nextAddress?: (error: unknown) => DcAddress
     ): MTProtoSender {
         const dc = this._dcenters.get(dcId);
         return new MTProtoSender(authKey ?? this.session.getAuthKey(dcId), {
@@ -937,7 +981,10 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             authKeyCallback: this._authKeyCallback.bind(this),
             onConnectionBreak: onBreak,
             dcenter: dc,
-            throttle: media ? dc.mediaThrottle : dc.throttle,
+            nextConnection: nextAddress && ((failed, error) => {
+                this._addresses.countFailure({ ipAddress: failed.ip, port: failed.port });
+                return this._createConnection(nextAddress(error));
+            }),
             tempBinding,
         });
     }

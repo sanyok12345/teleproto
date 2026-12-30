@@ -3,9 +3,10 @@ import { AuthKey } from "../../crypto/AuthKey";
 import type { TelegramBaseClient } from "../../client/TelegramBaseClient";
 import { tempKeyLifetime } from "../mtproto/tempKeyBinding";
 import type { ConnectionBreakReason, Session } from "../session/Session";
+import { UnknownServerKeyError } from "../mtproto/authKeyExchange";
 import type { DcState } from "./DcState";
 import { SessionSlot } from "./SessionSlot";
-import { bareDcId, isDownloadDcId, isDownloadSmallDcId, isMediaDcId, type ShiftedDcId } from "./dcId";
+import { bareDcId, isDownloadDcId, isDownloadSmallDcId, isMediaDcId, serverDcId, type ShiftedDcId } from "./dcId";
 
 export interface NetworkOptions {
     idleTimeoutMs: number;
@@ -85,6 +86,7 @@ export class SessionPool {
         const slot: SessionSlot = new SessionSlot({
             dcId,
             idleTimeoutMs: this.opts.idleTimeoutMs,
+            isClientStopped: () => !!this.client._sender?.userDisconnected,
             connect: () => {
                 if (this.hasKey(dc)) return this.start(shiftedDcId, slot, dc);
                 const previous = this.keyCreation.get(dcId) ?? Promise.resolve();
@@ -105,6 +107,7 @@ export class SessionPool {
         const last = this.lastStartAt.get(shiftedDcId) ?? 0;
         const wait = gap - (Date.now() - last);
         if (gap > 0 && last > 0 && wait > 0) await timers.sleep(wait);
+        if (slot.state === "dead") throw new Error("Connection attempt cancelled");
         try {
             const dcId = dc.dcId;
             const sessionKey = this.client.session.getAuthKey(dcId)?.getKey();
@@ -124,7 +127,7 @@ export class SessionPool {
                 pfs
                     ? {
                         permAuthKey: dc.authKey,
-                        dcParam: -(dcId + (this.client._testServers ? 10000 : 0)),
+                        dcParam: serverDcId(dcId, this.client._testServers, mediaCluster),
                         expiresIn: tempKeyLifetime(),
                         onFailed: (error: unknown) => {
                             dc.pfsFailed = true;
@@ -135,9 +138,18 @@ export class SessionPool {
                         },
                     }
                     : undefined,
-                media
+                (error) => {
+                    if (error instanceof UnknownServerKeyError) this.client._reloadCdnKeys();
+                    const addresses = this.client._addresses;
+                    return addresses.cdn(dcId) ?? addresses.resolve(dcId, mediaCluster && !!dc.authKey.getKey());
+                }
             );
-            return await this.client._connectSender(session, dcId, undefined, mediaCluster);
+            const offDeath = slot.onDeath(() => void session.disconnect());
+            try {
+                return await this.client._connectSender(session, dcId, undefined, mediaCluster);
+            } finally {
+                offDeath();
+            }
         } finally {
             this.lastStartAt.set(shiftedDcId, Date.now());
         }
@@ -148,7 +160,11 @@ export class SessionPool {
         if (reason !== "disconnected") dc.unauthorize();
         if (reason === "auth-broken" && dc.dcId !== this.client.session.dcId) {
             dc.authKey.setKey(undefined).catch(() => { });
-            this.client.session.setAuthKey(undefined, dc.dcId);
+            try {
+                this.client.session.setAuthKey(undefined, dc.dcId);
+            } catch (error) {
+                this.client._log.warn(`Failed to remove the key of dc ${dc.dcId} from the session: ${error}`);
+            }
         }
         slot.markDead(reason === "disconnected" ? "disconnected" : "auth-broken").catch(() => { });
     }

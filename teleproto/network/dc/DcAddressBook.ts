@@ -63,6 +63,8 @@ export interface DcAddressBookOptions {
     ipv6: () => boolean;
 }
 
+type Endpoint = Pick<DcAddress, "ipAddress" | "port">;
+
 export class DcAddressBook {
     private options: Api.TypeDcOption[] = [];
     private readonly failures = new Map<string, number>();
@@ -100,7 +102,7 @@ export class DcAddressBook {
         if (media && candidates.some((option) => option.mediaOnly)) candidates = candidates.filter((option) => option.mediaOnly);
         if (this.env.proxied && candidates.some((option) => option.static)) candidates = candidates.filter((option) => option.static);
         if (!candidates.length) return undefined;
-        const chosen = candidates[this.failureCount(dcId, media) % candidates.length];
+        const chosen = this.leastFailed(candidates);
         return { id: chosen.id, ipAddress: chosen.ipAddress, port: chosen.port || DC_PORT, mediaOnly: !!chosen.mediaOnly };
     }
 
@@ -114,7 +116,7 @@ export class DcAddressBook {
             .filter((option) => option.id === dcId && option.cdn)
             .sort((a, b) => Number(!!a.ipv6 !== ipv6) - Number(!!b.ipv6 !== ipv6));
         if (!candidates.length) return undefined;
-        const chosen = candidates[this.failureCount(dcId, false) % candidates.length];
+        const chosen = this.leastFailed(candidates);
         return { id: chosen.id, ipAddress: chosen.ipAddress, port: chosen.port || DC_PORT };
     }
 
@@ -124,25 +126,30 @@ export class DcAddressBook {
         return address;
     }
 
-    next(dcId: number, current: string): DcAddress {
-        const failures = this.fail(dcId, false);
-        const fromConfig = this.lookup(dcId, false);
-        if (fromConfig || this.env.webSocket) return fromConfig ?? this.resolve(dcId);
-        const ipv6 = this.env.ipv6();
-        const seeds = [current, this.seed(dcId, ipv6)?.ipAddress].filter(
-            (ip, index, all): ip is string => !!ip && all.indexOf(ip) === index
-        );
-        return { id: dcId, ipAddress: seeds[failures % seeds.length], port: DC_PORT };
+    next(dcId: number, failed: string, port = DC_PORT, saved: DcAddress = { id: dcId, ipAddress: failed, port }): DcAddress {
+        this.countFailure({ ipAddress: failed, port });
+        if (this.env.webSocket) return this.resolve(dcId);
+        const known = this.lookup(dcId);
+        const others = known ? [known] : [this.seed(dcId), this.seed(dcId, false)];
+        return this.leastFailed([saved, ...others].filter((address): address is DcAddress => !!address?.ipAddress));
     }
 
     fail(dcId: number, media: boolean): number {
-        const key = `${dcId}:${media}`;
-        const failures = (this.failures.get(key) ?? 0) + 1;
-        this.failures.set(key, failures);
+        const address = this.cdn(dcId) ?? this.lookup(dcId, media) ?? this.seed(dcId);
+        return address ? this.countFailure(address) : 0;
+    }
+
+    countFailure(address: Endpoint): number {
+        const failures = this.failuresOf(address) + 1;
+        this.failures.set(`${address.ipAddress}:${address.port || DC_PORT}`, failures);
         return failures;
     }
 
-    private failureCount(dcId: number, media: boolean) {
-        return this.failures.get(`${dcId}:${media}`) ?? 0;
+    private failuresOf({ ipAddress, port }: Endpoint): number {
+        return this.failures.get(`${ipAddress}:${port || DC_PORT}`) ?? 0;
+    }
+
+    private leastFailed<T extends Endpoint>(addresses: T[]): T {
+        return addresses.reduce((best, address) => (this.failuresOf(address) < this.failuresOf(best) ? address : best));
     }
 }

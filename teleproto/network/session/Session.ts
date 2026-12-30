@@ -5,9 +5,12 @@ import { Api } from "../../tl";
 import { LAYER } from "../../tl/runtime/Registry";
 import type { Logger } from "../../extensions/Logger";
 import Deferred from "../../extensions/Deferred";
+import { withTimeout } from "../../extensions/withTimeout";
 import { ProxyRejectedError, RPCError, TypeNotFoundError } from "../../errors";
 import type { TelegramClient } from "../../client/TelegramClient";
 import type { Connection } from "../connection/Connection";
+import type { DcAddress } from "../dc/DcAddressBook";
+import { serverDcId } from "../dc/dcId";
 import type { DcState } from "../dc/DcState";
 import { doAuthentication } from "../mtproto/authKeyExchange";
 import { PlainSender } from "../mtproto/PlainSender";
@@ -33,6 +36,11 @@ const STUCK_QUERY_S = 60;
 const MAX_IDS_PER_MESSAGE = 8192;
 const TEMP_KEY_REFRESH_MARGIN_S = 3600;
 const THROTTLE_HOLD_MS = 90_000;
+const MAX_PROXY_REFUSALS = 5;
+const KEY_PATIENCE_MS = 60_000;
+const FIRST_REPLY_MS = 2_500;
+const MAX_FIRST_REPLY_MS = 10_000;
+const MAX_PAUSE_S = 16;
 
 export type ConnectionBreakReason = "disconnected" | "rekey" | "auth-broken";
 
@@ -60,7 +68,7 @@ export interface SessionOptions {
     dcenter?: DcState;
     tempBinding?: SenderTempBinding;
     throttle?: ConnectThrottle;
-    nextConnection?: () => Connection;
+    nextConnection?: (failed: Connection, error: unknown) => Connection;
     authKeyCallback?: (authKey: AuthKey | undefined, dcId: number) => Promise<void> | void;
     updateCallback?: (client: TelegramClient, update: UpdateConnectionState | Api.TypeUpdates) => void;
     autoReconnectCallback?: () => Promise<void> | void;
@@ -118,6 +126,9 @@ export class Session implements LinkHost, RouterHost {
     private online = false;
     private throttledUntil = 0;
     private lastActivityAt = 0;
+    private keyWorked = false;
+    private keyRefusedAt = 0;
+    private stopError?: Error;
 
     constructor(authKey: AuthKey | undefined, opts: SessionOptions) {
         this.opts = opts;
@@ -163,6 +174,10 @@ export class Session implements LinkHost, RouterHost {
         return this.link?.lastReadAt ?? 0;
     }
 
+    get address(): DcAddress | undefined {
+        return this.connection && { id: this.dcId, ipAddress: this.connection.ip, port: this.connection.port };
+    }
+
     async connect(connection: Connection, force = false): Promise<boolean> {
         if (this.status === "connected" && !force) return false;
         if (this.run && !force) {
@@ -174,7 +189,12 @@ export class Session implements LinkHost, RouterHost {
         const run: Run = { abort: new AbortController(), ready: new Deferred<void>() };
         run.ready.promise.catch(() => {});
         this.run = run;
-        void this.supervise(run, connection);
+        this.stopError = undefined;
+        this.failures = 0;
+        this.supervise(run, connection).catch((error) => {
+            this.log.error(`Connection to dc ${this.dcId} failed`, error);
+            if (this.run === run) this.stop(error instanceof Error ? error : new Error(String(error)), "disconnected", true);
+        });
         await run.ready.promise;
         return true;
     }
@@ -224,11 +244,11 @@ export class Session implements LinkHost, RouterHost {
     private async supervise(run: Run, connection: Connection) {
         const signal = run.abort.signal;
         let established = false;
+        let proxyRefusals = 0;
         this.setStatus("connecting");
         while (!signal.aborted) {
-            this.throttle.setOnline(this.wantsOnline(Date.now()));
-            const attemptAt = this.throttle.nextAttemptAt();
-            if (attemptAt > Date.now() && !(await this.wait(attemptAt - Date.now(), signal))) return;
+            await this.waitForTurn(signal);
+            if (signal.aborted) return;
             this.throttle.attempt();
             let link: SessionLink;
             try {
@@ -239,19 +259,24 @@ export class Session implements LinkHost, RouterHost {
                 const failure = error instanceof Error ? error : new Error(String(error));
                 this.failures++;
                 const limit = established ? this.opts.reconnectRetries ?? Infinity : this.opts.retries ?? Infinity;
-                if (error instanceof ProxyRejectedError || this.failures > limit) {
+                proxyRefusals = error instanceof ProxyRejectedError ? proxyRefusals + 1 : 0;
+                if (this.failures > limit || proxyRefusals > (established ? MAX_PROXY_REFUSALS : 0)) {
                     return this.stop(failure, "disconnected", established);
                 }
                 this.log.warn(`Connection to dc ${this.dcId} via ${connection} failed (attempt ${this.failures}): ${failure.message}`);
                 if (!established) {
                     if (this.failures === 1) this.announceState(UpdateConnectionState.disconnected);
-                    await this.opts.client._errorHandler?.(failure);
+                    const { client } = this.opts;
+                    await (this.isMain ? client._reportFailedConnection(failure) : client._errorHandler?.(failure));
+                    if (signal.aborted) return;
                 }
-                connection = this.opts.nextConnection?.() ?? connection.clone();
+                connection = this.opts.nextConnection?.(connection, failure) ?? connection.clone();
                 this.connection = connection;
                 continue;
             }
 
+            if (signal.aborted) return link.close("restart");
+            proxyRefusals = 0;
             this.throttle.connected();
             this.link = link;
             this.log.debug(`Session for dc ${this.dcId} is up via ${connection}`);
@@ -279,12 +304,12 @@ export class Session implements LinkHost, RouterHost {
             if (!(this.opts.autoReconnect ?? true)) {
                 return this.stop(new Error(`Connection to dc ${this.dcId} was lost`), "disconnected", false);
             }
-            this.failures++;
+            if (closed.reason !== "bad-key" || !this.isKeyTrusted) this.failures++;
             if (this.failures > (this.opts.reconnectRetries ?? Infinity)) {
                 return this.stop(new Error("Maximum reconnection retries reached. Aborting!"), "disconnected", true);
             }
             this.setStatus("reconnecting");
-            connection = next.rotate && this.opts.nextConnection ? this.opts.nextConnection() : connection.clone();
+            connection = (next.rotate && this.opts.nextConnection?.(connection, closed.error)) || connection.clone();
             this.connection = connection;
         }
     }
@@ -313,6 +338,7 @@ export class Session implements LinkHost, RouterHost {
             this.link = link;
             this.jitter = Math.random() * 5;
             this.setOnline(link, this.wantsOnline(Date.now()), Date.now());
+            link.expectReplyBy(Date.now() + Math.min(MAX_FIRST_REPLY_MS, FIRST_REPLY_MS * 2 ** this.failures));
             link.start();
             if (link.gated) await this.bind(link);
             return link;
@@ -326,24 +352,11 @@ export class Session implements LinkHost, RouterHost {
     private async dial(connection: Connection) {
         const timeout = this.opts.connectTimeout;
         const seconds = typeof timeout === "number" && timeout > 0 ? timeout : DEFAULT_CONNECT_TIMEOUT_S;
-        const dial = connection.connect();
-        dial.catch(() => {});
-        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            await Promise.race([
-                dial,
-                new Promise<never>((_, reject) => {
-                    timer = setTimeout(
-                        () => reject(new Error(`Connection to ${connection} timed out after ${seconds}s`)),
-                        seconds * 1000
-                    );
-                }),
-            ]);
+            await withTimeout(connection.connect(), seconds * 1000, `Connection to ${connection} timed out after ${seconds}s`);
         } catch (error) {
             await connection.disconnect().catch(() => {});
             throw error;
-        } finally {
-            clearTimeout(timer);
         }
     }
 
@@ -362,10 +375,12 @@ export class Session implements LinkHost, RouterHost {
         }
         if (this.authKey.getKey()) return;
         this.log.debug(`Creating ${temp ? "a temporary" : "an"} auth key for dc ${this.dcId}`);
+        const dc = temp?.dcParam ?? serverDcId(this.dcId, this.opts.client._testServers);
         const result = await doAuthentication(
             new PlainSender(connection, this.log),
             this.log,
-            temp ? { expiresIn: temp.expiresIn, dc: temp.dcParam } : undefined
+            { dc, expiresIn: temp?.expiresIn },
+            this.opts.dcenter?.cdnKeys
         );
         await this.authKey.setKey(result.authKey);
         this.state.timeOffset = result.timeOffset;
@@ -425,15 +440,19 @@ export class Session implements LinkHost, RouterHost {
         }
     }
 
+    private get isKeyTrusted() {
+        return this.keyWorked && Date.now() - this.keyRefusedAt < KEY_PATIENCE_MS;
+    }
+
     private async onBadKey(connection: Connection): Promise<{ rotate: boolean } | undefined> {
         if (this.opts.tempBinding) {
             this.log.info(`Temporary key for dc ${this.dcId} is unknown to the server, creating a new one`);
             this.tempKey = undefined;
             return { rotate: false };
         }
+        this.keyRefusedAt ||= Date.now();
         if (this.keyRejections++ === 0) {
-            this.log.info(`dc ${this.dcId} did not recognise the auth key, retrying on a fresh session`);
-            this.restartSession();
+            this.log.info(`dc ${this.dcId} did not recognise the auth key, trying again`);
             return { rotate: false };
         }
         if (!this.isMain) {
@@ -441,8 +460,8 @@ export class Session implements LinkHost, RouterHost {
             return undefined;
         }
         const valid = await this.opts.client._validateAuthKey(this.dcId, this.authKey, connection);
-        if (valid !== false) {
-            this.log.info(`dc ${this.dcId} confirmed the auth key, keeping it`);
+        if (valid !== false || this.isKeyTrusted) {
+            this.log.info(`dc ${this.dcId} ${valid === false ? "refused an auth key that has just worked" : "confirmed the auth key"}, keeping it`);
             this.keyRejections = 0;
             this.restartSession();
             return { rotate: false };
@@ -476,13 +495,12 @@ export class Session implements LinkHost, RouterHost {
         run?.ready.reject(new Error("Connection attempt cancelled"));
     }
 
-    private async wait(ms: number, signal: AbortSignal): Promise<boolean> {
-        if (ms <= 0) return !signal.aborted;
-        try {
-            await timers.sleep(ms, { signal });
-            return true;
-        } catch {
-            return false;
+    private async waitForTurn(signal: AbortSignal) {
+        for (let pausedS = 0; pausedS < MAX_PAUSE_S && !signal.aborted; pausedS++) {
+            this.throttle.setOnline(this.wantsOnline(Date.now()));
+            const left = this.throttle.nextAttemptAt() - Date.now();
+            if (left <= 0) return;
+            await timers.sleep(Math.min(left, 1000), { signal }).catch(() => {});
         }
     }
 
@@ -501,11 +519,16 @@ export class Session implements LinkHost, RouterHost {
     }
 
     private failAll(error: Error) {
+        this.stopError = error;
         for (const state of this.pending.values()) state.reject(error);
         this.pending.clear();
         this.queue.rejectAll(error);
         this.probes.clear();
         this.acks.length = 0;
+    }
+
+    private failIfStopped() {
+        if (this.status === "dead" && this.stopError) this.failAll(this.stopError);
     }
 
     restartSession() {
@@ -540,12 +563,12 @@ export class Session implements LinkHost, RouterHost {
             try {
                 data = await this.state.encryptMessageData(packed.data, link.connection.usesRandomPadding);
             } catch (error) {
-                this.queue.requeue(packed.batch);
+                this.putBack(packed.batch);
                 link.close("lost", error);
                 return undefined;
             }
             if (link.isClosed) {
-                this.queue.requeue(packed.batch);
+                this.putBack(packed.batch);
                 return undefined;
             }
             this.log.debug(`Sending ${packed.batch.map((state) => state.request.className).join(",")} to dc ${this.dcId}`);
@@ -567,10 +590,16 @@ export class Session implements LinkHost, RouterHost {
         if (expectsReply) {
             link.expectReplyBy(sentAt + Math.min(SEND_SILENCE_CAP_MS, (packet.data.length / SEND_BYTES_PER_SECOND) * 1000));
         }
+        this.failIfStopped();
     }
 
     onSendFailed(packet: OutgoingPacket) {
-        this.queue.requeue(packet.batch);
+        this.putBack(packet.batch);
+    }
+
+    private putBack(batch: RequestState[]) {
+        this.queue.requeue(batch);
+        this.failIfStopped();
     }
 
     async receive(link: SessionLink, body: Buffer) {
@@ -579,19 +608,19 @@ export class Session implements LinkHost, RouterHost {
             message = await this.state.decryptMessageData(body);
         } catch (error) {
             if (error instanceof DuplicateMessageError) return this.ack(error.msgId);
-            if (error instanceof InvalidAuthKeyError) return link.close("bad-key", error);
-            if (error instanceof TypeNotFoundError) return this.onUnknownType(error);
+            if (error instanceof InvalidAuthKeyError) return link.close("lost", error);
             this.log.warn(`Dropped a packet from dc ${this.dcId}: ${error}`);
             return;
         }
         link.lastPongAt = Date.now();
         this.failures = 0;
         this.keyRejections = 0;
+        this.keyWorked = true;
+        this.keyRefusedAt = 0;
         if (this.isMain) this.opts.client._lastReceivedAt = Date.now();
         try {
             this.router.route(message);
         } catch (error) {
-            if (error instanceof TypeNotFoundError) return this.onUnknownType(error);
             if (error instanceof RPCError) return;
             this.log.error(`Failed to handle a message from dc ${this.dcId}`, error);
             await this.opts.client._errorHandler?.(error as Error);
@@ -653,12 +682,6 @@ export class Session implements LinkHost, RouterHost {
         if (now > Math.max(link.lastReadAt + timers.readDisconnect * 1000, grace)) {
             return link.close("lost", new Error(`Read timeout of ${timers.readDisconnect.toFixed(1)}s expired`));
         }
-        if (this.isMain && now - link.connectedAt > STUCK_QUERY_S * 1000) {
-            const stuckBefore = now - (STUCK_QUERY_S + timers.rtt) * 1000;
-            if (this.pending.values().some((state) => !this.queue.isService(state) && (state.sentAt ?? now) < stuckBefore)) {
-                return link.close("lost", new Error(`A request to dc ${this.dcId} got no answer for ${STUCK_QUERY_S}s`));
-            }
-        }
         if (!link.gated && (link.lastPingAt === 0 || now - link.lastPingAt > timers.pingMust * 1000)) this.sendPing(link);
         if (this.acks.length && this.acksDue(now)) this.queue.notify();
     }
@@ -702,6 +725,7 @@ export class Session implements LinkHost, RouterHost {
 
     requeue(states: RequestState[]) {
         this.queue.requeue(states);
+        if (this.probes.size) this.probeUnanswered();
     }
 
     resendBefore(firstMsgId: bigInt.BigInteger) {
@@ -760,9 +784,10 @@ export class Session implements LinkHost, RouterHost {
     }
 
     tempKeyRejected() {
-        if (!this.opts.tempBinding) return;
+        if (!this.opts.tempBinding) return false;
         this.tempKey = undefined;
         this.link?.close("restart");
+        return true;
     }
 
     stateInfo(reqMsgId: bigInt.BigInteger, info: Buffer) {
@@ -793,8 +818,10 @@ export class Session implements LinkHost, RouterHost {
         this._updateCallback?.(this.opts.client, update);
     }
 
-    private onUnknownType(error: TypeNotFoundError) {
+    unreadable(error: Error) {
         if (this.isMain) void this.opts.client.updateManager.catchUp();
+        if (!(error instanceof TypeNotFoundError)) return this.log.warn(`Skipping a message from dc ${this.dcId}: ${error}`);
+        this._needsInitConnection = true;
         this.log.info(`Skipping unknown constructor ${error.invalidConstructorId} from dc ${this.dcId}`);
     }
 
@@ -805,7 +832,7 @@ export class Session implements LinkHost, RouterHost {
             if (!isContentRelated(state.request) || state.request instanceof Api.InvokeWithLayer) continue;
             state.request = new Api.InvokeWithLayer({
                 layer: LAYER,
-                query: this.opts.client._buildInitConnection(state.request as Api.AnyRequest),
+                query: this.opts.client._buildInitConnection(state.request as Api.AnyRequest, this.dcId),
             });
             state.data = state.request.getBytes();
             state.initWrapped = true;
@@ -825,6 +852,7 @@ export class Session implements LinkHost, RouterHost {
             () => {
                 const sample = (Date.now() - sentAt) / 1000;
                 this.rtt = this.rtt ? this.rtt * 0.8 + sample * 0.2 : sample;
+                this.closeIfStuck(link, sentAt - STUCK_QUERY_S * 1000);
             },
             () => {
                 if (link.lastPingAt === sentAt) link.lastPingAt = 0;
@@ -833,7 +861,14 @@ export class Session implements LinkHost, RouterHost {
         this.queue.pushService(ping);
     }
 
+    private closeIfStuck(link: SessionLink, before: number) {
+        if (link.connectedAt > before) return;
+        if (!this.pending.values().some((state) => !this.queue.isService(state) && state.sentAt! < before)) return;
+        link.close("lost", new Error(`A request to dc ${this.dcId} got no answer for ${STUCK_QUERY_S}s`));
+    }
+
     private probeUnanswered() {
+        this.probes.clear();
         let ids: bigInt.BigInteger[] = [];
         const flush = () => {
             const probe = new RequestState(new Api.MsgsStateReq({ msgIds: ids }));

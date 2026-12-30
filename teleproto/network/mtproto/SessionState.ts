@@ -8,7 +8,7 @@ import {
 } from "../../Helpers";
 import { Buffer, crypto } from "../../platform";
 import { Api } from "../../tl";
-import { GZIPPacked, TLMessage } from "../../tl/core";
+import { GZIPPacked, TLMessage, readBody } from "../../tl/core";
 import { Reader } from "../../tl/binary/Reader";
 import type { Writer } from "../../tl/binary/Writer";
 import type { Logger } from "../../extensions/Logger";
@@ -60,6 +60,7 @@ export class SessionState {
     private keyId?: bigInt.BigInteger;
     private keyIdBytes: Buffer = Buffer.alloc(0);
     private readonly receivedIds = new ReceivedIdsManager();
+    private readonly updateIds = new ReceivedIdsManager();
 
     constructor(
         private readonly authKey: AuthKey | undefined,
@@ -77,11 +78,18 @@ export class SessionState {
         return this.receivedIds.has(msgId);
     }
 
+    isNewUpdate(msgId: bigInt.BigInteger): boolean {
+        const isNew = this.updateIds.registerMsgId(msgId) !== "duplicate";
+        this.updateIds.shrink();
+        return isNew;
+    }
+
     reset() {
         this.id = generateRandomLong(true);
         this.sequence = 0;
         this.#lastMsgId = 0n;
         this.receivedIds.clear();
+        this.updateIds.clear();
     }
 
     private encodeKeyId(keyId: bigInt.BigInteger): Buffer {
@@ -207,7 +215,7 @@ export class SessionState {
             if (age > MAX_MESSAGE_AGE_S) throw new SecurityError(`Message ${msgId} is too old`);
             if (age < -MAX_MESSAGE_LEAD_S) throw new SecurityError(`Message ${msgId} is too far in the future`);
         }
-        return new TLMessage(msgId, seqNo, reader.readMessageBody(length));
+        return new TLMessage(msgId, seqNo, readBody(reader, length));
     }
 
     private now(): number {

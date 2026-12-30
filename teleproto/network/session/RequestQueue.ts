@@ -56,8 +56,8 @@ export class RequestQueue {
             state.containerId = undefined;
             (this.isService(state) ? service : requests).push(state);
         }
-        this.service.unshift(...service);
-        this.requests.unshift(...requests);
+        prepend(this.service, service);
+        prepend(this.requests, requests);
         this.notify();
     }
 
@@ -91,4 +91,10 @@ export class RequestQueue {
         this.requests.length = 0;
         this.service.length = 0;
     }
+}
+
+function prepend(queue: RequestState[], states: RequestState[]) {
+    const later = queue.splice(0);
+    for (const state of states) queue.push(state);
+    for (const state of later) queue.push(state);
 }

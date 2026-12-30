@@ -185,7 +185,7 @@ export async function start(
     client: TelegramClient,
     authParams?: UserAuthParams | BotAuthParams
 ) {
-    if (!client.connected) {
+    if (!client.connected || !client._connectedDeferred.isResolved) {
         await client.connect();
     }
 

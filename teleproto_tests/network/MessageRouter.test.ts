@@ -2,9 +2,11 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
-import { TLMessage } from "../../teleproto/tl/core";
+import { GZIPPacked, MessageContainer, RPCResult, TLMessage } from "../../teleproto/tl/core";
 import { Reader } from "../../teleproto/tl/binary/Reader";
+import { Logger } from "../../teleproto/extensions/Logger";
 import { MessageRouter, type RouterHost } from "../../teleproto/network/mtproto/MessageRouter";
+import { RequestState } from "../../teleproto/network/mtproto/RequestState";
 
 function router() {
     const states: [bigInt.BigInteger, Buffer][] = [];
@@ -36,4 +38,63 @@ test("msgs_state_req is answered with one status byte per message", () => {
         sent[0].getBytes().toString("hex"),
         "7db5de04" + "0700000000000000" + "03010101"
     );
+});
+
+function listener() {
+    const heard = { acks: [] as number[], updates: 0, unreadable: 0, requeued: 0, hasTempKey: false };
+    const known = new Set<string>();
+    const pending = new Map<string, RequestState>();
+    const host = {
+        log: new Logger("none" as never),
+        state: { isNewUpdate: (id: bigInt.BigInteger) => !known.has(`${id}`) && !!known.add(`${id}`) },
+        pending: { take: (id: bigInt.BigInteger) => pending.get(`${id}`) },
+        ack: (id: bigInt.BigInteger) => heard.acks.push(id.toJSNumber()),
+        update: () => heard.updates++,
+        unreadable: () => heard.unreadable++,
+        requeue: () => heard.requeued++,
+        requireInit() {},
+        authLost() {},
+        tempKeyRejected: () => heard.hasTempKey,
+    } as unknown as RouterHost;
+    const refuse = async (errorCode: number, errorMessage: string, times: number) => {
+        const state = new RequestState(new Api.help.GetConfig());
+        pending.set("7", state);
+        const error = new Api.RpcError({ errorCode, errorMessage });
+        for (let i = 0; i < times; i++) new MessageRouter(host).route(new TLMessage(bigInt(1), 1, new RPCResult(bigInt(7), undefined, error)));
+        return Promise.race([state.promise.catch((reason) => reason.errorMessage), new Promise((resolve) => setImmediate(resolve, "waits"))]);
+    };
+    return { heard, refuse, route: (message: TLMessage) => new MessageRouter(host).route(message) };
+}
+
+const update = new Api.UpdatesTooLong();
+
+test("only messages that ask for it are acknowledged, and once", () => {
+    const { heard, route } = listener();
+    route(new TLMessage(bigInt(9), 0, new MessageContainer([new TLMessage(bigInt(5), 1, update), new TLMessage(bigInt(6), 2, new Api.MsgsAllInfo({ msgIds: [], info: Buffer.alloc(0) }))])));
+    route(new TLMessage(bigInt(7), 1, new GZIPPacked(update.getBytes())));
+    assert.deepEqual(heard.acks, [5, 7]);
+});
+
+test("an update is handled once, alone or in a container", () => {
+    const { heard, route } = listener();
+    const message = new TLMessage(bigInt(5), 1, update);
+    route(message);
+    route(new TLMessage(bigInt(9), 0, new MessageContainer([message, message])));
+    route(new TLMessage(bigInt(13), 1, update));
+    assert.deepEqual([heard.updates, heard.acks], [2, [5, 5, 5, 13]]);
+});
+
+test("a message that cannot be read is acknowledged and reported", () => {
+    const { heard, route } = listener();
+    route(new TLMessage(bigInt(5), 1, new Error("damaged")));
+    route(new TLMessage(bigInt(7), 1, new GZIPPacked(Buffer.from("78563412", "hex"))));
+    assert.deepEqual([heard.unreadable, heard.acks, heard.updates], [2, [5, 7], 0]);
+});
+
+test("a key that is not temporary is not replaced because of its request", async () => {
+    const { heard, refuse } = listener();
+    assert.equal(await refuse(401, "AUTH_KEY_PERM_EMPTY", 1), "AUTH_KEY_PERM_EMPTY");
+    heard.hasTempKey = true;
+    assert.equal(await refuse(401, "AUTH_KEY_PERM_EMPTY", 1), "waits");
+    assert.equal(heard.requeued, 1);
 });

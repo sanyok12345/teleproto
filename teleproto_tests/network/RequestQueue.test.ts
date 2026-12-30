@@ -74,3 +74,12 @@ test("a message still follows the last one after that got its header", () => {
     queue.push(second);
     expect(second.after).toBe(first);
 });
+
+test("any number of requests returns to the queue in order", () => {
+    const states = Array.from({ length: 130_000 }, () => new RequestState(new Api.help.GetConfig()));
+    const [later, ...early] = states.reverse();
+    const queue = queued(later);
+    queue.requeue(early);
+    expect(queue.requests).toHaveLength(states.length);
+    expect([queue.requests[0] === early[0], queue.requests.at(-1) === later]).toEqual([true, true]);
+});

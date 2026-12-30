@@ -12,6 +12,7 @@ export interface Tunnel {
 export class NetSocket implements SocketInterface {
     private socket?: TransportStream;
     private stream = new ByteStream();
+    private tunnelAttempt?: AbortController;
     private readonly keepAliveInterval: number;
 
     constructor(keepAliveInterval?: number) {
@@ -23,13 +24,18 @@ export class NetSocket implements SocketInterface {
         return this.stream.lastDataAt;
     }
 
-    protected async openTunnel(_port: number, _ip: string): Promise<Tunnel | undefined> {
+    protected async openTunnel(_port: number, _ip: string, _signal?: AbortSignal): Promise<Tunnel | undefined> {
         return undefined;
     }
 
     async connect(port: number, ip: string) {
         const stream = (this.stream = new ByteStream());
-        const tunnel = await this.openTunnel(port, ip);
+        const { signal } = (this.tunnelAttempt = new AbortController());
+        const tunnel = await this.openTunnel(port, ip, signal);
+        if (stream.closed) {
+            tunnel?.socket.destroy();
+            throw new SocketClosedError("NetSocket was closed");
+        }
         const direct = tunnel ? undefined : net.createSocket();
         const socket: TransportStream = tunnel?.socket ?? direct!;
         this.socket = socket;
@@ -42,6 +48,7 @@ export class NetSocket implements SocketInterface {
                 reject(error);
             };
             socket.once("error", fail);
+            socket.once("close", () => reject(new SocketClosedError("NetSocket was closed")));
             const ready = () => {
                 socket.off("error", fail);
                 socket.on("error", (error) => stream.end(error));
@@ -71,6 +78,7 @@ export class NetSocket implements SocketInterface {
         const socket = this.socket;
         this.socket = undefined;
         this.stream.end();
+        this.tunnelAttempt?.abort();
         if (!socket || socket.destroyed) return;
         const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
         socket.destroy();

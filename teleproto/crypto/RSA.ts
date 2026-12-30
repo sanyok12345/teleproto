@@ -35,10 +35,9 @@ const PUBLIC_KEYS = [
     },
 ];
 
-export const _serverKeys = new Map<
-    string,
-    { n: bigInt.BigInteger; e: number }
->();
+export type ServerKeys = Map<string, { n: bigInt.BigInteger; e: number }>;
+
+export const _serverKeys: ServerKeys = new Map();
 
 PUBLIC_KEYS.forEach(({ fingerprint, ...keyInfo }) => {
     _serverKeys.set(fingerprint.toString(), keyInfo);
@@ -77,10 +76,10 @@ function tlBytes(data: Buffer): Buffer {
     return Buffer.concat([header, data, Buffer.alloc(padding)]);
 }
 
-export async function addServerKey(pem: string): Promise<bigInt.BigInteger> {
+export async function addServerKey(pem: string, keys = _serverKeys): Promise<bigInt.BigInteger> {
     const { n, e } = crypto.rsaPublicKey(pem);
     const digest = await sha1(Buffer.concat([tlBytes(n), tlBytes(e)]));
     const fingerprint = readBigIntFromBuffer(digest.subarray(12, 20), true, true);
-    _serverKeys.set(fingerprint.toString(), { n: readBigIntFromBuffer(n, false), e: readBigIntFromBuffer(e, false).toJSNumber() });
+    keys.set(fingerprint.toString(), { n: readBigIntFromBuffer(n, false), e: readBigIntFromBuffer(e, false).toJSNumber() });
     return fingerprint;
 }

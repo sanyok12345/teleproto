@@ -24,6 +24,7 @@ export interface HttpConnectOptions {
     headers: Record<string, string>;
     timeoutMs: number;
     timeoutError: () => Error;
+    signal?: AbortSignal;
 }
 
 export interface HttpConnectResponse<Socket extends TcpSocket> {
@@ -41,6 +42,7 @@ export interface SocksConnectOptions {
     password?: string;
     timeoutMs: number;
     destination: { host: string; port: number };
+    signal?: AbortSignal;
 }
 
 export interface Network<Socket extends TcpSocket> {

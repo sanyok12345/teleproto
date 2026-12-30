@@ -76,9 +76,9 @@ export function checkDhParams(prime: bigint, g: number, gA: bigint): void {
     }
 }
 
-export interface TempKeyParams {
-    expiresIn: number;
+export interface AuthKeyParams {
     dc: number;
+    expiresIn?: number;
 }
 
 export interface AuthKeyExchangeResult {
@@ -87,10 +87,24 @@ export interface AuthKeyExchangeResult {
     serverSalt: bigInt.BigInteger;
 }
 
+export class UnknownServerKeyError extends SecurityError {}
+
+export async function readHashed(answer: Buffer): Promise<unknown> {
+    const reader = new Reader(answer);
+    const hash = reader.read(20);
+    const object = reader.tgReadObject();
+    const end = reader.tellPosition();
+    if (answer.length - end >= 16 || !hash.equals(await sha1(answer.subarray(20, end)))) {
+        throw new SecurityError("Invalid hash in encrypted answer");
+    }
+    return object;
+}
+
 export async function doAuthentication(
     sender: PlainSender,
     log: Logger,
-    temp?: TempKeyParams
+    params?: AuthKeyParams,
+    serverKeys = _serverKeys
 ): Promise<AuthKeyExchangeResult> {
     let bytes = generateRandomBytes(16);
 
@@ -114,25 +128,14 @@ export async function doAuthentication(
 
     bytes = generateRandomBytes(32);
     const newNonce = readBigIntFromBuffer(bytes, true, true);
-    const pqInnerData = (temp
-        ? new Api.PQInnerDataTempDc({
-              pq: getByteArray(pq),
-              p: pBuffer,
-              q: qBuffer,
-              nonce: resPQ.nonce,
-              serverNonce: resPQ.serverNonce,
-              newNonce,
-              dc: temp.dc,
-              expiresIn: temp.expiresIn,
-          })
-        : new Api.PQInnerData({
-              pq: getByteArray(pq),
-              p: pBuffer,
-              q: qBuffer,
-              nonce: resPQ.nonce,
-              serverNonce: resPQ.serverNonce,
-              newNonce,
-          })
+    const inner = { pq: getByteArray(pq), p: pBuffer, q: qBuffer, nonce: resPQ.nonce, serverNonce: resPQ.serverNonce, newNonce };
+    const { dc, expiresIn } = params ?? {};
+    const pqInnerData = (
+        dc === undefined
+            ? new Api.PQInnerData(inner)
+            : expiresIn === undefined
+              ? new Api.PQInnerDataDc({ ...inner, dc })
+              : new Api.PQInnerDataTempDc({ ...inner, dc, expiresIn })
     ).getBytes();
     if (pqInnerData.length > 144) {
         throw new SecurityError("Invalid nonce from server");
@@ -140,14 +143,14 @@ export async function doAuthentication(
     let targetFingerprint;
     let targetKey;
     for (const fingerprint of resPQ.serverPublicKeyFingerprints) {
-        targetKey = _serverKeys.get(fingerprint.toString());
+        targetKey = serverKeys.get(fingerprint.toString());
         if (targetKey !== undefined) {
             targetFingerprint = fingerprint;
             break;
         }
     }
     if (targetFingerprint === undefined || targetKey === undefined) {
-        throw new SecurityError(
+        throw new UnknownServerKeyError(
             "Could not find a valid key for fingerprints"
         );
     }
@@ -250,9 +253,7 @@ export async function doAuthentication(
     }
     const ige = new IGE(key, iv);
     const plainTextAnswer = ige.decryptIge(serverDhParams.encryptedAnswer);
-    const reader = new Reader(plainTextAnswer);
-    reader.read(20);
-    const serverDhInner = reader.tgReadObject();
+    const serverDhInner = await readHashed(plainTextAnswer);
     if (!(serverDhInner instanceof Api.ServerDHInnerData)) {
         throw new Error(`Answer was ${serverDhInner}`);
     }

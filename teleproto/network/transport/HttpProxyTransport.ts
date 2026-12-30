@@ -20,7 +20,8 @@ export interface HttpProxyTransportOptions {
 async function openHttpTunnel(
     options: HttpProxyTransportOptions,
     ip: string,
-    port: number
+    port: number,
+    signal?: AbortSignal
 ): Promise<{ socket: net.Socket; head: Buffer }> {
     const target = ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`;
     const headers: Record<string, string> = { Host: target };
@@ -36,9 +37,10 @@ async function openHttpTunnel(
         target,
         headers,
         timeoutMs: seconds * 1000,
+        signal,
         timeoutError: () => new Error(`HTTP proxy ${options.host}:${options.port} did not answer within ${seconds}s`),
     });
-    if (response.statusCode !== 200) {
+    if (Math.floor((response.statusCode ?? 0) / 100) !== 2) {
         response.socket.destroy();
         const message = `HTTP proxy refused CONNECT to ${target}: ${response.statusCode} ${response.statusMessage ?? ""}`.trim();
         const permanent = response.statusCode === 407 || response.statusCode === 403;
@@ -56,8 +58,8 @@ export class HttpProxyTransport extends Transport {
     resolve(connection?: typeof Connection): ResolvedTransport {
         const options = this.options;
         class HttpProxySocket extends NetSocket {
-            protected openTunnel(port: number, ip: string) {
-                return openHttpTunnel(options, ip, port);
+            protected openTunnel(port: number, ip: string, signal?: AbortSignal) {
+                return openHttpTunnel(options, ip, port, signal);
             }
         }
         return { connection: connection ?? ConnectionTCPObfuscated, socket: HttpProxySocket, proxied: true };

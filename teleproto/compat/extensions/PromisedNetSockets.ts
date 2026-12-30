@@ -14,7 +14,7 @@ export class PromisedNetSockets extends NetSocket {
         super(keepAliveInterval);
     }
 
-    protected async openTunnel(port: number, ip: string) {
+    protected async openTunnel(port: number, ip: string, signal?: AbortSignal) {
         const proxy = this.proxy;
         if (!proxy || !("socksType" in proxy)) return undefined;
         return openSocksTunnel(
@@ -27,7 +27,8 @@ export class PromisedNetSockets extends NetSocket {
                 timeout: proxy.timeout,
             },
             ip,
-            port
+            port,
+            signal
         );
     }
 

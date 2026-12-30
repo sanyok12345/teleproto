@@ -1,5 +1,6 @@
 import bigInt = require("big-integer");
 import { AuthKey } from "../../crypto/AuthKey";
+import type { ServerKeys } from "../../crypto/RSA";
 import { SaltPool } from "../mtproto/SaltPool";
 import { ConnectThrottle } from "../session/ConnectThrottle";
 
@@ -8,6 +9,7 @@ export class DcState {
     readonly salts = new SaltPool();
     readonly throttle = new ConnectThrottle();
     readonly mediaThrottle = new ConnectThrottle();
+    cdnKeys?: ServerKeys;
     salt = bigInt.zero;
     authorized: boolean;
     private importing?: Promise<void>;

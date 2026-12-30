@@ -216,6 +216,7 @@ export async function invoke<R extends Api.AnyRequest>(
         if (!ctx.sender || ctx.sender.userDisconnected) {
             throw new Error("Cannot send requests while disconnected. Please connect first.");
         }
+        client._needConnection();
         await control.wait(client._connectedDeferred.promise);
         control.check();
         await control.wait(request.resolve(client, utils));

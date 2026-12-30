@@ -1,5 +1,7 @@
 import type { Session } from "../session/Session";
 
+const STOPPED_IDLE_MS = 10_000;
+
 export type SenderSlotState = "idle" | "connecting" | "ready" | "dead";
 
 export type SenderSlotDeathReason = "auth-broken" | "disconnected" | "manual" | "pool-closed";
@@ -8,6 +10,7 @@ export interface SenderSlotOptions {
     dcId: number;
     idleTimeoutMs: number;
     connect: (slot: SessionSlot) => Promise<Session>;
+    isClientStopped?: () => boolean;
 }
 
 export class SlotRemovedError extends Error {
@@ -113,8 +116,9 @@ export class SessionSlot {
 
     private armIdle() {
         this.clearIdle();
-        if (this.dead || this.opts.idleTimeoutMs <= 0) return;
-        this.idleTimer = setTimeout(() => this.idle(), this.opts.idleTimeoutMs);
+        const { idleTimeoutMs, isClientStopped } = this.opts;
+        if (this.dead || idleTimeoutMs <= 0) return;
+        this.idleTimer = setTimeout(() => this.idle(), isClientStopped?.() ? Math.min(STOPPED_IDLE_MS, idleTimeoutMs) : idleTimeoutMs);
         this.idleTimer.unref?.();
     }
 
@@ -122,7 +126,7 @@ export class SessionSlot {
         this.idleTimer = undefined;
         const session = this.session;
         if (this.dead || this.active > 0 || !session) return;
-        if (session.hasPendingWork || session.isReconnecting) return this.armIdle();
+        if (session.hasPendingWork) return this.armIdle();
         this.session = undefined;
         session.disconnect().catch(() => { });
     }

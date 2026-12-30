@@ -1,6 +1,7 @@
 import { generateRandomBytes } from "../../Helpers";
 import { computeCheck, computeDigest } from "../../Password";
 import type { TelegramClient } from "../TelegramClient";
+import { beforeRetry } from "../beforeRetry";
 import { Api } from "../../tl";
 import * as errors from "../../errors";
 import { Buffer } from "../../platform";
@@ -107,6 +108,7 @@ export async function updateTwoFaSettings(
                     break;
                 } catch (err: any) {
                     onEmailCodeError!(err);
+                    await beforeRetry(client, err);
                 }
             }
         } else {

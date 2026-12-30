@@ -70,6 +70,8 @@ export class TelegramClient<
 > extends TelegramBaseClient<S> {
     private _connectTask?: Promise<boolean>;
     private _reconnectProbe?: Promise<unknown>;
+    /** @hidden */
+    _switching?: { dcId: number; task: Promise<boolean> };
     private _stops = 0;
     /**
      * The update pipeline: middleware, typed subscriptions and live
@@ -288,7 +290,7 @@ export class TelegramClient<
         apiCredentials: authMethods.ApiCredentials,
         phoneNumber: string,
         forceSMS = false,
-        reCaptchaCallback?: (siteKey: string) => Promise<string>
+        reCaptchaCallback?: (siteKey: string, action?: string) => Promise<string>
     ) {
         return authMethods.sendCode(
             this,
@@ -3437,7 +3439,10 @@ export class TelegramClient<
         }
         this.session.setAuthKey(sender.authKey);
         await this.session.save();
-        const config = await sender.send(new Api.help.GetConfig());
+        const config = await sender.send(new Api.help.GetConfig()).catch((error) => {
+            if (![420, 500, 503].includes(error?.code)) throw error;
+            this._postponeConfig(error);
+        });
         if (config instanceof Api.Config) this._setConfig(config);
         if (this._saveMainAddress()) await this.session.save();
         this._updateLoop.start(hasSessionKey);
@@ -3446,7 +3451,17 @@ export class TelegramClient<
     }
 
     /** @hidden */
-    async _switchDC(newDc: number) {
+    _switchDC(newDc: number): Promise<boolean> {
+        if (this._switching?.dcId === newDc) return this._switching.task;
+        const task = this._moveTo(newDc).finally(() => {
+            if (this._switching?.task === task) this._switching = undefined;
+        });
+        this._switching = { dcId: newDc, task };
+        return task;
+    }
+
+    private async _moveTo(newDc: number): Promise<boolean> {
+        const stops = this._stops;
         this._log.info(`Reconnecting to new data center ${newDc}`);
         const address = await this.getDC(newDc);
         this.session.setDC(newDc, address.ipAddress, address.port);
@@ -3457,6 +3472,7 @@ export class TelegramClient<
         await this._network.purge();
         this._updateLoop.stop();
         await previous?.disconnect();
+        if (stops !== this._stops && !this._connectTask && !this.connected) throw new Error("Connection attempt cancelled");
         return await this.connect();
     }
 

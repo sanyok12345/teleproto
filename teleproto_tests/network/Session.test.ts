@@ -5,7 +5,7 @@ import { AuthKey } from "../../teleproto/crypto/AuthKey";
 import { Logger } from "../../teleproto/extensions";
 import { MTProtoSender } from "../../teleproto/network";
 import type { Connection } from "../../teleproto/network/connection";
-import { type SessionOptions } from "../../teleproto/network/session/Session";
+import { AuthorizationLostError, type SessionOptions } from "../../teleproto/network/session/Session";
 import { PlainSender } from "../../teleproto/network/mtproto/PlainSender";
 import { InvalidBufferError, ProxyRejectedError } from "../../teleproto/errors";
 import { FakeServer, container, knownKey, rpcResult } from "./fakeServer";
@@ -266,6 +266,23 @@ test("a question about lost requests is asked again after a wrong salt", async (
     expect(await Promise.race([answer, "waiting"])).toBeInstanceOf(Api.NearestDc);
     expect(questions).toBe(2);
     await sender.disconnect();
+});
+
+test("a session whose login ended is given up with all its requests", async () => {
+    const outcome = async (errorMessage: string) => {
+        const server = new FakeServer();
+        const refusal = new Api.RpcError({ errorCode: 401, errorMessage });
+        server.answer = (request) => (request instanceof Api.help.GetNearestDc ? refusal : undefined);
+        const { sender } = await online(server);
+        const lost = [sender.send(question()), sender.send(question())].map((request) => request.catch((error) => error));
+        await vi.advanceTimersByTimeAsync(10);
+        const isAlive = !sender.userDisconnected;
+        await sender.disconnect();
+        return [isAlive, (await lost[0]).errorMessage, (await lost[1]) instanceof AuthorizationLostError];
+    };
+    expect(await outcome("AUTH_KEY_UNREGISTERED")).toEqual([false, "AUTH_KEY_UNREGISTERED", true]);
+    expect(await outcome("SESSION_EXPIRED")).toEqual([false, "SESSION_EXPIRED", true]);
+    expect(await outcome("ACTIVE_USER_REQUIRED")).toEqual([true, "ACTIVE_USER_REQUIRED", false]);
 });
 
 test("one refusal of the key does not repeat the requests on their way", async () => {

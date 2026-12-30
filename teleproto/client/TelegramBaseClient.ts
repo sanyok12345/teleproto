@@ -268,8 +268,9 @@ export interface TelegramClientParams {
     /**
      * Callback for handling reCAPTCHA verification.
      * It should return the token obtained after solving the CAPTCHA.
+     * `action` names what the token is asked for, for example `signup`.
      */
-    reCaptchaCallback?: (siteKey: string) => Promise<string>;
+    reCaptchaCallback?: (siteKey: string, action?: string) => Promise<string>;
     /** Creates and uses passkeys for `signInWithPasskey` and `addPasskey`. Defaults to the WebAuthn of the environment. */
     passkeyAuthenticator?: PasskeyAuthenticator;
     downloadPool?: DownloadPoolOptions;
@@ -406,7 +407,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     /** @hidden */
     public _parseMode?: ParseInterface;
     /** @hidden */
-    public _reCaptchaCallback?: (siteKey: string) => Promise<string>;
+    public _reCaptchaCallback?: (siteKey: string, action?: string) => Promise<string>;
     /** @hidden */
     public _ALBUMS = new Map<
         string,
@@ -837,7 +838,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
                 await this._dcenters.get(dcId).authorize(async () => {
                     this._log.info(`Exporting authorization for data center ${dcId}`);
                     const auth = await this.invoke(new Api.auth.ExportAuthorization({ dcId }));
-                    await sender.send(new Api.auth.ImportAuthorization({ id: auth.id, bytes: auth.bytes }));
+                    const request = new Api.auth.ImportAuthorization({ id: auth.id, bytes: auth.bytes });
+                    await (this as unknown as TelegramClient).invokeWithSender(request, sender);
                 });
             }
             return sender;

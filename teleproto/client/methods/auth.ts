@@ -1,12 +1,15 @@
 import { Api } from "../../tl";
 import { Raw } from "../../events/Raw";
 import * as utils from "../../Utils";
-import { sleep } from "../../Helpers";
 import { computeCheck as computePasswordSrpCheck } from "../../Password";
 import { UnauthorizedError } from "../../errors";
 import type { TelegramClient } from "../TelegramClient";
+import { beforeRetry } from "../beforeRetry";
+import { pause } from "../pause";
+import { untilAborted } from "../untilAborted";
 import { rememberSelf } from "../rememberSelf";
-import { Buffer } from "../../platform";
+import { reCaptchaChallenge } from "../rpc/reCaptchaChallenge";
+import { Buffer, timers } from "../../platform";
 
 /**
  * Email verification options passed to the email callback.
@@ -117,7 +120,7 @@ export interface UserAuthParams {
     /** whether to send the code through SMS or not. */
     forceSMS?: boolean;
     /** optional callback for handling reCAPTCHA. */
-    reCaptchaCallback?: (siteKey: string) => Promise<string>;
+    reCaptchaCallback?: (siteKey: string, action?: string) => Promise<string>;
     /** callback for email verification when Telegram requires email setup or code.<br/>
      *  Called when `auth.SentCodeTypeSetUpEmailRequired` or `auth.SentCodeTypeEmailCode` is received.<br/>
      *  For setup: should return email address to use and then handle verification code.<br/>
@@ -178,6 +181,8 @@ export interface ApiCredentials {
 }
 
 const QR_CODE_TIMEOUT = 30000;
+const QR_RETRY_PAUSE = 5000;
+const MAX_START_PAUSE_MS = 16_000;
 
 // region public methods
 /** @hidden */
@@ -192,13 +197,21 @@ export async function start(
     // Probe authorization inline (instead of checkAuthorization) so we can keep
     // the actual error the server returned — e.g. AuthKeyUnregisteredError or
     // SessionRevokedError on a revoked session — rather than discarding it.
-    let authError: Error | undefined;
-    try {
-        await client.api.updates.getState();
-        return;
-    } catch (e: any) {
-        authError = e;
+    let authError: (Error & { code?: number; seconds?: number }) | undefined;
+    for (let pauseMs = 1000; ; pauseMs *= 2) {
+        try {
+            await client.api.updates.getState();
+            return;
+        } catch (e: any) {
+            authError = e;
+        }
+        const { code = 400, seconds } = authError!;
+        const isTemporary = seconds !== undefined || code < 400 || code >= 500;
+        const hasPhone = !!authParams && "phoneNumber" in authParams;
+        if (!isTemporary || !hasPhone || pauseMs > MAX_START_PAUSE_MS) break;
+        await pause(client, pauseMs);
     }
+    if (client._destroyed || client._sender?.userDisconnected) throw authError;
 
     // Not authorized and no way to (re)login: surface the real reason instead
     // of crashing on `"phoneNumber" in undefined` further down in _authFlow.
@@ -303,6 +316,7 @@ const RESTART_SIGN_UP_ERRORS = new Set([
 ]);
 
 async function stepFailed(
+    client: TelegramClient,
     authParams: UserAuthParams,
     err: any,
     restartErrors: Set<string>
@@ -320,6 +334,7 @@ async function stepFailed(
     if (await authParams.onError(err)) {
         throw new Error("AUTH_USER_CANCEL");
     }
+    await beforeRetry(client, err);
     return restart ? "restart" : "retry";
 }
 
@@ -367,6 +382,7 @@ async function requestLoginCode(
         if (await authParams.onError(err)) {
             throw new Error("AUTH_USER_CANCEL");
         }
+        await beforeRetry(client, err);
         return undefined;
     }
 }
@@ -458,6 +474,7 @@ async function setUpLoginEmail(
             );
         } catch (err: any) {
             const next = await stepFailed(
+                client,
                 authParams,
                 err,
                 RESTART_SIGN_IN_ERRORS
@@ -485,6 +502,7 @@ async function setUpLoginEmail(
                 return sentCode;
             } catch (err: any) {
                 const next = await stepFailed(
+                    client,
                     authParams,
                     err,
                     RESTART_SIGN_IN_ERRORS
@@ -492,6 +510,7 @@ async function setUpLoginEmail(
                 if (next === "restart") {
                     return undefined;
                 }
+                if (err.errorMessage === "EMAIL_VERIFY_EXPIRED") break;
             }
         }
     }
@@ -534,6 +553,7 @@ async function signInWithEmailCode(
             return { phoneCodeHash, authorization };
         } catch (err: any) {
             const next = await stepFailed(
+                client,
                 authParams,
                 err,
                 RESTART_SIGN_IN_ERRORS
@@ -612,6 +632,7 @@ async function signInWithPhoneCode(
                 };
             }
             const next = await stepFailed(
+                client,
                 authParams,
                 err,
                 RESTART_SIGN_IN_ERRORS
@@ -669,16 +690,15 @@ async function finishAuthorization(
                         "Accepting the Telegram terms of service on behalf of the user: pass acceptTermsOfService to show them"
                     );
                 }
-                await client.invoke(
-                    new Api.help.AcceptTermsOfService({
-                        id: termsOfService.id,
-                    })
-                );
+                await client
+                    .invoke(new Api.help.AcceptTermsOfService({ id: termsOfService.id }))
+                    .catch((error) => client._log.warn(`help.acceptTermsOfService failed: ${error}`));
             }
 
             return user;
         } catch (err: any) {
             const next = await stepFailed(
+                client,
                 authParams,
                 err,
                 RESTART_SIGN_UP_ERRORS
@@ -709,104 +729,61 @@ export async function signInUserWithQrCode(
 
     const { abortSignal } = authParams;
     if (abortSignal?.aborted) throw qrAbortError();
+    let wake = new AbortController();
+    const sleep = (ms: number) => timers.sleep(ms, { signal: wake.signal }).catch(() => {});
+    const unlessAborted = <T>(task: Promise<T>) =>
+        untilAborted(task, abortSignal).catch((error) => {
+            throw abortSignal?.aborted ? qrAbortError() : error;
+        });
 
-    let isScanningComplete = false;
-    const stopped = () => isScanningComplete || !!abortSignal?.aborted;
-
-    const inputPromise = (async () => {
-        while (!stopped()) {
-            const result = await client.invoke(
-                new Api.auth.ExportLoginToken({
-                    apiId: Number(apiCredentials.apiId),
-                    apiHash: apiCredentials.apiHash,
-                    exceptIds: [],
-                })
-            );
-            if (!(result instanceof Api.auth.LoginToken)) {
-                throw new Error("Unexpected");
-            }
-
-            const { token, expires } = result;
-            await Promise.race([
-                authParams.qrCode!({ token, expires }),
-                sleep(QR_CODE_TIMEOUT),
-            ]);
-            await sleep(QR_CODE_TIMEOUT);
-        }
-    })();
+    const ask = async (): Promise<Api.auth.TypeLoginToken> => {
+        const { apiId, apiHash } = apiCredentials;
+        const request = new Api.auth.ExportLoginToken({ apiId: Number(apiId), apiHash, exceptIds: [] });
+        const result = await unlessAborted(client.invoke(request));
+        if (!(result instanceof Api.auth.LoginTokenMigrateTo)) return result;
+        await client._switchDC(result.dcId);
+        return client.invoke(new Api.auth.ImportLoginToken({ token: result.token }));
+    };
 
     const rawEvent = new Raw({});
     const onUpdate = (update: Api.TypeUpdate) => {
-        if (update instanceof Api.UpdateLoginToken) resolveUpdate();
+        if (update instanceof Api.UpdateLoginToken) wake.abort();
     };
-    let resolveUpdate!: () => void;
-    const updatePromise = new Promise<void>((resolve) => (resolveUpdate = resolve));
     client.addEventHandler(onUpdate, rawEvent);
-
-    const abortPromise = new Promise<never>((_, reject) =>
-        abortSignal?.addEventListener("abort", () => reject(qrAbortError()), {
-            once: true,
-        })
-    );
-
+    const offDestroy = client.onDestroy(() => wake.abort());
     try {
-        await Promise.race([updatePromise, inputPromise, abortPromise]);
+        let isShown = false;
+        for (;;) {
+            wake = new AbortController();
+            let result: Api.auth.TypeLoginToken;
+            try {
+                result = await ask();
+            } catch (error: any) {
+                if (error.errorMessage === "SESSION_PASSWORD_NEEDED") return client.signInWithPassword(apiCredentials, authParams);
+                const isFinal = error.code >= 400 && error.code < 500 && !error.errorMessage?.startsWith("AUTH_TOKEN_");
+                const isStopped = abortSignal?.aborted || !client._sender || client._sender.userDisconnected;
+                if (!isShown || isFinal || isStopped) throw error;
+                await unlessAborted(sleep(QR_RETRY_PAUSE));
+                continue;
+            }
+            if (result instanceof Api.auth.LoginTokenSuccess && result.authorization instanceof Api.auth.Authorization) {
+                return result.authorization.user;
+            }
+            if (!(result instanceof Api.auth.LoginToken)) {
+                throw new Error(`Received unknown result while scanning QR ${result.className}`);
+            }
+            isShown = true;
+            if (wake.signal.aborted) continue;
+            const { token, expires } = result;
+            const isOver = sleep(QR_CODE_TIMEOUT);
+            await unlessAborted(Promise.race([authParams.qrCode({ token, expires }), isOver]));
+            await unlessAborted(isOver);
+        }
     } finally {
-        isScanningComplete = true;
+        wake.abort();
+        offDestroy();
         client.removeEventHandler(onUpdate, rawEvent);
     }
-
-    try {
-        const result2 = await client.invoke(
-            new Api.auth.ExportLoginToken({
-                apiId: Number(apiCredentials.apiId),
-                apiHash: apiCredentials.apiHash,
-                exceptIds: [],
-            })
-        );
-        if (
-            result2 instanceof Api.auth.LoginTokenSuccess &&
-            result2.authorization instanceof Api.auth.Authorization
-        ) {
-            return result2.authorization.user;
-        } else if (result2 instanceof Api.auth.LoginTokenMigrateTo) {
-            await client._switchDC(result2.dcId);
-            const migratedResult = await client.invoke(
-                new Api.auth.ImportLoginToken({
-                    token: result2.token,
-                })
-            );
-
-            if (
-                migratedResult instanceof Api.auth.LoginTokenSuccess &&
-                migratedResult.authorization instanceof Api.auth.Authorization
-            ) {
-                return migratedResult.authorization.user;
-            } else {
-                client._log.error(
-                    `Received unknown result while scanning QR ${result2.className}`
-                );
-                throw new Error(
-                    `Received unknown result while scanning QR ${result2.className}`
-                );
-            }
-        } else {
-            client._log.error(
-                `Received unknown result while scanning QR ${result2.className}`
-            );
-            throw new Error(
-                `Received unknown result while scanning QR ${result2.className}`
-            );
-        }
-    } catch (err: any) {
-        if (err.errorMessage === "SESSION_PASSWORD_NEEDED") {
-            return client.signInWithPassword(apiCredentials, authParams);
-        }
-        throw err;
-    }
-
-    await authParams.onError(new Error("QR auth failed"));
-    throw new Error("QR auth failed");
 }
 
 /**
@@ -831,7 +808,7 @@ export async function sendCode(
     apiCredentials: ApiCredentials,
     phoneNumber: string,
     forceSMS = false,
-    reCaptchaCallback?: (siteKey: string) => Promise<string>
+    reCaptchaCallback?: (siteKey: string, action?: string) => Promise<string>
 ): Promise<SendCodeResult> {
     let sentCode = await requestCode(
         client,
@@ -901,7 +878,7 @@ async function requestCode(
     client: TelegramClient,
     apiCredentials: ApiCredentials,
     phoneNumber: string,
-    reCaptchaCallback?: (siteKey: string) => Promise<string>
+    reCaptchaCallback?: (siteKey: string, action?: string) => Promise<string>
 ): Promise<Api.auth.TypeSentCode> {
     const { apiId, apiHash } = apiCredentials;
     const request = new Api.auth.SendCode({
@@ -914,11 +891,9 @@ async function requestCode(
     try {
         return await client.invoke(request);
     } catch (err: any) {
-        const match = err.errorMessage?.match(
-            /RECAPTCHA_CHECK_.*(6Le[-\w]+)/
-        );
-        if (match && reCaptchaCallback) {
-            const token = await reCaptchaCallback(match[1]);
+        const challenge = reCaptchaChallenge(err);
+        if (challenge && reCaptchaCallback) {
+            const token = await reCaptchaCallback(...challenge);
             return client.invoke(
                 new Api.InvokeWithReCaptcha({ token, query: request })
             ) as Promise<Api.auth.TypeSentCode>;
@@ -1078,7 +1053,7 @@ export async function signInWithPassword(
             }
 
             const passwordSrpCheck = await computePasswordSrpCheck(
-                passwordSrpResult,
+                await client.invoke(new Api.account.GetPassword()),
                 password
             );
             const { user } = (await client.invoke(
@@ -1093,6 +1068,7 @@ export async function signInWithPassword(
             if (shouldWeStop) {
                 throw new Error("AUTH_USER_CANCEL");
             }
+            await beforeRetry(client, err);
         }
     }
     if (emptyPassword) {
@@ -1120,6 +1096,7 @@ export async function signInBot(
                 botAuthToken = token;
                 break;
             }
+            await beforeRetry(client, new Error("a valid BotToken is required"));
         }
     }
 

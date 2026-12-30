@@ -96,6 +96,8 @@ class SessionStopped extends Error {
     }
 }
 
+export class AuthorizationLostError extends Error {}
+
 export class Session implements LinkHost, RouterHost {
     readonly authKey: AuthKey;
     readonly state: SessionState;
@@ -456,7 +458,7 @@ export class Session implements LinkHost, RouterHost {
             return { rotate: false };
         }
         if (!this.isMain) {
-            this.stop(new Error(`Authorization key for dc ${this.dcId} was rejected by the server`), "auth-broken", false);
+            this.stop(new AuthorizationLostError(`Authorization key for dc ${this.dcId} was rejected by the server`), "auth-broken", false);
             return undefined;
         }
         const valid = await this.opts.client._validateAuthKey(this.dcId, this.authKey, connection);
@@ -780,7 +782,7 @@ export class Session implements LinkHost, RouterHost {
     authLost(error: RPCError) {
         if (this.isMain) return;
         this.log.info(`Authorization is not imported on dc ${this.dcId} (${error.errorMessage}), re-importing`);
-        this.stop(new Error(`Authorization for dc ${this.dcId} was not imported`), "rekey", false);
+        this.stop(new AuthorizationLostError(`Authorization for dc ${this.dcId} was not imported`), "rekey", false);
     }
 
     tempKeyRejected() {

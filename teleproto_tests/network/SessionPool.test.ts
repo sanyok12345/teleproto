@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, expect, test, vi } from "vitest";
+import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
 import { SessionSlot, downloadDcId, type MTProtoSender } from "../../teleproto/network";
 import { AuthKey } from "../../teleproto/crypto/AuthKey";
@@ -104,6 +105,18 @@ test("every session at a data center has its own pauses and avoids a dead addres
     expect(server.dialed.slice(3)).toEqual(["10.0.1.2:443", "10.0.1.2:443", "10.0.1.2:443"]);
     expect((await Promise.all(sessions)).every((session) => session.isConnected())).toBe(true);
     await client.destroy();
+});
+
+test("the authorization for another data center is imported again after an error", async () => {
+    vi.useFakeTimers();
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    vi.spyOn(client._log, "warn").mockImplementation(() => {});
+    vi.spyOn(client, "invoke").mockResolvedValue(new Api.auth.ExportedAuthorization({ id: bigInt(1), bytes: Buffer.alloc(4) }) as never);
+    const imported = vi.spyOn(client, "invokeWithSender").mockResolvedValue(undefined as never);
+    const sender = client._makeSender(4, () => {});
+    vi.spyOn(sender, "connect").mockResolvedValue(true);
+    await client._connectSender(sender, 4);
+    expect([imported.mock.calls[0][0].className, imported.mock.calls[0][1]]).toEqual(["auth.ImportAuthorization", sender]);
 });
 
 test("a content server gets no details about the client and no keys but its own", async () => {

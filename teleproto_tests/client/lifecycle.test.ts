@@ -254,6 +254,23 @@ test("an address that cannot be saved does not stop the connection", async () =>
     await client.destroy();
 });
 
+test("a server too busy to send its configuration does not stop the start", async () => {
+    const busy = Object.assign(new Error("INTERNAL"), { code: 500 });
+    online([
+        () => {
+            throw busy;
+        },
+    ]);
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    vi.spyOn(client._log, "warn").mockImplementation(() => {});
+    const invoke = vi.spyOn(client, "invoke").mockResolvedValue(config);
+    expect(await client.connect()).toBe(true);
+    invoke.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(invoke.mock.calls.map(([request]) => request.className)).toContain("help.GetConfig");
+    await client.destroy();
+});
+
 test("an error handler may use the client that is connecting", async () => {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
     client._sender = { userDisconnected: false } as MTProtoSender;

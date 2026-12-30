@@ -3,6 +3,7 @@ import { Api } from "../../tl";
 import { FileMigrateError, MediaAbortError } from "../../errors";
 import type { TelegramBaseClient } from "../TelegramBaseClient";
 import { RequestState } from "../../network/mtproto/RequestState";
+import { AUTH_LOST_ERRORS } from "../../network/mtproto/MessageRouter";
 import { SlotRemovedError, type SessionSlot } from "../../network/dc/SessionSlot";
 import { downloadDcId, downloadSmallDcId, uploadDcId } from "../../network/dc/dcId";
 import { ResourceManager } from "./ResourceManager";
@@ -56,7 +57,7 @@ function isRetryableServerError(error: { code?: number; errorMessage?: string })
 }
 
 function isLostSession(error: unknown): boolean {
-    return error instanceof SlotRemovedError || (error as { errorMessage?: string })?.errorMessage === "AUTH_KEY_UNREGISTERED";
+    return error instanceof SlotRemovedError || AUTH_LOST_ERRORS.has((error as { errorMessage?: string })?.errorMessage ?? "");
 }
 
 interface OperationQueue {

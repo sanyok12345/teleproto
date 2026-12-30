@@ -97,12 +97,13 @@ export function* collectEntities(input: unknown): Generator<unknown> {
         return;
     }
     if (!input || typeof input !== "object") return;
-    const group = input as { user?: unknown; chat?: unknown; channel?: unknown; chats?: unknown; users?: unknown };
+    const group = input as { user?: unknown; chat?: unknown; channel?: unknown; chats?: unknown; users?: unknown; updates?: unknown };
     if (group.user != null) yield group.user;
     if (group.chat != null) yield group.chat;
     if (group.channel != null) yield group.channel;
     if (Array.isArray(group.chats)) yield* group.chats;
     if (Array.isArray(group.users)) yield* group.users;
+    if (!Array.isArray(group.updates)) yield* collectEntities(group.updates);
 }
 
 export class EntityCache {

@@ -15,7 +15,7 @@ const UPDATES_ID = unionId("Updates");
 const RESEND_CODES = new Set([16, 20]);
 const NEW_SESSION_CODES = new Set([17, 32, 33, 34, 35]);
 const INIT_ERRORS = new Set(["CONNECTION_NOT_INITED", "CONNECTION_LAYER_INVALID"]);
-const AUTH_LOST_ERRORS = new Set(["AUTH_KEY_UNREGISTERED", "SESSION_REVOKED"]);
+export const AUTH_LOST_ERRORS = new Set(["AUTH_KEY_UNREGISTERED", "SESSION_REVOKED", "SESSION_EXPIRED", "AUTH_KEY_INVALID"]);
 
 export interface RouterHost {
     readonly log: Logger;

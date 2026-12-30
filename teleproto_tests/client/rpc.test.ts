@@ -9,6 +9,7 @@ import Deferred from "../../teleproto/extensions/Deferred";
 import type { MTProtoSender, RequestState } from "../../teleproto/network";
 import type { SessionLease } from "../../teleproto/network/dc/SessionPool";
 import { RPCMessageToError } from "../../teleproto/errors";
+import { AuthorizationLostError } from "../../teleproto/network/session/Session";
 
 function connected() {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
@@ -258,6 +259,50 @@ function answering(...answers: unknown[]) {
     return connection;
 }
 
+test("a request for another data center is repeated after its authorization was lost", async () => {
+    for (const lost of [refusal(401, "SESSION_EXPIRED"), new AuthorizationLostError("not imported")]) {
+        for (const losses of [1, 9]) {
+            const { client, send } = answering(...Array(losses).fill(lost), "ok");
+            const release = vi.fn();
+            const lease = vi.spyOn(client, "_leaseSender").mockImplementation(async () => {
+                const sender = { userDisconnected: false, cancelRequest() {}, addStateToQueue };
+                function addStateToQueue(state: RequestState) {
+                    send(state);
+                    sender.userDisconnected = true;
+                }
+                return { sender: sender as unknown as MTProtoSender, release };
+            });
+            const result = invoke(client, new Api.help.GetConfig(), 4);
+            if (losses === 1) expect(await result).toBe("ok");
+            else await expect(result).rejects.toBe(lost);
+            const count = losses === 1 ? 2 : 5;
+            expect([lease.mock.calls.length, release.mock.calls.length]).toEqual([count, count]);
+        }
+    }
+});
+
+test("only what the main connection left unanswered follows the account to its new data center", async () => {
+    const nearest = new Api.NearestDc({ country: "NL", thisDc: 4, nearestDc: 4 });
+    const lost = new Error("Disconnected");
+    const refused = RPCMessageToError(new Api.RpcError({ errorCode: 400, errorMessage: "CHAT_INVALID" }), new Api.help.GetNearestDc());
+    const ask = async (error: Error, hasOwnSender: boolean) => {
+        const { client } = connected();
+        const again = vi.fn((state: RequestState) => state.resolve(nearest));
+        const addStateToQueue = (state: RequestState) => {
+            client._sender = { addStateToQueue: again, cancelRequest() {} } as unknown as MTProtoSender;
+            state.reject(error);
+        };
+        const sender = { addStateToQueue, cancelRequest() {} } as unknown as MTProtoSender;
+        if (!hasOwnSender) client._sender = sender;
+        const lease = hasOwnSender ? { sender, release() {} } : undefined;
+        const outcome = await invoke(client, new Api.help.GetNearestDc(), undefined, lease as SessionLease).catch((e) => e);
+        return [outcome, again.mock.calls.length];
+    };
+    expect(await ask(lost, false)).toEqual([nearest, 1]);
+    expect(await ask(refused, false)).toEqual([refused, 0]);
+    expect(await ask(lost, true)).toEqual([lost, 0]);
+});
+
 test("a send refused because of the one before it goes out again without using up an attempt", async () => {
     for (const refused of [refusal(400, "MSG_WAIT_FAILED"), refusal(-503, "MSG_WAIT_TIMEOUT")]) {
         const { client, send } = answering();
@@ -280,6 +325,15 @@ test("a request that waits for a message of the caller is refused with the error
     const { client, send } = answering(refused);
     await expect(invoke(client, message())).rejects.toBe(refused);
     expect(send).toHaveBeenCalledTimes(1);
+});
+
+test.each([["signup__6LcAAAAA-x_Y", "6LcAAAAA-x_Y"], ["signup__6LeAAAAA__z", "6LeAAAAA__z"]])("the CAPTCHA callback gets the key and the action of %s", async (challenge, key) => {
+    const { client, send } = answering(refusal(403, `RECAPTCHA_CHECK_${challenge}`), "ok");
+    const callback = vi.fn(async (_siteKey: string, _action?: string) => "token");
+    client._reCaptchaCallback = callback;
+    expect(await invoke(client, new Api.help.GetConfig())).toBe("ok");
+    expect(callback.mock.calls).toEqual([[key, "signup"]]);
+    expect(send.mock.calls[1][0].request).toBeInstanceOf(Api.InvokeWithReCaptcha);
 });
 
 test("another account does not go on from the state of the one before", async () => {
@@ -323,4 +377,12 @@ test("a watched channel is polled on after another account has signed in", async
     expect([polls > 3, client.updates.watched]).toEqual([true, ["7"]]);
     stop();
     client.updateManager.stop();
+});
+
+test("a chat named inside the answer of a request is remembered", async () => {
+    const joined = new Api.Channel({ id: bigInt(7), accessHash: bigInt(3), title: "x", photo: new Api.ChatPhotoEmpty(), date: 1 });
+    const updates = new Api.Updates({ updates: [], users: [], chats: [joined], date: 1, seq: 0 });
+    const { client } = answering(new Api.messages.InvitedUsers({ updates, missingInvitees: [] }));
+    await invoke(client, new Api.help.GetConfig());
+    expect(client._entityCache.size).toBe(1);
 });

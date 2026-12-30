@@ -5,14 +5,17 @@ import { unionId } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
 import { RequestState } from "../../network/mtproto/RequestState";
 import { MTProtoSender } from "../../network";
+import { AuthorizationLostError } from "../../network/session/Session";
 import type { SessionLease } from "../../network/dc/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
 import { pause } from "../pause";
 import { rememberSignedIn } from "../rememberSelf";
+import { reCaptchaChallenge } from "./reCaptchaChallenge";
 import { requestChannelId } from "../updates/updateKinds";
 
 const RETRY_PAUSE_MS = 2000;
+const NOT_CONNECTED = "Cannot send requests while disconnected. Please connect first.";
 
 /**
  * Invokes a raw Telegram API request and returns the result.
@@ -37,6 +40,7 @@ interface InvokeAttempt {
     dcId?: number;
     sender: MTProtoSender;
     lease?: SessionLease;
+    hasOwnSender: boolean;
     control: RpcCallControl;
     options: Api.ApiCallOptions;
     resavedFiles?: boolean;
@@ -44,16 +48,52 @@ interface InvokeAttempt {
 
 type InvokeErrorPolicy = (e: any, ctx: InvokeAttempt) => Promise<boolean>;
 
-function acquireSender(ctx: InvokeAttempt, dcId: number) {
-    return ctx.control.wait(ctx.client._leaseSender(dcId).then((lease) => {
-        if (ctx.control.aborted) {
-            lease.release();
-            return;
-        }
-        ctx.lease = lease;
-        ctx.sender = lease.sender;
-    }));
+function giveBack(leasing: Promise<SessionLease>): void {
+    leasing.then((lease) => lease.release(), () => {});
 }
+
+async function leaseSender(ctx: InvokeAttempt, dcId: number): Promise<void> {
+    const leasing = ctx.client._leaseSender(dcId);
+    try {
+        ctx.lease = await ctx.control.wait(leasing);
+        ctx.sender = ctx.lease.sender;
+    } catch (error) {
+        giveBack(leasing);
+        throw error;
+    }
+}
+
+async function useDc(ctx: InvokeAttempt, dcId: number | undefined): Promise<void> {
+    const { client, control } = ctx;
+    ctx.lease?.release();
+    ctx.lease = undefined;
+    ctx.dcId = dcId === client.session.dcId ? undefined : dcId;
+    if (ctx.dcId) return leaseSender(ctx, ctx.dcId);
+    if (!client._sender) await control.wait(client._switching?.task);
+    if (!client._sender) throw new Error(NOT_CONNECTED);
+    ctx.sender = client._sender;
+}
+
+const lostAuthorization: InvokeErrorPolicy = async (e, ctx) => {
+    const isLost = e instanceof AuthorizationLostError || (e.code === 401 && ctx.sender.userDisconnected);
+    if (!isLost || !ctx.lease) return false;
+    await useDc(ctx, ctx.dcId);
+    return true;
+};
+
+const movedMain: InvokeErrorPolicy = async (e, ctx) => {
+    const isCutOff = !ctx.hasOwnSender && !ctx.lease && ctx.sender !== ctx.client._sender;
+    if (!isCutOff || e instanceof errors.RPCError) return false;
+    await useDc(ctx, undefined);
+    return true;
+};
+
+const otherDc: InvokeErrorPolicy = async (e, ctx) => {
+    if (!(e instanceof errors.FileMigrateError || e instanceof errors.StatsMigrateError)) return false;
+    ctx.client._log.info(`${ctx.request.className} belongs to data center ${e.newDc}`);
+    await useDc(ctx, e.newDc);
+    return true;
+};
 
 const telegramInternalErrors: InvokeErrorPolicy = async (e, ctx) => {
     if (
@@ -109,10 +149,7 @@ const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
         ctx.client._log.info(
             `Request must run on the home DC ${e.newDc}; rerouting to the main sender`
         );
-        ctx.lease?.release();
-        ctx.lease = undefined;
-        ctx.dcId = undefined;
-        ctx.sender = ctx.client._sender!;
+        await useDc(ctx, undefined);
         return true;
     }
     ctx.client._log.info(`Migrating to data center ${e.newDc}`);
@@ -125,13 +162,7 @@ const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
     ctx.control.check();
     await ctx.control.wait(ctx.client._switchDC(e.newDc));
     ctx.control.check();
-    ctx.lease?.release();
-    ctx.lease = undefined;
-    if (ctx.dcId === undefined) {
-        ctx.sender = ctx.client._sender!;
-    } else {
-        await acquireSender(ctx, ctx.dcId);
-    }
+    await useDc(ctx, ctx.dcId);
     return true;
 };
 
@@ -156,11 +187,11 @@ const reCaptcha: InvokeErrorPolicy = async (e, ctx) => {
     ) {
         return false;
     }
-    const match = e.errorMessage.match(/RECAPTCHA_CHECK_.*(6Le[-\w]+)/);
-    if (!match) {
+    const challenge = reCaptchaChallenge(e);
+    if (!challenge) {
         throw e;
     }
-    const token = await ctx.control.wait(ctx.client._reCaptchaCallback(match[1]));
+    const token = await ctx.control.wait(ctx.client._reCaptchaCallback(...challenge));
     ctx.control.check();
     const newRequest = new Api.InvokeWithReCaptcha({
         token: token,
@@ -181,6 +212,9 @@ const missingFileParts: InvokeErrorPolicy = async (e, ctx) => {
 };
 
 const INVOKE_ERROR_POLICIES: InvokeErrorPolicy[] = [
+    lostAuthorization,
+    movedMain,
+    otherDc,
     msgWait,
     telegramInternalErrors,
     floodWait,
@@ -202,20 +236,14 @@ export async function invoke<R extends Api.AnyRequest>(
     const control = new RpcCallControl(options);
     const authorizationError = client.updates.authorizationError;
     const ctx: InvokeAttempt = {
-        client, request, state: undefined!, dcId, sender: client._sender!, control, options,
+        client, request, state: undefined!, sender: undefined!, hasOwnSender: otherSender !== undefined, control, options,
     };
     try {
         control.check();
-        if (dcId) {
-            await acquireSender(ctx, dcId);
-            control.check();
-        }
-        if (otherSender !== undefined) {
-            ctx.sender = otherSender instanceof MTProtoSender ? otherSender : otherSender.sender;
-        }
-        if (!ctx.sender || ctx.sender.userDisconnected) {
-            throw new Error("Cannot send requests while disconnected. Please connect first.");
-        }
+        if (otherSender !== undefined) ctx.sender = otherSender instanceof MTProtoSender ? otherSender : otherSender.sender;
+        else await useDc(ctx, dcId);
+        control.check();
+        if (ctx.sender.userDisconnected) throw new Error(NOT_CONNECTED);
         client._needConnection();
         await control.wait(client._connectedDeferred.promise);
         control.check();
@@ -240,7 +268,7 @@ export async function invoke<R extends Api.AnyRequest>(
                 }
                 client._entityCache.add(result);
 
-                if (!dcId && !otherSender) {
+                if (!ctx.lease && !ctx.hasOwnSender) {
                     const isWrapped = result instanceof Api.auth.LoginTokenSuccess || result instanceof Api.auth.SentCodeSuccess;
                     const signedIn = isWrapped ? result.authorization : result;
                     if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) {

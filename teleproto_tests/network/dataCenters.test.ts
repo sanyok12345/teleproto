@@ -4,6 +4,7 @@ import { Api } from "../../teleproto";
 import { Logger } from "../../teleproto/extensions";
 import { doAuthentication, type PlainSender } from "../../teleproto/network";
 import { downloadDcId, downloadSmallDcId, serverDcId, uploadDcId } from "../../teleproto/network/dc/dcId";
+import type { RequestState } from "../../teleproto/network";
 import { FakeServer, clientOf, config, knownKey } from "./fakeServer";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -26,6 +27,78 @@ async function connected(answer: (request: unknown, dcId: number) => ReturnType<
     await connecting;
     return { client, server };
 }
+
+test("requests that run while the account moves go on at its new data center", async () => {
+    let asked = 0;
+    const { client, server } = await connected((request, dcId) => {
+        if (!(request instanceof Api.help.GetNearestDc)) return undefined;
+        if (dcId === 4) return nearest(4);
+        return ++asked < 3 ? refusal(303, "USER_MIGRATE_4") : undefined;
+    });
+    const ask = () => client.invoke(new Api.help.GetNearestDc());
+    const running = [ask(), ask(), ask(), ask()];
+    await vi.advanceTimersByTimeAsync(0);
+    const late = ask();
+    await vi.advanceTimersByTimeAsync(1000);
+    const answers = await Promise.all([...running, late]);
+    expect(answers.map(({ thisDc }) => thisDc)).toEqual([4, 4, 4, 4, 4]);
+    expect([server.dialed, client.session.dcId]).toEqual([["10.0.0.2:443", "10.0.0.4:443"], 4]);
+    await client.destroy();
+});
+
+test("a client stopped while the account moves refuses what was asked", async () => {
+    const { client, server } = await connected((request, dcId) => (request instanceof Api.help.GetNearestDc && dcId === 2 ? refusal(303, "USER_MIGRATE_4") : undefined));
+    server.accept = () => new Promise(() => {});
+    const asked = [1, 2].map(() => client.invoke(new Api.help.GetNearestDc()).catch(({ message }) => message));
+    await vi.advanceTimersByTimeAsync(10);
+    await client.disconnect();
+    await vi.advanceTimersByTimeAsync(1000);
+    for (const message of await Promise.all(asked)) expect(message).toMatch(/cancelled|Disconnected|while disconnected/);
+    await client.destroy();
+});
+
+test("a client stopped before it knows the new address does not connect there", async () => {
+    const { client, server } = await connected(() => undefined);
+    vi.spyOn(client, "getDC").mockImplementation(async () => {
+        await client.disconnect();
+        return { id: 4, ipAddress: "10.0.0.4", port: 443 };
+    });
+    await expect(client._switchDC(4)).rejects.toThrow("Connection attempt cancelled");
+    expect(server.dialed).toEqual(["10.0.0.2:443"]);
+    await client.destroy();
+});
+
+test("a move that is asked for again while it runs is not started anew", async () => {
+    const { client, server } = await connected(() => undefined);
+    server.accept = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const first = client._switchDC(4);
+    await vi.advanceTimersByTimeAsync(50);
+    const second = client._switchDC(4);
+    await vi.advanceTimersByTimeAsync(1000);
+    await Promise.all([first, second]);
+    expect(server.dialed).toEqual(["10.0.0.2:443", "10.0.0.4:443"]);
+    await client.destroy();
+});
+
+test("a request for the home data center uses the main connection", async () => {
+    const { client, server } = await connected((request) => (request instanceof Api.help.GetNearestDc ? nearest(2) : undefined));
+    const lease = vi.spyOn(client, "_leaseSender");
+    expect(await client.invoke(new Api.help.GetNearestDc(), 2)).toBeInstanceOf(Api.NearestDc);
+    expect([lease.mock.calls.length, server.dialed]).toEqual([0, ["10.0.0.2:443"]]);
+    await client.destroy();
+});
+
+test("a request that belongs to another data center is sent there", async () => {
+    for (const name of ["FILE_MIGRATE_4", "STATS_MIGRATE_4"]) {
+        const { client } = await connected((request) => (request instanceof Api.help.GetNearestDc ? refusal(303, name) : undefined));
+        const release = vi.fn();
+        const sender = { userDisconnected: false, cancelRequest() {}, addStateToQueue: (state: RequestState) => state.resolve(nearest(4)) };
+        const lease = vi.spyOn(client, "_leaseSender").mockResolvedValue({ sender: sender as never, release });
+        expect((await client.invoke(new Api.help.GetNearestDc())).thisDc).toBe(4);
+        expect([lease.mock.calls, release.mock.calls.length, client.session.dcId]).toEqual([[[4]], 1, 2]);
+        await client.destroy();
+    }
+});
 
 test("a key is made for the data center it will be used at", async () => {
     expect([serverDcId(2, false), serverDcId(2, true), serverDcId(4, false, true), serverDcId(4, true, true)]).toEqual([2, 10002, -4, -10004]);

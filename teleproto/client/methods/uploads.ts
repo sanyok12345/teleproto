@@ -95,11 +95,16 @@ async function openUploadSource(file: NamedBlob | CustomFile, size: number, maxB
             close: () => handle.close(),
         };
     }
-    const buffer = Buffer.from(await fileToBuffer(file));
+    const content = await fileToBuffer(file);
+    const buffer = file instanceof CustomFile && !file.buffer ? content : Buffer.from(content);
     return {
         read: async (offset, length) => buffer.subarray(offset, offset + length),
         close: async () => {},
     };
+}
+
+function reopen(file: NamedBlob | CustomFile, size: number, maxBufferSize: number): () => Promise<UploadSource> {
+    return () => openUploadSource(file, size, maxBufferSize);
 }
 
 /** @hidden */
@@ -111,8 +116,10 @@ export async function uploadFile(
     const { name, size } = file;
     const fileId = generateRandomLong(true);
     let partSize = choosePartSize(size, client._files.maxPartSize);
+    const fullParts = Math.ceil(size / MAX_PART_SIZE);
+    if (fullParts > (await client._files.maxUploadParts()) && client._premium === undefined) await client.getMe().catch(() => {});
     const maxParts = await client._files.maxUploadParts();
-    if (Math.ceil(size / MAX_PART_SIZE) > maxParts) {
+    if (fullParts > maxParts) {
         throw new Error(`${name} is ${size} bytes, larger than the ${maxParts * MAX_PART_SIZE} bytes this account can upload`);
     }
     if (Math.ceil(size / partSize) > maxParts) partSize = MAX_PART_SIZE;
@@ -120,7 +127,10 @@ export async function uploadFile(
     const source = await openUploadSource(file, size, maxBufferSize);
     const abort = new AbortController();
     let uploaded = 0;
-    onProgress?.(0);
+    const report = (progress: number) => {
+        const result = onProgress?.(progress) as Promise<void> | undefined;
+        result?.catch?.((error) => client._log.warn(`The progress callback failed: ${error}`));
+    };
     const uploader = new FileUploader(client._files, {
         fileId,
         size,
@@ -135,10 +145,11 @@ export async function uploadFile(
                 abort.abort();
                 return;
             }
-            onProgress(++uploaded / uploader.partCount);
+            report(++uploaded / uploader.partCount);
         },
     });
     try {
+        report(0);
         await uploader.run();
         const parts = uploader.partCount;
         const input = uploader.isBig
@@ -151,13 +162,14 @@ export async function uploadFile(
             partCount: parts,
             isBig: uploader.isBig,
             dcId: client.session.dcId,
-            open: () => openUploadSource(file, size, maxBufferSize),
+            open: reopen(file, size, maxBufferSize),
         });
         return input;
     } catch (error) {
         if (error instanceof MediaAbortError && onProgress?.isCanceled) throw new Error("USER_CANCELED");
         throw error;
     } finally {
+        abort.abort();
         await source.close();
     }
 }
@@ -534,7 +546,7 @@ export async function _fileToMedia(
                     await fs.size(thumb),
                     thumb
                 );
-            } else if (isNamedBlob(thumb)) {
+            } else if (isNamedBlob(thumb) || thumb instanceof CustomFile) {
                 uploadedThumb = thumb;
             } else {
                 let name;
@@ -578,6 +590,24 @@ export async function _fileToMedia(
         media: media,
         image: asImage,
     };
+}
+
+async function uploadMedia(
+    client: TelegramClient,
+    peer: EntityLike,
+    media: Api.TypeInputMedia,
+    params: Pick<SendFileInterface, "spoiler" | "ttlSeconds" | "videoCover" | "videoTimestamp">
+): Promise<Api.TypeInputMedia> {
+    const isUploadable =
+        media instanceof Api.InputMediaUploadedPhoto ||
+        media instanceof Api.InputMediaPhotoExternal ||
+        media instanceof Api.InputMediaUploadedDocument ||
+        media instanceof Api.InputMediaDocumentExternal;
+    if (!isUploadable) return media;
+    const result = await client.invoke(new Api.messages.UploadMedia({ peer, media }));
+    const { spoiler, ttlSeconds } = params;
+    if (result instanceof Api.MessageMediaPhoto) return getInputMedia(result.photo, { spoiler, ttlSeconds });
+    return result instanceof Api.MessageMediaDocument ? getInputMedia(result.document, params) : media;
 }
 
 /** @hidden */
@@ -655,9 +685,9 @@ export async function _sendAlbum(
     }
 
     let index = 0;
-    const albumFiles = [];
+    const albumFiles: Api.InputSingleMedia[] = [];
     for (const file of files) {
-        let { fileHandle, media, image } = await _fileToMedia(client, {
+        const { media } = await _fileToMedia(client, {
             file: file,
             forceDocument: forceDocument,
             fileSize: fileSize,
@@ -671,55 +701,18 @@ export async function _sendAlbum(
             workers: workers,
             spoiler: spoiler,
             ttlSeconds: ttlSeconds,
-            nosoundVideo: nosoundVideo,
+            nosoundVideo: nosoundVideo ?? true,
             videoCover: videoCover,
             videoTimestamp: videoTimestamp,
         });
         index++;
-        if (
-            media instanceof Api.InputMediaUploadedPhoto ||
-            media instanceof Api.InputMediaPhotoExternal
-        ) {
-            const r = await client.invoke(
-                new Api.messages.UploadMedia({
-                    peer: entity,
-                    media,
-                })
-            );
-            if (r instanceof Api.MessageMediaPhoto) {
-                media = getInputMedia(r.photo, {
-                    spoiler: spoiler,
-                    ttlSeconds: ttlSeconds,
-                });
-            }
-        } else if (media instanceof Api.InputMediaUploadedDocument) {
-            const r = await client.invoke(
-                new Api.messages.UploadMedia({
-                    peer: entity,
-                    media,
-                })
-            );
-            if (r instanceof Api.MessageMediaDocument) {
-                media = getInputMedia(r.document, {
-                    spoiler: spoiler,
-                    ttlSeconds: ttlSeconds,
-                    videoCover: videoCover,
-                    videoTimestamp: videoTimestamp,
-                });
-            }
-        }
+        const uploaded = await uploadMedia(client, entity, media!, { spoiler, ttlSeconds, videoCover, videoTimestamp });
         let text = "";
         let msgEntities: Api.TypeMessageEntity[] = [];
         if (captions.length) {
             [text, msgEntities] = captions.shift()!;
         }
-        albumFiles.push(
-            new Api.InputSingleMedia({
-                media: media!,
-                message: text,
-                entities: msgEntities,
-            })
-        );
+        albumFiles.push(new Api.InputSingleMedia({ media: uploaded, message: text, entities: msgEntities }));
     }
     const replyObject = await _toReplyObject(client, replyTo, topMsgId, {
         quoteText,

@@ -10,6 +10,8 @@ export interface DownloadTarget extends PartSink {
 
 type UserWriter = { write: Function; close?: Function; end?: Function };
 
+const STREAM_DESTROYED = "The output stream was destroyed before the download finished";
+
 class FileTarget implements DownloadTarget {
     private constructor(
         private readonly handle: FileHandle,
@@ -73,6 +75,10 @@ export class OrderedSink implements PartSink {
         private readonly emit: (offset: number, data: Buffer) => Promise<void> | void
     ) {}
 
+    get written() {
+        return this.next;
+    }
+
     write(offset: number, data: Buffer): Promise<void> {
         this.stash.set(offset, data);
         this.draining = this.draining.then(() => this.drain());
@@ -91,11 +97,26 @@ export class OrderedSink implements PartSink {
     }
 }
 
-class WriterTarget implements DownloadTarget {
+export class WriterTarget implements DownloadTarget {
     private readonly ordered: OrderedSink;
+    private failure?: Error;
 
     constructor(private readonly writer: UserWriter) {
-        this.ordered = new OrderedSink(0, (_offset, data) => this.writer.write(data));
+        if (fs.isFileStream(writer)) writer.on("error", (error) => (this.failure ??= error));
+        this.ordered = new OrderedSink(0, (_offset, data) => {
+            this.check();
+            return this.writer.write(data);
+        });
+    }
+
+    private check() {
+        const { writer, failure } = this;
+        if (failure) throw failure;
+        if (fs.isFileStream(writer) && writer.destroyed && !writer.writableFinished) throw new Error(STREAM_DESTROYED);
+    }
+
+    get written() {
+        return this.ordered.written;
     }
 
     write(offset: number, data: Buffer) {
@@ -105,10 +126,13 @@ class WriterTarget implements DownloadTarget {
     async close() {
         const writer = this.writer;
         if (fs.isFileStream(writer)) {
-            await new Promise<void>((resolve, reject) => {
-                writer.once("error", reject);
-                writer.end(() => resolve());
-            });
+            this.check();
+            if (!writer.writableFinished) {
+                await new Promise<void>((resolve, reject) => {
+                    writer.once("close", () => reject(this.failure ?? new Error(STREAM_DESTROYED)));
+                    writer.end((error) => (error ? reject(error) : resolve()));
+                });
+            }
             return typeof writer.path === "string" ? fs.resolve(writer.path) : Buffer.from(writer.path);
         }
         if (writer instanceof Writer) return writer.getValue();
@@ -121,8 +145,11 @@ class WriterTarget implements DownloadTarget {
     }
 }
 
+export function isWriter(outputFile: OutFile | undefined): outputFile is UserWriter {
+    return !!outputFile && typeof outputFile !== "string" && !Buffer.isBuffer(outputFile);
+}
+
 export async function openTarget(outputFile: OutFile | undefined, size?: number): Promise<DownloadTarget> {
     if (typeof outputFile === "string") return FileTarget.open(outputFile);
-    if (!outputFile || Buffer.isBuffer(outputFile)) return new BufferTarget(size);
-    return new WriterTarget(outputFile as UserWriter);
+    return isWriter(outputFile) ? new WriterTarget(outputFile) : new BufferTarget(size);
 }

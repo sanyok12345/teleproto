@@ -6,9 +6,9 @@ import * as utils from "../../Utils";
 import bigInt = require("big-integer");
 import { MediaAbortError } from "../../errors";
 import { FileDownloader } from "../files/FileDownloader";
-import { transferKindFor } from "../files/FileTransfers";
+import { transferKindFor, type DownloadPlace } from "../files/FileTransfers";
 import { choosePartSize } from "../files/PartsManager";
-import { OrderedSink, openTarget, type DownloadTarget } from "../files/sinks";
+import { isWriter, OrderedSink, openTarget, WriterTarget, type DownloadTarget } from "../files/sinks";
 import { Buffer, crypto, fs } from "../../platform";
 
 export interface progressCallback {
@@ -136,6 +136,8 @@ export async function downloadFile(
     const location = (info.location ?? inputLocation) as Api.TypeInputFileLocation;
     const totalSize = fileSize ?? info.size;
     const size = totalSize && totalSize.greater(0) ? totalSize.toJSNumber() : undefined;
+    const partSize = explicitPartSize(partSizeKb) ?? choosePartSize(size, client._files.maxPartSize);
+    const writer = isWriter(outputFile) ? new WriterTarget(outputFile) : undefined;
     const abort = new AbortController();
     const forward = () => abort.abort();
     if (signal?.aborted) abort.abort();
@@ -143,20 +145,18 @@ export async function downloadFile(
     const timer = requestTimeout && requestTimeout > 0 ? setTimeout(forward, requestTimeout) : undefined;
 
     const dc = dcId ?? info.dcId ?? client.session.dcId;
-    let release: (() => void) | undefined;
+    let place: DownloadPlace | undefined;
+    let target: DownloadTarget;
     try {
-        release = await client._files.acquireDownload(dc, size, abort.signal);
+        place = await client._files.acquireDownload(dc, size, abort.signal);
+        target = writer ?? (await openTarget(outputFile, size));
     } catch (error) {
+        place?.give();
+        await writer?.abort();
         clearTimeout(timer);
         signal?.removeEventListener("abort", forward);
         throw error;
     }
-    const target: DownloadTarget = await openTarget(outputFile, size).catch((error) => {
-        release?.();
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", forward);
-        throw error;
-    });
     const hashes = verifyHashes ? new FileHashChecker(client, location) : undefined;
     const sink = hashes
         ? new OrderedSink(0, async (offset, data) => {
@@ -170,7 +170,7 @@ export async function downloadFile(
         dcId: dc,
         kind: transferKindFor(size),
         size,
-        partSize: explicitPartSize(partSizeKb) ?? choosePartSize(size, client._files.maxPartSize),
+        partSize,
         cdn: client._files.cdnEnabled,
         onCdnUnavailable: (cdnDc) => client._log.info(`CDN dc ${cdnDc} is not announced in the config, downloading directly`),
         stagger: location instanceof Api.InputDocumentFileLocation && (size ?? 0) > ONE_MB,
@@ -196,7 +196,8 @@ export async function downloadFile(
         if (error instanceof MediaAbortError && progressCallback?.isCanceled) return undefined;
         throw error;
     } finally {
-        release();
+        place.give();
+        abort.abort();
         clearTimeout(timer);
         signal?.removeEventListener("abort", forward);
     }
@@ -208,12 +209,11 @@ async function refreshFileLocation(
     [chat, id]: [EntityLike, number]
 ): Promise<Api.TypeInputFileLocation | undefined> {
     const [message] = await client.getMessages(chat, { ids: id });
-    const media = message?.media;
-    const fresh =
-        media instanceof Api.MessageMediaDocument ? media.document : media instanceof Api.MessageMediaPhoto ? media.photo : undefined;
-    if (!(fresh instanceof Api.Document || fresh instanceof Api.Photo)) return undefined;
+    const media = (message?.media instanceof Api.MessageMediaWebPage ? message.media.webpage : message?.media) as { document?: object; photo?: object } | undefined;
     if (location instanceof Api.InputDocumentFileLocation || location instanceof Api.InputPhotoFileLocation) {
-        if (!location.id.equals(fresh.id)) return undefined;
+        const files = [media?.document, media?.photo].filter((file) => file instanceof Api.Document || file instanceof Api.Photo);
+        const fresh = files.find((file) => location.id.equals(file.id));
+        if (!fresh) return undefined;
         const Location = location.constructor as new (args: object) => Api.TypeInputFileLocation;
         return new Location({ ...location.originalArgs, fileReference: fresh.fileReference });
     }
@@ -275,7 +275,8 @@ export async function downloadMedia(
             date,
             thumb,
             progressCallback,
-            extra
+            extra,
+            msgData
         );
     } else if (
         media instanceof Api.MessageMediaDocument ||
@@ -385,8 +386,13 @@ export async function _downloadContact(
         ].join("\r\n");
     const data = Buffer.from(vcard, "utf8");
     const target = await openTarget(args.outputFile, data.length);
-    await target.write(0, data);
-    return target.close();
+    try {
+        await target.write(0, data);
+        return await target.close();
+    } catch (error) {
+        await target.abort();
+        throw error;
+    }
 }
 
 const WEB_FILE_PART = 128 * 1024;
@@ -401,7 +407,10 @@ export async function _downloadWebDocument(
     try {
         if (media instanceof Api.WebDocumentNoProxy) {
             const response = await fetch(media.url, { signal: args.signal });
-            if (!response.ok) throw new Error(`Fetching ${media.url} failed with HTTP ${response.status}`);
+            if (!response.ok) {
+                await response.body?.cancel().catch(() => {});
+                throw new Error(`Fetching ${media.url} failed with HTTP ${response.status}`);
+            }
             const data = Buffer.from(await response.arrayBuffer());
             await target.write(0, data);
             await args.progressCallback?.(bigInt(data.length), bigInt(data.length));
@@ -421,6 +430,10 @@ export async function _downloadWebDocument(
             if (part.bytes.length) await target.write(offset, part.bytes);
             offset += part.bytes.length;
             await args.progressCallback?.(bigInt(offset), bigInt(part.size || media.size || offset));
+            if ((args.progressCallback as progressCallback | undefined)?.isCanceled) {
+                await target.abort();
+                return undefined;
+            }
             if (part.bytes.length < WEB_FILE_PART || (part.size && offset >= part.size)) break;
         }
         return await target.close();
@@ -542,7 +555,8 @@ export async function _downloadPhoto(
     date?: number,
     thumb?: number | string | Api.TypePhotoSize,
     progressCallback?: progressCallback,
-    extra?: DownloadCancelParams
+    extra?: DownloadCancelParams,
+    msgData?: [EntityLike, number]
 ): Promise<Buffer | string | undefined> {
     if (photo instanceof Api.MessageMediaPhoto) {
         if (photo.photo instanceof Api.PhotoEmpty || !photo.photo) {
@@ -589,6 +603,7 @@ export async function _downloadPhoto(
             fileSize: bigInt(fileSize),
             progressCallback: progressCallback,
             dcId: photo.dcId,
+            msgData,
             signal: extra?.signal,
             requestTimeout: extra?.requestTimeout,
         }
@@ -683,18 +698,27 @@ export async function* iterDownload(
         wake = undefined;
         resolve?.();
     };
+    const readAhead = Math.max(ITER_AHEAD_BYTES, 4 * requestSize);
     let next = origin;
     const dc = params.dcId ?? info.dcId ?? client.session.dcId;
-    const release = await client._files.acquireDownload(dc, info.size?.toJSNumber(), abort.signal);
+    const place = await client._files.acquireDownload(dc, info.size?.toJSNumber(), abort.signal).catch((error) => {
+        params.signal?.removeEventListener("abort", forward);
+        throw error;
+    });
+    const location = info.location as Api.TypeInputFileLocation;
+    const chat = file instanceof Api.Message ? file.inputChat : undefined;
     const downloader = new FileDownloader(client._files, {
-        location: info.location as Api.TypeInputFileLocation,
+        location,
         dcId: dc,
         kind: "download",
         partSize: requestSize,
         offset: origin,
         limit: params.limit !== undefined ? params.limit + skip : undefined,
+        aheadLimit: offset + readAhead,
         precise: !aligned,
         signal: abort.signal,
+        onActive: (active) => (active ? place.take() : place.give()),
+        refreshLocation: chat ? () => refreshFileLocation(client, location, [chat, (file as Api.Message).id]) : undefined,
         sink: {
             write(partOffset, data) {
                 ready.set(partOffset, data);
@@ -702,7 +726,6 @@ export async function* iterDownload(
             },
         },
     });
-    downloader.setAheadLimit(offset + Math.max(ITER_AHEAD_BYTES, 4 * requestSize));
     let finished = false;
     let failure: unknown;
     downloader.run().then(
@@ -715,7 +738,7 @@ export async function* iterDownload(
             if (chunk) {
                 ready.delete(next);
                 next += chunk.length;
-                downloader.setAheadLimit(next + Math.max(ITER_AHEAD_BYTES, 4 * requestSize));
+                downloader.setAheadLimit(next + readAhead);
                 const out = skip ? chunk.subarray(skip) : chunk;
                 skip = 0;
                 if (out.length) yield out;
@@ -726,8 +749,8 @@ export async function* iterDownload(
             await new Promise<void>((resolve) => (wake = resolve));
         }
     } finally {
-        release();
         abort.abort();
+        place.give();
         params.signal?.removeEventListener("abort", forward);
     }
 }

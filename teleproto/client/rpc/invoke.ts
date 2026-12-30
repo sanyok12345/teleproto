@@ -43,7 +43,7 @@ interface InvokeAttempt {
     hasOwnSender: boolean;
     control: RpcCallControl;
     options: Api.ApiCallOptions;
-    resavedFiles?: boolean;
+    resavedPart?: number | "all";
 }
 
 type InvokeErrorPolicy = (e: any, ctx: InvokeAttempt) => Promise<boolean>;
@@ -205,9 +205,10 @@ const reCaptcha: InvokeErrorPolicy = async (e, ctx) => {
 };
 
 const missingFileParts: InvokeErrorPolicy = async (e, ctx) => {
-    const part = e instanceof errors.FilePartMissingError ? e.value : e.errorMessage === "MD5_CHECKSUM_INVALID" ? "all" : undefined;
-    if (part === undefined || ctx.resavedFiles) return false;
-    ctx.resavedFiles = true;
+    const all = e.errorMessage === "MD5_CHECKSUM_INVALID" || e.errorMessage === "FILE_PART_0_MISSING";
+    const part = all ? "all" : e instanceof errors.FilePartMissingError ? e.value : undefined;
+    if (part === undefined || part === ctx.resavedPart) return false;
+    ctx.resavedPart = part;
     return ctx.control.wait(_resaveUploadedParts(ctx.client, ctx.request, part));
 };
 

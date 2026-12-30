@@ -17,7 +17,7 @@ export class ResourceManager {
     private scheduled = false;
 
     constructor(
-        readonly maxLimit: number,
+        public maxLimit: number,
         readonly mode: ResourceMode
     ) {}
 
@@ -86,7 +86,8 @@ export class ResourceManager {
         const state = consumer.resource;
         const need = state.estimatedExtra;
         if (need <= 0) return { pool, satisfied: true };
-        const grant = Math.floor(Math.min(need, pool) / state.unitSize) * state.unitSize;
+        const isFree = pool === this.maxLimit;
+        const grant = Math.floor(Math.min(need, pool) / state.unitSize) * state.unitSize || (isFree ? state.unitSize : 0);
         if (grant > 0) {
             state.limit += grant;
             pool -= grant;

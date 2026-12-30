@@ -135,6 +135,7 @@ export interface DownloadPoolOptions {
     maxSessions?: number;
     requestRetries?: number;
     requestDeadlineMs?: number;
+    /** Whether files may come from the content servers of Telegram. Defaults to `true`, except over WebSocket. */
     cdnSupported?: boolean;
 }
 
@@ -893,7 +894,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
                 return this._appConfig ?? {};
             })
             .catch((error) => {
-                this._appConfigTask = undefined;
+                if ((error as { code?: number }).code !== 400) this._appConfigTask = undefined;
                 this._log.debug(`help.getAppConfig failed: ${error}`);
                 return this._appConfig ?? {};
             });

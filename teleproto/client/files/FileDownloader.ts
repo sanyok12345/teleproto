@@ -12,8 +12,11 @@ import { Buffer } from "../../platform";
 const STAGGER_START_MS = 50;
 const STAGGER_MIN_MS = 3;
 const STAGGER_FACTOR = 0.8;
+const REFRESH_PAUSE_MS = 60_000;
+const MAX_WAITING_BYTES = 64 * 1024 * 1024;
 
 export interface PartSink {
+    readonly written?: number;
     write(offset: number, data: Buffer): Promise<void> | void;
 }
 
@@ -25,12 +28,14 @@ export interface DownloadOptions {
     partSize: number;
     offset?: number;
     limit?: number;
+    aheadLimit?: number;
     precise?: boolean;
     cdn?: boolean;
     stagger?: boolean;
     priority?: number;
     signal?: AbortSignal;
     sink: PartSink;
+    onActive?: (active: boolean) => void;
     onBytes?: (bytes: number) => Promise<void> | void;
     onMigrate?: (dcId: number) => void;
     onCdnUnavailable?: (dcId: number) => void;
@@ -45,8 +50,10 @@ export class FileDownloader implements ResourceConsumer {
     private location: Api.TypeInputFileLocation;
     private dcId: number;
     private inflight = 0;
+    private active = false;
     private finished = false;
-    private refresh?: Promise<boolean>;
+    private refresh?: Promise<void>;
+    private refreshedAt = 0;
     private cdn?: CdnSource;
     private cdnDisabled = false;
     private nextStartAt = 0;
@@ -59,6 +66,7 @@ export class FileDownloader implements ResourceConsumer {
         this.location = opts.location;
         this.dcId = opts.dcId;
         this.parts = new PartsManager({ size: opts.size, partSize: opts.partSize, offset: opts.offset, limit: opts.limit });
+        if (opts.aheadLimit !== undefined) this.parts.setAheadLimit(opts.aheadLimit);
         this.resource = new ResourceState(opts.partSize);
         this.manager = transfers.manager(opts.kind, opts.dcId);
         this.done.promise.catch(() => {});
@@ -67,7 +75,6 @@ export class FileDownloader implements ResourceConsumer {
     run(): Promise<void> {
         if (this.opts.signal?.aborted) return Promise.reject(new MediaAbortError());
         this.opts.signal?.addEventListener("abort", this.onAbort, { once: true });
-        this.manager.register(this, this.opts.priority ?? 1);
         this.loop();
         return this.done.promise;
     }
@@ -86,6 +93,8 @@ export class FileDownloader implements ResourceConsumer {
     private loop() {
         if (this.finished) return;
         if (this.parts.isReady() && this.inflight === 0) return this.finish();
+        const { written } = this.opts.sink;
+        if (written !== undefined) this.parts.setAheadLimit(written + MAX_WAITING_BYTES);
         while (this.resource.unused >= this.parts.partSize) {
             const part = this.parts.startPart();
             if (!part) break;
@@ -93,7 +102,17 @@ export class FileDownloader implements ResourceConsumer {
             this.inflight++;
             void this.fetch(part);
         }
-        if (this.resource.updateEstimatedLimit(this.parts.remainingBytes())) this.manager.update();
+        const remaining = this.parts.remainingBytes();
+        this.setActive(remaining > 0);
+        if (this.resource.updateEstimatedLimit(remaining)) this.manager.update();
+    }
+
+    private setActive(active: boolean) {
+        if (active === this.active) return;
+        this.active = active;
+        if (active) this.manager.register(this, this.opts.priority ?? 1);
+        else this.manager.unregister(this);
+        this.opts.onActive?.(active);
     }
 
     private async waitStagger() {
@@ -206,14 +225,16 @@ export class FileDownloader implements ResourceConsumer {
         if (!message.startsWith("FILE_REFERENCE_")) return false;
         if (used !== this.location) return true;
         const refreshLocation = this.opts.refreshLocation;
-        if (!refreshLocation) return false;
+        if (!refreshLocation || Date.now() - this.refreshedAt < REFRESH_PAUSE_MS) return false;
         this.refresh ??= refreshLocation()
             .then((location) => {
                 if (location) this.location = location;
-                return !!location;
+                this.refreshedAt = Date.now();
             })
-            .catch(() => false);
-        return (await this.refresh) && used !== this.location;
+            .catch(() => {})
+            .finally(() => (this.refresh = undefined));
+        await this.refresh;
+        return used !== this.location;
     }
 
     private finish() {
@@ -232,6 +253,6 @@ export class FileDownloader implements ResourceConsumer {
 
     private release() {
         this.opts.signal?.removeEventListener("abort", this.onAbort);
-        this.manager.unregister(this);
+        this.setActive(false);
     }
 }

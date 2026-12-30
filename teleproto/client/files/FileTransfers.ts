@@ -1,7 +1,8 @@
-import { timers } from "../../platform";
 import { Api } from "../../tl";
 import { FileMigrateError, MediaAbortError } from "../../errors";
 import type { TelegramBaseClient } from "../TelegramBaseClient";
+import { pause } from "../pause";
+import { untilAborted } from "../untilAborted";
 import { RequestState } from "../../network/mtproto/RequestState";
 import { AUTH_LOST_ERRORS } from "../../network/mtproto/MessageRouter";
 import { SlotRemovedError, type SessionSlot } from "../../network/dc/SessionSlot";
@@ -65,6 +66,27 @@ interface OperationQueue {
     waiters: (() => void)[];
 }
 
+export class DownloadPlace {
+    private held = false;
+
+    constructor(private readonly queue: OperationQueue) {
+        this.take();
+    }
+
+    take() {
+        if (this.held) return;
+        this.held = true;
+        this.queue.active++;
+    }
+
+    give() {
+        if (!this.held) return;
+        this.held = false;
+        this.queue.active--;
+        this.queue.waiters.shift()?.();
+    }
+}
+
 export class FileTransfers {
     private readonly managers = new Map<string, ResourceManager>();
     private readonly operations = new Map<string, OperationQueue>();
@@ -77,7 +99,7 @@ export class FileTransfers {
     ) {}
 
     get cdnEnabled(): boolean {
-        return this.opts.cdnSupported ?? true;
+        return this.opts.cdnSupported ?? !this.client._transport.webSocket;
     }
 
     get maxPartSize(): number {
@@ -106,7 +128,7 @@ export class FileTransfers {
             : this.appNumber("upload_max_fileparts_default", DEFAULT_MAX_FILE_PARTS);
     }
 
-    async acquireDownload(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<() => void> {
+    async acquireDownload(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<DownloadPlace> {
         const large = size !== undefined && size > SMALL_QUEUE_FILE_SIZE;
         const limit = large
             ? await this.appNumber("large_queue_max_active_operations_count", DEFAULT_LARGE_QUEUE)
@@ -130,14 +152,7 @@ export class FileTransfers {
                 signal?.addEventListener("abort", onAbort, { once: true });
             });
         }
-        owned.active++;
-        let released = false;
-        return () => {
-            if (released) return;
-            released = true;
-            owned.active--;
-            owned.waiters.shift()?.();
-        };
+        return new DownloadPlace(owned);
     }
 
     sessionCount(kind: TransferKind, dcId: number): number {
@@ -156,6 +171,7 @@ export class FileTransfers {
             manager = new ResourceManager(this.resourceLimit(kind, dcId), kind === "upload" ? "greedy" : "baseline");
             this.managers.set(key, manager);
         }
+        manager.maxLimit = this.resourceLimit(kind, dcId);
         return manager;
     }
 
@@ -199,7 +215,7 @@ export class FileTransfers {
             const slot = this.slot(kind, dcId);
             slot.enter();
             try {
-                const session = await slot.ensureConnected();
+                const session = await untilAborted(slot.ensureConnected(), signal);
                 return (await this.send(session, slot, build(), signal)) as R["__response"];
             } catch (error) {
                 if (signal?.aborted || error instanceof MediaAbortError) throw new MediaAbortError();
@@ -216,11 +232,7 @@ export class FileTransfers {
                         this.speedLimitLogged = true;
                         this.client._log.info(`Telegram limits ${kind} speed for accounts without Premium, waiting ${flood}s between parts`);
                     }
-                    try {
-                        await timers.sleep(flood * 1000, { signal });
-                    } catch {
-                        throw new MediaAbortError();
-                    }
+                    await pause(this.client, flood * 1000, signal);
                     continue;
                 } else if (flood !== undefined) {
                     delayS = flood;
@@ -234,11 +246,7 @@ export class FileTransfers {
                 if (waited + delayS * 1000 > budget) throw error;
                 waited += delayS * 1000;
                 this.client._log.debug(`${kind} part on dc ${dcId} retries in ${delayS}s: ${(error as Error).message}`);
-                try {
-                    await timers.sleep(delayS * 1000, { signal });
-                } catch {
-                    throw new MediaAbortError();
-                }
+                await pause(this.client, delayS * 1000, signal);
             } finally {
                 slot.leave();
             }
@@ -254,20 +262,21 @@ export class FileTransfers {
         const state = new RequestState(request);
         session.addStateToQueue(state);
         return new Promise((resolve, reject) => {
+            let offDeath = () => {};
             const cleanup = () => {
                 offDeath();
                 signal?.removeEventListener("abort", onAbort);
             };
-            const offDeath = slot.onDeath((reason) => {
-                cleanup();
-                reject(new SlotRemovedError(reason));
-            });
             const onAbort = () => {
                 cleanup();
                 session.cancelRequest(state, new MediaAbortError());
                 reject(new MediaAbortError());
             };
             signal?.addEventListener("abort", onAbort, { once: true });
+            offDeath = slot.onDeath((reason) => {
+                cleanup();
+                reject(new SlotRemovedError(reason));
+            });
             state.promise.then(
                 (value) => {
                     cleanup();

@@ -31,6 +31,7 @@ const READY = 2;
 export class PartsManager {
     readonly partSize: number;
     private size?: number;
+    private readonly sizeGiven: boolean;
     private readonly origin: number;
     private readonly firstPart = 0;
     private endPart: number;
@@ -42,6 +43,7 @@ export class PartsManager {
     constructor(opts: PartsOptions) {
         this.partSize = opts.partSize;
         this.size = opts.size;
+        this.sizeGiven = opts.size !== undefined;
         this.origin = opts.offset ?? 0;
         this.cursor = 0;
         const windowEnd = opts.limit !== undefined ? Math.ceil(opts.limit / this.partSize) : Infinity;
@@ -82,7 +84,7 @@ export class PartsManager {
     onPartOk(part: Part, received: number) {
         if (part.id >= this.endPart) return;
         if (received > this.partSize) throw new Error(`Part ${part.id} has ${received} bytes, more than the part size ${this.partSize}`);
-        if (this.size !== undefined) {
+        if (this.sizeGiven && this.size !== undefined) {
             const expected = Math.min(this.partSize, this.size - part.offset);
             if (received !== expected && part.id !== this.endPart - 1) {
                 throw new Error(`Part ${part.id} has ${received} bytes, expected ${expected}`);
@@ -90,8 +92,7 @@ export class PartsManager {
             if (part.id === this.endPart - 1 && received < expected) this.size = part.offset + received;
         } else if (received < this.partSize) {
             this.size = part.offset + received;
-            this.endPart = Math.min(this.endPart, part.id + 1);
-            if (received === 0) this.endPart = part.id;
+            this.endPart = received === 0 ? part.id : part.id + 1;
         }
         this.status[part.id] = READY;
         this.readyBytes += received;
@@ -109,9 +110,10 @@ export class PartsManager {
     }
 
     remainingBytes(): number {
-        if (!Number.isFinite(this.endPart)) return 2 * this.partSize;
+        const end = Math.min(this.endPart, Math.ceil((this.aheadLimit - this.origin) / this.partSize));
+        const most = Number.isFinite(this.endPart) ? Infinity : 2;
         let parts = 0;
-        for (let id = this.cursor; id < this.endPart; id++) if ((this.status[id] ?? EMPTY) === EMPTY) parts++;
+        for (let id = this.cursor; id < end && parts < most; id++) if (this.status[id] !== READY) parts++;
         return parts * this.partSize;
     }
 

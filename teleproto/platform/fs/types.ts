@@ -8,8 +8,11 @@ export interface FileHandle {
 
 export interface FileStream {
     readonly path: string | Buffer;
-    once(event: "error", listener: (error: Error) => void): unknown;
-    end(callback: () => void): unknown;
+    readonly destroyed: boolean;
+    readonly writableFinished: boolean;
+    on(event: "error", listener: (error: Error) => void): unknown;
+    once(event: "close", listener: () => void): unknown;
+    end(callback: (error?: Error | null) => void): unknown;
     destroy(): unknown;
 }
 

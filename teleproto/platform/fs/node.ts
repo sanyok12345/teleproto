@@ -15,12 +15,17 @@ export async function size(path: string): Promise<number> {
     return (await nodeFs.promises.stat(path)).size;
 }
 
+export async function fingerprint(path: string): Promise<string> {
+    const { size, mtimeMs } = await nodeFs.promises.stat(path);
+    return `${size}:${mtimeMs}`;
+}
+
 export async function isFile(path: string): Promise<boolean> {
-    return (await nodeFs.promises.lstat(path)).isFile();
+    return (await nodeFs.promises.stat(path)).isFile();
 }
 
 export function isDirectory(path: string): boolean {
-    return nodeFs.existsSync(path) && nodeFs.lstatSync(path).isDirectory();
+    return nodeFs.existsSync(path) && nodeFs.statSync(path).isDirectory();
 }
 
 export function exists(path: string): boolean {

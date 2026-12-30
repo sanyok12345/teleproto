@@ -19,6 +19,7 @@ export function choosePartSize(size: number | undefined, maxPartSize = MAX_PART_
 
 export interface PartsOptions {
     size?: number;
+    expectedSize?: number;
     partSize: number;
     offset?: number;
     limit?: number;
@@ -35,6 +36,7 @@ export class PartsManager {
     private readonly origin: number;
     private readonly firstPart = 0;
     private endPart: number;
+    private readonly expectedEnd: number;
     private readonly status: number[] = [];
     private cursor: number;
     private readyBytes = 0;
@@ -49,6 +51,7 @@ export class PartsManager {
         const windowEnd = opts.limit !== undefined ? Math.ceil(opts.limit / this.partSize) : Infinity;
         const fileEnd = this.size !== undefined ? Math.ceil(Math.max(0, this.size - this.origin) / this.partSize) : Infinity;
         this.endPart = Math.min(windowEnd, fileEnd);
+        this.expectedEnd = Math.ceil(((opts.expectedSize ?? 0) - this.origin) / this.partSize);
     }
 
     get knownSize() {
@@ -67,9 +70,19 @@ export class PartsManager {
         this.aheadLimit = offset;
     }
 
-    startPart(): Part | undefined {
+    private firstOpenPart(): number {
         while (this.cursor < this.endPart && this.status[this.cursor] === READY) this.cursor++;
-        for (let id = this.cursor; id < this.endPart; id++) {
+        return this.cursor;
+    }
+
+    private plannedEnd(): number {
+        const isEndKnown = Number.isFinite(this.endPart) || this.firstOpenPart() >= this.expectedEnd;
+        return isEndKnown ? this.endPart : this.expectedEnd;
+    }
+
+    startPart(): Part | undefined {
+        const end = this.plannedEnd();
+        for (let id = this.firstOpenPart(); id < end; id++) {
             const offset = this.origin + id * this.partSize;
             if (offset >= this.aheadLimit) return undefined;
             if (this.size === undefined && id > this.readyPrefixPart() + 32) return undefined;
@@ -110,8 +123,9 @@ export class PartsManager {
     }
 
     remainingBytes(): number {
-        const end = Math.min(this.endPart, Math.ceil((this.aheadLimit - this.origin) / this.partSize));
-        const most = Number.isFinite(this.endPart) ? Infinity : 2;
+        const plannedEnd = this.plannedEnd();
+        const end = Math.min(plannedEnd, Math.ceil((this.aheadLimit - this.origin) / this.partSize));
+        const most = Number.isFinite(plannedEnd) ? Infinity : 2;
         let parts = 0;
         for (let id = this.cursor; id < end && parts < most; id++) if (this.status[id] !== READY) parts++;
         return parts * this.partSize;

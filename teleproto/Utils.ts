@@ -5,6 +5,7 @@ import type { Entity, EntityLike, MessageIDLike } from "./define";
 import type { EntityCache } from "./entityCache";
 import { returnBigInt, unionId } from "./Helpers";
 import { Api } from "./tl/api";
+import { Reader } from "./tl/binary/Reader";
 import { Buffer } from "./platform";
 import { toNativeBigInt } from "./platform/bigInt";
 
@@ -631,8 +632,11 @@ export function getAttributes(
             : "name" in file
             ? file.name || "unnamed"
             : "unnamed";
+    const knownType = mime.getType(name);
+    const isVoice = voiceNote && !knownType;
+    const isRoundVideo = videoNote && !knownType;
     if (mimeType === undefined) {
-        mimeType = mime.getType(name) || "application/octet-stream";
+        mimeType = knownType || (isVoice ? "audio/ogg" : isRoundVideo ? "video/mp4" : "application/octet-stream");
     }
     const attrObj = new Map();
     attrObj.set(
@@ -641,13 +645,13 @@ export function getAttributes(
             fileName: name.split(/[\\/]/).pop() || "",
         })
     );
-    if (isAudio(file)) {
+    if (isAudio(file) || isVoice) {
         attrObj.set(
             Api.DocumentAttributeAudio,
             new Api.DocumentAttributeAudio({ voice: voiceNote, duration: 0 })
         );
     }
-    if (!forceDocument && hasMimeType(file, "video/")) {
+    if (!forceDocument && (hasMimeType(file, "video/") || isRoundVideo)) {
         attrObj.set(
             Api.DocumentAttributeVideo,
             new Api.DocumentAttributeVideo({
@@ -1478,9 +1482,10 @@ export function getInputDialog(dialog: any): Api.TypeInputDialogPeer {
     }
 }
 
-// Bot File ID constants
-const FILE_REFERENCE_FLAG = 0x01000000;
-const WEB_LOCATION_FLAG = 0x02000000;
+const WEB_LOCATION_FLAG = 0x01000000;
+const PACKED_REFERENCE_FLAG = 0x01000000;
+const FILE_REFERENCE_FLAG = 0x02000000;
+const BOT_API_VERSIONS = [2, 4];
 
 enum BotFileType {
     Thumbnail = 0,
@@ -1501,7 +1506,16 @@ enum BotFileType {
     Secure = 15,
     Background = 16,
     DocumentAsFile = 17,
+    PhotoStory = 20,
+    SelfDestructingPhoto = 22,
 }
+
+const PHOTO_FILE_TYPES = new Set([
+    BotFileType.ProfilePhoto,
+    BotFileType.Photo,
+    BotFileType.PhotoStory,
+    BotFileType.SelfDestructingPhoto,
+]);
 
 function _rleDecodeFileId(data: Buffer): Buffer {
     const result: number[] = [];
@@ -1540,85 +1554,44 @@ function _rleEncodeFileId(data: Buffer): Buffer {
     return Buffer.from(result);
 }
 
+function _readFileReference(reader: Reader, typeWithFlags: number): Buffer {
+    if (typeWithFlags & FILE_REFERENCE_FLAG) return Buffer.from(reader.tgReadBytes());
+    if (typeWithFlags & PACKED_REFERENCE_FLAG) return Buffer.from(reader.read(reader.readByte()));
+    return Buffer.alloc(0);
+}
+
+function _isFileIdEnd(rest: Buffer, typeWithFlags: number): boolean {
+    if (!rest.length) return true;
+    return !(typeWithFlags & WEB_LOCATION_FLAG) && BOT_API_VERSIONS.includes(rest[rest.length - 1]);
+}
+
 /**
  * Decodes a bot API file_id into the corresponding InputDocument/InputPhoto.
- * @param fileId The bot API file_id string
+ * @param fileId The bot API file_id string, or a string made by {@link packBotFileId}
  * @returns InputDocument, InputPhoto, or undefined if decoding fails
  */
 export function resolveBotFileId(
     fileId: string
 ): Api.InputDocument | Api.InputPhoto | undefined {
     try {
-        const data = Buffer.from(
-            fileId.replace(/-/g, "+").replace(/_/g, "/"),
-            "base64"
-        );
-
-        if (data.length < 8) {
-            return undefined;
-        }
-
-        const decoded = _rleDecodeFileId(data);
-        if (!decoded || decoded.length < 8) {
-            return undefined;
-        }
-
-        let offset = 0;
-
-        const fileType = decoded.readUInt32LE(offset);
-        offset += 4;
-
-        offset += 4; // dcId (not used)
-
-        const hasFileReference = (fileType & FILE_REFERENCE_FLAG) !== 0;
-        const hasWebLocation = (fileType & WEB_LOCATION_FLAG) !== 0;
-        const actualFileType = fileType & 0x00ffffff;
-
-        if (hasWebLocation) {
-            return undefined;
-        }
-
-        let fileReference = Buffer.alloc(0);
-        if (hasFileReference && offset < decoded.length) {
-            const refLength = decoded[offset];
-            offset += 1;
-            if (offset + refLength <= decoded.length) {
-                fileReference = Buffer.from(decoded.subarray(offset, offset + refLength));
-                offset += refLength;
-            }
-        }
-
-        if (offset + 16 > decoded.length) {
-            return undefined;
-        }
-
-        const id = decoded.readBigInt64LE(offset);
-        offset += 8;
-
-        const accessHash = decoded.readBigInt64LE(offset);
-
-        if (actualFileType === BotFileType.Photo || actualFileType === BotFileType.ProfilePhoto) {
-            return new Api.InputPhoto({
-                id: bigInt(id),
-                accessHash: bigInt(accessHash),
-                fileReference: fileReference,
-            });
-        } else {
-            return new Api.InputDocument({
-                id: bigInt(id),
-                accessHash: bigInt(accessHash),
-                fileReference: fileReference,
-            });
-        }
+        const data = Buffer.from(fileId.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+        const reader = new Reader(_rleDecodeFileId(data));
+        const typeWithFlags = reader.readInt(false);
+        reader.readInt();
+        const fileReference = _readFileReference(reader, typeWithFlags);
+        const media = { id: reader.readLong(), accessHash: reader.readLong(), fileReference };
+        if (!_isFileIdEnd(reader.read(), typeWithFlags)) return undefined;
+        return PHOTO_FILE_TYPES.has(typeWithFlags & 0x00ffffff) ? new Api.InputPhoto(media) : new Api.InputDocument(media);
     } catch (e) {
         return undefined;
     }
 }
 
 /**
- * Encodes a document or photo into a bot API file_id.
+ * Encodes a document or photo into a string that {@link resolveBotFileId} reads.
+ * It is not a file_id: the Bot API and other libraries do not accept it.
  * @param media The media object (Document, Photo, etc.)
- * @returns The encoded file_id string, or undefined if encoding fails
+ * @returns The encoded string, or undefined if encoding fails
  */
 export function packBotFileId(
     media: Api.Document | Api.Photo | Api.TypeInputDocument | Api.TypeInputPhoto
@@ -1673,7 +1646,7 @@ export function packBotFileId(
         }
 
         const hasFileRef = fileReference.length > 0;
-        const typeWithFlags = fileType | (hasFileRef ? FILE_REFERENCE_FLAG : 0);
+        const typeWithFlags = fileType | (hasFileRef ? PACKED_REFERENCE_FLAG : 0);
 
         const bufferSize = 4 + 4 + (hasFileRef ? 1 + fileReference.length : 0) + 8 + 8;
         const buffer = Buffer.alloc(bufferSize);

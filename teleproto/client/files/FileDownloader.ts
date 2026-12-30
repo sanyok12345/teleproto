@@ -1,7 +1,7 @@
 import bigInt = require("big-integer");
 import { Api } from "../../tl";
-import { FileMigrateError, MediaAbortError } from "../../errors";
-import { CdnSource } from "./CdnSource";
+import { CdnRedirectError, FileMigrateError, MediaAbortError } from "../../errors";
+import { CdnReader } from "./CdnReader";
 import Deferred from "../../extensions/Deferred";
 import type { FileTransfers, TransferKind } from "./FileTransfers";
 import { PartsManager, type Part } from "./PartsManager";
@@ -25,6 +25,7 @@ export interface DownloadOptions {
     dcId: number;
     kind: TransferKind;
     size?: number;
+    expectedSize?: number;
     partSize: number;
     offset?: number;
     limit?: number;
@@ -38,7 +39,7 @@ export interface DownloadOptions {
     onActive?: (active: boolean) => void;
     onBytes?: (bytes: number) => Promise<void> | void;
     onMigrate?: (dcId: number) => void;
-    onCdnUnavailable?: (dcId: number) => void;
+    onCdnUnavailable?: (dcId: number, reason: string) => void;
     refreshLocation?: () => Promise<Api.TypeInputFileLocation | undefined>;
 }
 
@@ -54,8 +55,7 @@ export class FileDownloader implements ResourceConsumer {
     private finished = false;
     private refresh?: Promise<void>;
     private refreshedAt = 0;
-    private cdn?: CdnSource;
-    private cdnDisabled = false;
+    private readonly cdn: CdnReader;
     private nextStartAt = 0;
     private staggerMs = STAGGER_START_MS;
 
@@ -65,11 +65,17 @@ export class FileDownloader implements ResourceConsumer {
     ) {
         this.location = opts.location;
         this.dcId = opts.dcId;
-        this.parts = new PartsManager({ size: opts.size, partSize: opts.partSize, offset: opts.offset, limit: opts.limit });
+        this.parts = new PartsManager(opts);
         if (opts.aheadLimit !== undefined) this.parts.setAheadLimit(opts.aheadLimit);
         this.resource = new ResourceState(opts.partSize);
         this.manager = transfers.manager(opts.kind, opts.dcId);
         this.done.promise.catch(() => {});
+        this.cdn = new CdnReader(transfers, {
+            partSize: opts.partSize,
+            fileSize: opts.size,
+            askTelegram: (request, signal) => transfers.run(opts.kind, this.dcId, () => request, signal),
+            onLeft: opts.onCdnUnavailable,
+        });
     }
 
     run(): Promise<void> {
@@ -151,7 +157,9 @@ export class FileDownloader implements ResourceConsumer {
     }
 
     private async download(part: Part, location: Api.TypeInputFileLocation): Promise<Buffer> {
-        if (this.cdn) return this.downloadCdn(part, this.cdn);
+        const verified = await this.cdn.read(part.offset);
+        if (verified) return verified;
+        const cdnSupported = (this.opts.cdn && this.cdn.isUnused) || undefined;
         const result = await this.transfers.run(
             this.opts.kind,
             this.dcId,
@@ -161,52 +169,14 @@ export class FileDownloader implements ResourceConsumer {
                     offset: bigInt(part.offset),
                     limit: this.parts.partSize,
                     precise: this.opts.precise,
-                    cdnSupported: this.opts.cdn && !this.cdnDisabled ? true : undefined,
+                    cdnSupported,
                 }),
             this.opts.signal
         );
         if (!(result instanceof Api.upload.FileCdnRedirect)) return result.bytes;
-        const redirect: Api.upload.FileCdnRedirect = result;
-        if (!(await this.transfers.cdnReachable(redirect.dcId))) {
-            this.cdnDisabled = true;
-            this.opts.onCdnUnavailable?.(redirect.dcId);
-            return this.download(part, location);
-        }
-        let cdn = this.cdn as CdnSource | undefined;
-        if (!cdn || !cdn.fileToken.equals(redirect.fileToken)) {
-            cdn = this.cdn = new CdnSource(redirect, (offset) =>
-                this.transfers.run(
-                    this.opts.kind,
-                    this.dcId,
-                    () => new Api.upload.GetCdnFileHashes({ fileToken: redirect.fileToken, offset: bigInt(offset) }),
-                    this.opts.signal
-                )
-            );
-        }
-        return this.downloadCdn(part, cdn);
-    }
-
-    private async downloadCdn(part: Part, cdn: CdnSource): Promise<Buffer> {
-        for (;;) {
-            const result = await this.transfers.run(
-                "cdn",
-                cdn.dcId,
-                () => new Api.upload.GetCdnFile({ fileToken: cdn.fileToken, offset: bigInt(part.offset), limit: this.parts.partSize }),
-                this.opts.signal
-            );
-            if (result instanceof Api.upload.CdnFile) {
-                const bytes = cdn.decrypt(part.offset, result.bytes);
-                await cdn.verify(part.offset, bytes);
-                return bytes;
-            }
-            const hashes = await this.transfers.run(
-                this.opts.kind,
-                this.dcId,
-                () => new Api.upload.ReuploadCdnFile({ fileToken: cdn.fileToken, requestToken: result.requestToken }),
-                this.opts.signal
-            );
-            cdn.addHashes(hashes);
-        }
+        if (!cdnSupported) throw new CdnRedirectError(result);
+        await this.cdn.follow(result);
+        return this.download(part, location);
     }
 
     private async recover(error: unknown, used: Api.TypeInputFileLocation): Promise<boolean> {
@@ -216,12 +186,6 @@ export class FileDownloader implements ResourceConsumer {
             return true;
         }
         const message = (error as { errorMessage?: string })?.errorMessage ?? "";
-        if (message === "FILE_TOKEN_INVALID") {
-            this.cdn = undefined;
-            this.cdnDisabled = true;
-            return true;
-        }
-        if (message === "REQUEST_TOKEN_INVALID") return true;
         if (!message.startsWith("FILE_REFERENCE_")) return false;
         if (used !== this.location) return true;
         const refreshLocation = this.opts.refreshLocation;
@@ -253,6 +217,7 @@ export class FileDownloader implements ResourceConsumer {
 
     private release() {
         this.opts.signal?.removeEventListener("abort", this.onAbort);
+        this.cdn.close();
         this.setActive(false);
     }
 }

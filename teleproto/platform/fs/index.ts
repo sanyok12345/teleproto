@@ -9,4 +9,4 @@ const implementation: FileSystem = platform;
 
 export type BrowserImplementation = Implements<FileSystem, typeof browser>;
 
-export const { open, readFile, size, isFile, isDirectory, exists, isFileStream, resolve, join, basename, isAbsolute } = implementation;
+export const { open, readFile, size, fingerprint, isFile, isDirectory, exists, isFileStream, resolve, join, basename, isAbsolute } = implementation;

@@ -15,6 +15,7 @@ export interface UploadedFile {
     isBig: boolean;
     dcId: number;
     open(): Promise<UploadSource>;
+    isUnchanged(): Promise<boolean>;
 }
 
 const uploaded = new WeakMap<object, UploadedFile>();

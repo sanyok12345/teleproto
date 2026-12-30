@@ -1,14 +1,14 @@
 import { Api } from "../../tl";
-import { FileMigrateError, MediaAbortError } from "../../errors";
+import { MediaAbortError } from "../../errors";
 import type { TelegramBaseClient } from "../TelegramBaseClient";
 import { pause } from "../pause";
 import { untilAborted } from "../untilAborted";
 import { RequestState } from "../../network/mtproto/RequestState";
-import { AUTH_LOST_ERRORS } from "../../network/mtproto/MessageRouter";
 import { SlotRemovedError, type SessionSlot } from "../../network/dc/SessionSlot";
 import { downloadDcId, downloadSmallDcId, uploadDcId } from "../../network/dc/dcId";
 import { ResourceManager } from "./ResourceManager";
 import { MAX_PART_SIZE } from "./PartsManager";
+import { isSpeedLimit, isWrongAddress, TransferRetries, type TransferError } from "./TransferRetries";
 
 export type TransferKind = "download" | "downloadSmall" | "upload" | "cdn";
 
@@ -21,10 +21,10 @@ const DEFAULT_MAX_FILE_PARTS_PREMIUM = 8000;
 const DOWNLOAD_RESOURCE_LIMIT = 2 * 1024 * 1024;
 const DOWNLOAD_RESOURCE_LIMIT_PREMIUM = 16 * 1024 * 1024;
 const UPLOAD_RESOURCE_LIMIT = 4 * 1024 * 1024;
-const RETRY_BUDGET_MS = 60_000;
-const RETRY_BUDGET_BOT_MS = 8_000;
-const MAX_FLOOD_WAIT_S = 14 * 24 * 3600;
-const MAX_LOST_SESSIONS = 5;
+const RETRY_BUDGET_S = 60;
+const RETRY_BUDGET_BOT_S = 8;
+const UNOPENED_LOAD = 0.5;
+const CDN_PAUSE_MS = 600_000;
 
 export interface TransferBalance {
     sessions?: number;
@@ -43,22 +43,6 @@ export interface FileTransferOptions {
 
 export function transferKindFor(size: number | undefined): TransferKind {
     return size !== undefined && size > 0 && size < SMALL_FILE_SIZE ? "downloadSmall" : "download";
-}
-
-function floodSeconds(error: { seconds?: number; errorMessage?: string }): number | undefined {
-    const message = error.errorMessage ?? "";
-    if (!/^FLOOD_(?:PREMIUM_|TEST_PHONE_)?WAIT_/.test(message)) return undefined;
-    const seconds = typeof error.seconds === "number" ? error.seconds : Number(message.split("_").pop());
-    return Math.min(Math.max(Number.isFinite(seconds) ? seconds : 1, 1), MAX_FLOOD_WAIT_S);
-}
-
-function isRetryableServerError(error: { code?: number; errorMessage?: string }): boolean {
-    if (error.errorMessage === "WORKER_BUSY_TOO_LONG_RETRY" || error.errorMessage === "FLOOD_SKIP_FAILED_WAIT") return true;
-    return typeof error.code === "number" && (error.code >= 500 || error.code < 0);
-}
-
-function isLostSession(error: unknown): boolean {
-    return error instanceof SlotRemovedError || AUTH_LOST_ERRORS.has((error as { errorMessage?: string })?.errorMessage ?? "");
 }
 
 interface OperationQueue {
@@ -90,8 +74,10 @@ export class DownloadPlace {
 export class FileTransfers {
     private readonly managers = new Map<string, ResourceManager>();
     private readonly operations = new Map<string, OperationQueue>();
+    private readonly answeredAt = new Map<string, number>();
     private speedLimitLogged = false;
     private configRefresh?: Promise<void>;
+    private cdnPausedUntil = 0;
 
     constructor(
         private readonly client: TelegramBaseClient,
@@ -99,7 +85,12 @@ export class FileTransfers {
     ) {}
 
     get cdnEnabled(): boolean {
-        return this.opts.cdnSupported ?? !this.client._transport.webSocket;
+        return Date.now() >= this.cdnPausedUntil && (this.opts.cdnSupported ?? !this.client._transport.webSocket);
+    }
+
+    pauseCdn(dcId: number) {
+        this.cdnPausedUntil = Date.now() + CDN_PAUSE_MS;
+        this.client._network.removeSession(downloadDcId(dcId, 0));
     }
 
     get maxPartSize(): number {
@@ -111,14 +102,23 @@ export class FileTransfers {
     }
 
     private async appNumber(key: string, fallback: number): Promise<number> {
-        const value = (await this.client._getAppConfig())[key];
+        await this.client._getAppConfig();
+        return this.knownAppNumber(key, fallback);
+    }
+
+    private knownAppNumber(key: string, fallback: number): number {
+        const value = this.client._appConfig?.[key];
         return typeof value === "number" && value > 0 ? value : fallback;
+    }
+
+    private refreshConfig(): Promise<void> {
+        this.configRefresh ??= this.client._reloadConfig().finally(() => (this.configRefresh = undefined));
+        return this.configRefresh;
     }
 
     async cdnReachable(dcId: number): Promise<boolean> {
         if (this.client._addresses.isCdn(dcId)) return true;
-        this.configRefresh ??= this.client._reloadConfig().finally(() => (this.configRefresh = undefined));
-        await this.configRefresh;
+        await this.refreshConfig();
         return this.client._addresses.isCdn(dcId);
     }
 
@@ -134,10 +134,11 @@ export class FileTransfers {
     }
 
     async takeDownloadPlace(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<DownloadPlace> {
+        void this.client._getAppConfig();
         const large = size !== undefined && size > SMALL_QUEUE_FILE_SIZE;
         const limit = large
-            ? await this.appNumber("large_queue_max_active_operations_count", DEFAULT_LARGE_QUEUE)
-            : await this.appNumber("small_queue_max_active_operations_count", DEFAULT_SMALL_QUEUE);
+            ? this.knownAppNumber("large_queue_max_active_operations_count", DEFAULT_LARGE_QUEUE)
+            : this.knownAppNumber("small_queue_max_active_operations_count", DEFAULT_SMALL_QUEUE);
         const key = `${dcId}:${large ? "large" : "small"}`;
         let queue = this.operations.get(key);
         if (!queue) this.operations.set(key, (queue = { active: 0, waiters: [] }));
@@ -195,10 +196,11 @@ export class FileTransfers {
         let bestLoad = Infinity;
         for (let index = 0; index < count; index++) {
             const slot = this.client._network.getSession(shift(dcId, index));
-            if (slot.load < bestLoad) {
+            const load = slot.load + (slot.state === "ready" ? 0 : UNOPENED_LOAD);
+            if (load < bestLoad) {
                 best = [slot];
-                bestLoad = slot.load;
-            } else if (slot.load === bestLoad) {
+                bestLoad = load;
+            } else if (load === bestLoad) {
                 best.push(slot);
             }
         }
@@ -211,51 +213,44 @@ export class FileTransfers {
         build: () => R,
         signal?: AbortSignal
     ): Promise<R["__response"]> {
-        const budget = this.client._bot ? RETRY_BUDGET_BOT_MS : RETRY_BUDGET_MS;
-        let waited = 0;
-        let backoffS = 1;
-        let lostSessions = 0;
+        const { _bot, _log, floodSleepThreshold } = this.client;
+        const retries = new TransferRetries(Math.max(_bot ? RETRY_BUDGET_BOT_S : RETRY_BUDGET_S, floodSleepThreshold));
+        const queue = `${kind}:${dcId}`;
         for (;;) {
             if (signal?.aborted) throw new MediaAbortError();
             const slot = this.slot(kind, dcId);
             slot.enter();
             try {
                 const session = await untilAborted(slot.ensureConnected(), signal);
-                return (await this.send(session, slot, build(), signal)) as R["__response"];
-            } catch (error) {
-                if (signal?.aborted || error instanceof MediaAbortError) throw new MediaAbortError();
-                if (error instanceof FileMigrateError) throw error;
-                if (isLostSession(error)) {
-                    if (++lostSessions > MAX_LOST_SESSIONS) throw error;
-                    continue;
-                }
-                const flood = floodSeconds(error as never);
-                const premiumWait = /^FLOOD_PREMIUM_WAIT_/.test((error as { errorMessage?: string }).errorMessage ?? "");
-                let delayS: number;
-                if (premiumWait && flood !== undefined) {
-                    if (!this.speedLimitLogged) {
-                        this.speedLimitLogged = true;
-                        this.client._log.info(`Telegram limits ${kind} speed for accounts without Premium, waiting ${flood}s between parts`);
-                    }
-                    await pause(this.client, flood * 1000, signal);
-                    continue;
-                } else if (flood !== undefined) {
-                    delayS = flood;
-                    backoffS = 1;
-                } else if (isRetryableServerError(error as never)) {
-                    delayS = backoffS;
-                    if (backoffS < 60) backoffS *= 2;
-                } else {
-                    throw error;
-                }
-                if (waited + delayS * 1000 > budget) throw error;
-                waited += delayS * 1000;
-                this.client._log.debug(`${kind} part on dc ${dcId} retries in ${delayS}s: ${(error as Error).message}`);
-                await pause(this.client, delayS * 1000, signal);
+                const answer = await this.send(session, slot, build(), signal);
+                this.answeredAt.set(queue, Date.now());
+                return answer as R["__response"];
+            } catch (reason) {
+                if (signal?.aborted || reason instanceof MediaAbortError) throw new MediaAbortError();
+                const error = reason as Error & TransferError;
+                const seconds = retries.pauseAfter(error, this.answeredAt.get(queue));
+                if (seconds === undefined) throw error;
+                if (isWrongAddress(error)) await this.leaveAddress(slot);
+                if (!seconds) continue;
+                if (isSpeedLimit(error)) this.reportSpeedLimit(kind, seconds);
+                else _log.debug(`${kind} part on dc ${dcId} retries in ${seconds}s: ${error.message}`);
+                await pause(this.client, seconds * 1000, signal);
             } finally {
                 slot.leave();
             }
         }
+    }
+
+    private reportSpeedLimit(kind: TransferKind, seconds: number) {
+        if (this.speedLimitLogged) return;
+        this.speedLimitLogged = true;
+        this.client._log.info(`Telegram limits ${kind} speed for accounts without Premium, waiting ${seconds}s between parts`);
+    }
+
+    private async leaveAddress(slot: SessionSlot) {
+        this.client._log.info(`The address of dc ${slot.dcId} serves no files any more, asking for the current one`);
+        await this.refreshConfig();
+        await slot.markDead("disconnected");
     }
 
     private send(

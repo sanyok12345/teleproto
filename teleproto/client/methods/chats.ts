@@ -5,7 +5,7 @@ import type {
     EntityLike,
     FileLike,
 } from "../../define";
-import { _fileToMedia } from "./uploads";
+import { _uploadPhoto } from "./uploads";
 import { _parseInviteHash } from "./inviteLinks";
 import {
     sleep,
@@ -710,10 +710,7 @@ export async function editPhoto(
     ) {
         chatPhoto = photo;
     } else {
-        const { fileHandle } = await _fileToMedia(client, {
-            file: photo as FileLike,
-            asImage: true,
-        });
+        const fileHandle = await _uploadPhoto(client, photo as FileLike);
         if (!fileHandle) {
             throw new Error(`Cannot use ${photo} as a chat photo`);
         }

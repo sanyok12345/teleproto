@@ -62,6 +62,24 @@ test("a part whose connection dies while it is sent is repeated", async () => {
     expect(sent).toHaveLength(2);
 });
 
+test("an address that serves files no more is replaced by the current one", async () => {
+    const used: SessionSlot[] = [];
+    const { client, run } = transferring((state, slot) => {
+        if (used.push(slot) === 1) refuse(400, "MTPROTO_CLUSTER_INVALID")(state, slot);
+        else state.resolve("done");
+    });
+    const reload = vi.spyOn(client, "_reloadConfig").mockResolvedValue();
+    expect(await run()).toBe("done");
+    expect([reload.mock.calls.length, ...used.map(({ state }) => state)]).toEqual([1, "dead", "ready"]);
+});
+
+test("a data center that refuses every address ends the transfer", async () => {
+    const { client, run, sent } = transferring(refuse(400, "MTPROTO_CLUSTER_INVALID"));
+    vi.spyOn(client, "_reloadConfig").mockResolvedValue();
+    await expect(run()).rejects.toMatchObject({ errorMessage: "MTPROTO_CLUSTER_INVALID" });
+    expect(sent).toHaveLength(6);
+});
+
 test("a pause between two attempts ends with the client", async () => {
     vi.useFakeTimers();
     const { client, run, sent } = transferring(refuse(420, "FLOOD_WAIT_25"));
@@ -74,6 +92,41 @@ test("a pause between two attempts ends with the client", async () => {
     expect([sent.length, vi.getTimerCount()]).toEqual([1, 0]);
 });
 
+test("a flood wait up to floodSleepThreshold does not end a transfer", async () => {
+    vi.useFakeTimers();
+    const outcome = async (isBot: boolean, floodSleepThreshold: number, seconds: number) => {
+        const { client, run, sent } = transferring((state, slot) => (sent.length === 1 ? refuse(420, `FLOOD_WAIT_${seconds}`)(state, slot) : state.resolve("done")));
+        Object.assign(client, { _bot: isBot, floodSleepThreshold });
+        const part = run().catch((error) => error.constructor.name);
+        await vi.advanceTimersByTimeAsync(seconds * 1000);
+        return part;
+    };
+    expect([await outcome(true, 60, 60), await outcome(true, 60, 61), await outcome(true, 0, 9)]).toEqual(["done", "FloodWaitError", "FloodWaitError"]);
+    expect([await outcome(false, 300, 300), await outcome(false, 60, 61), await outcome(false, 0, 60)]).toEqual(["done", "FloodWaitError", "done"]);
+});
+
+test("short flood waits end a part only when no other part arrives either", async () => {
+    vi.useFakeTimers();
+    const ends: string[] = [];
+    for (const othersArrive of [true, false]) {
+        let refusals = 5;
+        const { client, run } = transferring((state, slot) => {
+            if (state.request instanceof Api.help.GetNearestDc || !refusals--) state.resolve("complete");
+            else refuse(420, "FLOOD_WAIT_3")(state, slot);
+        });
+        Object.assign(client, { _bot: true, floodSleepThreshold: 0 });
+        void run().then(
+            (answer) => ends.push(String(answer)),
+            (error) => ends.push(error.errorMessage)
+        );
+        for (let second = 0; second < 20; second++) {
+            await vi.advanceTimersByTimeAsync(1000);
+            if (othersArrive) await client._files.run("download", 2, () => new Api.help.GetNearestDc());
+        }
+    }
+    expect(ends).toEqual(["complete", "FLOOD_WAIT_3"]);
+});
+
 test("a refused request for the settings is not repeated", async () => {
     const bot = transferring(() => {}).client;
     const refused = vi.spyOn(bot, "invoke").mockRejectedValue(Object.assign(new Error("BOT_METHOD_INVALID"), { code: 400 }));
@@ -82,6 +135,41 @@ test("a refused request for the settings is not repeated", async () => {
         await bot._getAppConfig();
     }
     expect(refused).toHaveBeenCalledTimes(1);
+});
+
+test("files sent one after another share a connection, parts of one file spread", async () => {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    const slots = new Map<number, SessionSlot>();
+    const connect = vi.fn(async () => ({
+        userDisconnected: false,
+        isConnected: () => true,
+        addStateToQueue: (state: RequestState) => setTimeout(() => state.resolve(true), 1),
+    }));
+    vi.spyOn(client._network, "getSession").mockImplementation((id) => {
+        if (!slots.has(id)) slots.set(id, new SessionSlot({ dcId: 2, idleTimeoutMs: 0, connect: connect as never }));
+        return slots.get(id)!;
+    });
+    const part = () => client._files.run("upload", 2, () => new Api.help.GetConfig());
+    for (let i = 0; i < 5; i++) await part();
+    expect(connect).toHaveBeenCalledTimes(1);
+    await Promise.all([part(), part(), part(), part()]);
+    expect(connect).toHaveBeenCalledTimes(4);
+});
+
+test("the first download does not wait for the settings, later ones follow them", async () => {
+    const { client } = transferring(() => {});
+    let answer!: (settings: Api.help.AppConfig) => void;
+    vi.spyOn(client, "invoke").mockReturnValue(new Promise((resolve) => (answer = resolve as never)));
+    const start = () => {
+        const started = client._files.acquireDownload(2, 1).then(() => "started");
+        return Promise.race([started, new Promise((resolve) => setTimeout(resolve, 5, "waiting"))]);
+    };
+    expect(await start()).toBe("started");
+    const value = new Api.JsonNumber({ value: 2 });
+    const config = new Api.JsonObject({ value: [new Api.JsonObjectValue({ key: "small_queue_max_active_operations_count", value })] });
+    answer(new Api.help.AppConfig({ hash: 1, config }));
+    await client._getAppConfig();
+    expect([await start(), await start()]).toEqual(["started", "waiting"]);
 });
 
 test("the limits of transfers follow the account", () => {
@@ -103,6 +191,34 @@ test("a transfer larger than the whole window goes on one request at a time", as
     await undefined;
     await undefined;
     expect(consumers.map(({ resource }) => resource.unused)).toEqual([0, 512]);
+});
+
+test("an older transfer keeps its share of the window when newer ones start", async () => {
+    const manager = new ResourceManager(8, "baseline");
+    const join = () => {
+        const resource = new ResourceState(1);
+        resource.updateEstimatedLimit(100);
+        manager.register({ resource, onResources: () => {} }, 1);
+        return resource;
+    };
+    const active: ResourceState[] = [];
+    const shares: number[][] = [];
+    for (let count = 0; count < 3; count++) {
+        active.push(join());
+        for (let round = 0; round < 8; round++) {
+            await undefined;
+            await undefined;
+            for (const resource of active.filter(({ activeLimit }) => activeLimit > 0)) {
+                resource.startUse(1);
+                resource.stopUse(1);
+            }
+            manager.update();
+        }
+        await undefined;
+        await undefined;
+        shares.push(active.map(({ activeLimit }) => activeLimit));
+    }
+    expect(shares).toEqual([[8], [4, 4], [2, 3, 3]]);
 });
 
 test("content servers are not used over WebSocket unless it is asked for", () => {

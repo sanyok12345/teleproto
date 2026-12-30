@@ -20,6 +20,7 @@ export interface FileSystem {
     open(path: string, flags: "r" | "w"): Promise<FileHandle>;
     readFile(path: string): Promise<Buffer>;
     size(path: string): Promise<number>;
+    fingerprint(path: string): Promise<string>;
     isFile(path: string): Promise<boolean>;
     isDirectory(path: string): boolean;
     exists(path: string): boolean;

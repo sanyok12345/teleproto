@@ -42,13 +42,13 @@ async function settled<T>(promise: Promise<T>, ms = 0): Promise<T | "waiting"> {
 }
 
 test("a reader that stops reading gives its place to others once it is far enough ahead", async () => {
-    const { client, file, content, asked } = serving(6000 * KB, () => 10);
+    const { client, file, content, asked } = serving(6000 * KB, () => 120);
     const options = { requestSize: 64 * KB };
     const readers = Array.from({ length: 5 }, () => client.iterDownload(file, options));
     await settled(Promise.all(readers.map((reader) => reader.next())), 100);
     const next = client.iterDownload(file, options).next();
     expect(await settled(next, 100)).toBe("waiting");
-    expect(await settled(next, 1000)).not.toBe("waiting");
+    expect(await settled(next, 3000)).not.toBe("waiting");
     expect(asked.length).toBeLessThan((5 * 4096) / 64 + 80);
     await vi.advanceTimersByTimeAsync(1000);
     expect(client._files.manager("download", 2).size).toBe(0);
@@ -103,4 +103,24 @@ test("a message is read on after its file reference has expired", async () => {
     const chunks = read(client.iterDownload(photo(1)));
     await vi.advanceTimersByTimeAsync(100);
     expect((await chunks).equals(content)).toBe(true);
+});
+
+test("a reader of a file whose size is known fills the window and asks for nothing behind the end", async () => {
+    const { client, file, content, asked } = serving(5000 * KB, () => 50);
+    const chunks = read(client.iterDownload(file));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await chunks).equals(content)).toBe(true);
+    expect(Math.max(...asked)).toBeLessThan(content.length);
+});
+
+test("a file is read to its real end when its announced size is wrong", async () => {
+    for (const size of [0, 1000 * KB, 3072 * KB, 5000 * KB]) {
+        const { client, content } = serving(size, () => 10);
+        const announced = new Api.MessageMediaDocument({ document: document(3072 * KB) });
+        const chunks = read(client.iterDownload(announced));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect((await chunks).equals(content)).toBe(true);
+    }
 });

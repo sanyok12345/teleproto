@@ -9,9 +9,10 @@ import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
 import { send } from "../sending/send";
 import type { BigInteger } from "big-integer";
-import { MediaAbortError } from "../../errors";
-import { FileUploader } from "../files/FileUploader";
-import { findUploads, rememberUpload, type UploadSource } from "../files/uploadRegistry";
+import { MediaAbortError, TimedOutError } from "../../errors";
+import { pause } from "../pause";
+import { BIG_FILE_SIZE, FileUploader } from "../files/FileUploader";
+import { findUploads, rememberUpload, type UploadedFile, type UploadSource } from "../files/uploadRegistry";
 import { choosePartSize, MAX_PART_SIZE } from "../files/PartsManager";
 
 interface OnProgress {
@@ -77,6 +78,8 @@ export class CustomFile {
 }
 
 const BUFFER_SIZE_20MB = 20 * 1024 * 1024;
+const TIMEOUT_PAUSE_MS = 2000;
+const PHOTO_NAME = /\.(?:jpe?g|png|gif|tif|bmp)$/i;
 
 async function openUploadSource(file: NamedBlob | CustomFile, size: number, maxBufferSize: number): Promise<UploadSource> {
     if (size > maxBufferSize && file instanceof CustomFile && file.path) {
@@ -95,6 +98,12 @@ async function openUploadSource(file: NamedBlob | CustomFile, size: number, maxB
             close: () => handle.close(),
         };
     }
+    if (size > maxBufferSize && file instanceof Blob) {
+        return {
+            read: async (offset, length) => Buffer.from(await file.slice(offset, offset + length).arrayBuffer()),
+            close: async () => {},
+        };
+    }
     const content = await fileToBuffer(file);
     const buffer = file instanceof CustomFile && !file.buffer ? content : Buffer.from(content);
     return {
@@ -103,8 +112,27 @@ async function openUploadSource(file: NamedBlob | CustomFile, size: number, maxB
     };
 }
 
-function reopen(file: NamedBlob | CustomFile, size: number, maxBufferSize: number): () => Promise<UploadSource> {
-    return () => openUploadSource(file, size, maxBufferSize);
+async function fingerprint(file: NamedBlob | CustomFile): Promise<string | undefined> {
+    return file instanceof CustomFile && file.path ? fs.fingerprint(file.path).catch(() => undefined) : undefined;
+}
+
+function origin(file: NamedBlob | CustomFile, size: number, maxBufferSize: number, uploaded?: string): Pick<UploadedFile, "open" | "isUnchanged"> {
+    return {
+        open: () => openUploadSource(file, size, maxBufferSize),
+        isUnchanged: async () => (await fingerprint(file)) === uploaded,
+    };
+}
+
+async function partSizeFor(client: TelegramClient, { name, size }: NamedBlob | CustomFile): Promise<number> {
+    const partSize = choosePartSize(size, client._files.maxPartSize);
+    if (size <= BIG_FILE_SIZE) return partSize;
+    const fullParts = Math.ceil(size / MAX_PART_SIZE);
+    if (fullParts > (await client._files.maxUploadParts()) && client._premium === undefined) await client.getMe().catch(() => {});
+    const maxParts = await client._files.maxUploadParts();
+    if (fullParts > maxParts) {
+        throw new Error(`${name} is ${size} bytes, larger than the ${maxParts * MAX_PART_SIZE} bytes this account can upload`);
+    }
+    return Math.ceil(size / partSize) > maxParts ? MAX_PART_SIZE : partSize;
 }
 
 /** @hidden */
@@ -115,15 +143,9 @@ export async function uploadFile(
     const { file, onProgress, workers } = fileParams;
     const { name, size } = file;
     const fileId = generateRandomLong(true);
-    let partSize = choosePartSize(size, client._files.maxPartSize);
-    const fullParts = Math.ceil(size / MAX_PART_SIZE);
-    if (fullParts > (await client._files.maxUploadParts()) && client._premium === undefined) await client.getMe().catch(() => {});
-    const maxParts = await client._files.maxUploadParts();
-    if (fullParts > maxParts) {
-        throw new Error(`${name} is ${size} bytes, larger than the ${maxParts * MAX_PART_SIZE} bytes this account can upload`);
-    }
-    if (Math.ceil(size / partSize) > maxParts) partSize = MAX_PART_SIZE;
+    const partSize = await partSizeFor(client, file);
     const maxBufferSize = fileParams.maxBufferSize || BUFFER_SIZE_20MB - 1;
+    const content = await fingerprint(file);
     const source = await openUploadSource(file, size, maxBufferSize);
     const abort = new AbortController();
     let uploaded = 0;
@@ -162,7 +184,7 @@ export async function uploadFile(
             partCount: parts,
             isBig: uploader.isBig,
             dcId: client.session.dcId,
-            open: reopen(file, size, maxBufferSize),
+            ...origin(file, size, maxBufferSize, content),
         });
         return input;
     } catch (error) {
@@ -180,6 +202,10 @@ export async function _resaveUploadedParts(client: TelegramClient, request: unkn
     if (!files.length) return false;
     for (const file of files) {
         if (part !== "all" && part >= file.partCount) continue;
+        if (!(await file.isUnchanged())) {
+            client._log.warn("An uploaded file has changed since, its missing parts cannot be saved again");
+            return false;
+        }
         const source = await file.open();
         try {
             if (part === "all") {
@@ -393,6 +419,13 @@ async function toUploadable(file: FileLike): Promise<NamedBlob | CustomFile | un
 }
 
 /** @hidden */
+export async function _uploadPhoto(client: TelegramClient, file: FileLike): Promise<Api.TypeInputFile | undefined> {
+    const { fileHandle } = await _fileToMedia(client, { file, asImage: true });
+    if (fileHandle && fileHandle !== file && !PHOTO_NAME.test(fileHandle.name)) fileHandle.name += ".jpg";
+    return fileHandle;
+}
+
+/** @hidden */
 export async function _fileToMedia(
     client: TelegramClient,
     {
@@ -553,6 +586,17 @@ export async function _fileToMedia(
     };
 }
 
+async function registerMedia(client: TelegramClient, request: Api.messages.UploadMedia): Promise<Api.TypeMessageMedia> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await client.invoke(request);
+        } catch (error) {
+            if (!(error instanceof TimedOutError) || attempt >= client._requestRetries) throw error;
+            await pause(client, TIMEOUT_PAUSE_MS);
+        }
+    }
+}
+
 async function uploadMedia(
     client: TelegramClient,
     peer: EntityLike,
@@ -565,7 +609,7 @@ async function uploadMedia(
         media instanceof Api.InputMediaUploadedDocument ||
         media instanceof Api.InputMediaDocumentExternal;
     if (!isUploadable) return media;
-    const result = await client.invoke(new Api.messages.UploadMedia({ peer, media }));
+    const result = await registerMedia(client, new Api.messages.UploadMedia({ peer, media }));
     const { spoiler, ttlSeconds } = params;
     if (result instanceof Api.MessageMediaPhoto) return getInputMedia(result.photo, { spoiler, ttlSeconds });
     return result instanceof Api.MessageMediaDocument ? getInputMedia(result.document, params) : media;

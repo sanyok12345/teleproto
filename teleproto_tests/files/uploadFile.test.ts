@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { Api, TelegramClient } from "../../teleproto";
-import { CustomFile } from "../../teleproto/client/methods/uploads";
+import { CustomFile, _resaveUploadedParts } from "../../teleproto/client/methods/uploads";
 import { MemorySession } from "../../teleproto/sessions";
 
 let home: string;
@@ -55,6 +55,15 @@ test("a progress callback that throws at the start leaves no file open", async (
     expect(handle.fd).toBe(-1);
 });
 
+test("only files that may be too large wait for the limits of the account", async () => {
+    const { client } = uploading();
+    const settings = vi.mocked(client._getAppConfig);
+    await client.uploadFile({ file: file(Buffer.alloc(10 * MB)) });
+    expect(settings).not.toHaveBeenCalled();
+    await client.uploadFile({ file: file(Buffer.alloc(10 * MB + 1)) });
+    expect(settings).toHaveBeenCalled();
+});
+
 test("the other parts of a failed upload are not repeated", async () => {
     const { client, run } = uploading();
     const signals: AbortSignal[] = [];
@@ -73,6 +82,24 @@ test("a buffer changed during its upload is sent as it was", async () => {
     const uploaded = client.uploadFile({ file: file(content), onProgress: () => void content.fill(0) });
     await uploaded;
     expect(Buffer.concat(parts).equals(Buffer.alloc(MB, 7))).toBe(true);
+});
+
+test("lost parts are saved again only while the file is the one that was uploaded", async () => {
+    const path = join(home, "backup.zip");
+    for (const maxBufferSize of [1, 2 * MB]) {
+        writeFileSync(path, Buffer.alloc(MB, 1));
+        const { client, parts } = uploading();
+        const handle = await client.uploadFile({ file: new CustomFile("backup.zip", MB, path), maxBufferSize });
+        const request = { media: { file: handle } };
+        parts.length = 0;
+        expect([await _resaveUploadedParts(client, request, 5), await _resaveUploadedParts(client, request, "all"), parts.length]).toEqual([true, true, 17]);
+        writeFileSync(path, Buffer.alloc(2 * MB, 2));
+        parts.length = 0;
+        expect([await _resaveUploadedParts(client, request, 5), await _resaveUploadedParts(client, request, "all"), parts.length]).toEqual([false, false, 0]);
+    }
+    const { client } = uploading();
+    const labelled = await client.uploadFile({ file: new CustomFile("a.bin", MB, "a.bin", Buffer.alloc(MB)) });
+    expect(await _resaveUploadedParts(client, { media: { file: labelled } }, 5)).toBe(true);
 });
 
 test("a kept file handle does not keep the content of the file", async () => {

@@ -1,3 +1,4 @@
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
@@ -137,5 +138,90 @@ test("a file reference may expire once a minute", async () => {
         return [await ended, refreshLocation.mock.calls.length];
     };
     expect([await refreshes(100), await refreshes(70_000)]).toEqual([["expired", 1], ["complete", 2]]);
+    vi.useRealTimers();
+});
+
+type CdnAnswer = (bytes: Buffer, offset: number, signal: AbortSignal) => Promise<Buffer> | Buffer;
+
+function redirected(answer: CdnAnswer, { fileSize = 512 * KB, isAnnounced = true } = {}) {
+    const content = randomBytes(fileSize);
+    const [encryptionKey, encryptionIv] = [randomBytes(32), Buffer.alloc(16)];
+    const fileHashes = Array.from({ length: Math.ceil(fileSize / (128 * KB)) }, (_, id) => {
+        const hash = createHash("sha256").update(content.subarray(id * 128 * KB, (id + 1) * 128 * KB)).digest();
+        return new Api.FileHash({ offset: bigInt(id * 128 * KB), limit: 128 * KB, hash });
+    });
+    const redirect = new Api.upload.FileCdnRedirect({ dcId: 203, fileToken: Buffer.from("token"), encryptionKey, encryptionIv, fileHashes });
+    const encrypt = (offset: number, bytes: Buffer) => {
+        const iv = Buffer.alloc(16);
+        iv.writeUInt32BE(offset / 16, 12);
+        return createCipheriv("aes-256-ctr", encryptionKey, iv).update(bytes);
+    };
+    const asked: string[] = [];
+    const run = async (kind: string, _dcId: number, build: () => Api.upload.GetFile, signal: AbortSignal) => {
+        const { offset, limit, cdnSupported } = build();
+        const from = offset.toJSNumber();
+        const bytes = content.subarray(from, from + limit);
+        if (kind !== "cdn") return cdnSupported ? redirect : new Api.upload.File({ type: new Api.storage.FileUnknown(), mtime: 1, bytes });
+        asked.push(`${from / KB}+${limit / KB}`);
+        return new Api.upload.CdnFile({ bytes: encrypt(from, await answer(bytes, from, signal)) });
+    };
+    const manager = new ResourceManager(2 * MB, "baseline");
+    const pauseCdn = vi.fn();
+    const transfers = { manager: () => manager, run, cdnReachable: async () => true, pauseCdn } as unknown as FileTransfers;
+    const received = Buffer.alloc(content.length);
+    const reasons: string[] = [];
+    const write = (offset: number, bytes: Buffer) => {
+        if (!bytes.equals(content.subarray(offset, offset + bytes.length))) throw new Error("wrong bytes");
+        bytes.copy(received, offset);
+    };
+    const downloader = new FileDownloader(transfers, {
+        ...{ location, dcId: 2, kind: "download", size: isAnnounced ? fileSize : undefined, partSize: 64 * KB, cdn: true, sink: { write } },
+        onCdnUnavailable: (_dcId, reason) => void reasons.push(reason),
+    });
+    const done = downloader.run().then(() => received.equals(content), (error) => error.message);
+    return { done, reasons, pauseCdn, asked };
+}
+
+const refusal = Object.assign(new Error("FILE_TOKEN_INVALID"), { errorMessage: "FILE_TOKEN_INVALID" });
+const silence: CdnAnswer = (_bytes, _offset, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+
+test("a content server is asked for whole blocks, and Telegram for the incomplete last one", async () => {
+    for (const [fileSize, isAnnounced] of [[384 * KB, true], [300 * KB + 17, true], [320 * KB, true]] as const) {
+        const { done, reasons, asked } = redirected((bytes) => bytes, { fileSize, isAnnounced });
+        expect([await done, reasons, asked]).toEqual([true, [], ["0+128", "128+128", "256+128"].slice(0, Math.floor(fileSize / (128 * KB)))]);
+    }
+});
+
+test("only Telegram says where a file of unknown size ends", async () => {
+    for (const fileSize of [256 * KB, 300 * KB + 17, 320 * KB]) {
+        const { done, reasons } = redirected((bytes) => bytes, { fileSize, isAnnounced: false });
+        expect([await done, reasons]).toEqual([true, []]);
+    }
+    const { done } = redirected((bytes) => bytes.subarray(0, 0), { isAnnounced: false });
+    expect(await done).toBe(true);
+});
+
+test("a file comes from Telegram itself when its content server refuses a part", async () => {
+    const { done, reasons, pauseCdn } = redirected((bytes, offset) => (offset ? Promise.reject(refusal) : bytes));
+    expect([await done, reasons, pauseCdn.mock.calls]).toEqual([true, ["FILE_TOKEN_INVALID"], []]);
+});
+
+test("a content server cannot spoil a file", async () => {
+    const altered: CdnAnswer = (bytes) => Buffer.from(bytes.map((byte, index) => (index === 100_000 ? byte ^ 1 : byte)));
+    const { done, reasons } = redirected(altered);
+    expect([await done, reasons]).toEqual([true, ["CDN file hash mismatch at offset 0"]]);
+    for (const size of [0, 16, 64 * KB, 128 * KB + 16]) {
+        const other = redirected((bytes) => Buffer.concat([bytes, bytes]).subarray(0, size));
+        expect([await other.done, other.reasons]).toEqual([true, []]);
+    }
+});
+
+test("a content server that stays silent is left after a while", async () => {
+    vi.useFakeTimers();
+    const { done, reasons, pauseCdn } = redirected((bytes, offset, signal) => (offset ? silence(bytes, offset, signal) : bytes));
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(reasons).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect([await done, reasons, pauseCdn.mock.calls, vi.getTimerCount()]).toEqual([true, ["it does not answer"], [[203]], 0]);
     vi.useRealTimers();
 });

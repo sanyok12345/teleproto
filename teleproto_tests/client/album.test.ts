@@ -14,7 +14,7 @@ const refusal = new Api.RpcError({ errorCode: 400, errorMessage: "MEDIA_INVALID"
 const chat = new Api.InputPeerUser({ userId: bigInt(9), accessHash: bigInt(1) });
 const file = (name: string) => new CustomFile(name, 1000, "", Buffer.alloc(1000));
 
-function sending(failing?: string) {
+function sending(failing?: string, error = refusal, times = Infinity) {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
     client._selfInputPeer = chat;
     const seen: any[] = [];
@@ -32,7 +32,7 @@ function sending(failing?: string) {
     vi.spyOn(client, "invoke").mockImplementation(async (request: any) => {
         seen.push(request);
         await new Promise((resolve) => setTimeout(resolve, 100));
-        if (request.media?.file?.name === failing && failing) throw RPCMessageToError(refusal, request);
+        if (request.media?.file?.name === failing && failing && times-- > 0) throw RPCMessageToError(error, request);
         return (request instanceof Api.messages.UploadMedia ? new Api.MessageMediaDocument({ document }) : sent(request)) as never;
     });
     const names = () => seen.map(({ className }) => className).filter((name) => name !== "help.GetAppConfig");
@@ -67,6 +67,17 @@ test("an album ends with the first file that is refused", async () => {
     await album;
     expect(names().filter((name) => name === "upload.SaveFilePart")).toHaveLength(2);
     expect(names()).not.toContain("messages.SendMultiMedia");
+});
+
+test("a timeout of Telegram does not end an album", async () => {
+    const timeout = new Api.RpcError({ errorCode: -503, errorMessage: "Timeout" });
+    const outcome = async (times: number) => {
+        const { client, names } = sending("2.bin", timeout, times);
+        const album = client.sendFile(chat, { file: [file("1.bin"), file("2.bin")] }).then(() => "sent", (error) => error.errorMessage);
+        await vi.advanceTimersByTimeAsync(20_000);
+        return [await album, names().filter((name) => name === "messages.UploadMedia").length, names().filter((name) => name === "upload.SaveFilePart").length];
+    };
+    expect([await outcome(1), await outcome(4), await outcome(5)]).toEqual([["sent", 3, 2], ["sent", 6, 2], ["Timeout", 6, 2]]);
 });
 
 test("a thumbnail may be given as a file of one's own", async () => {

@@ -4,7 +4,7 @@ import type { BigInteger } from "big-integer";
 import { TotalList } from "../../Helpers";
 import * as utils from "../../Utils";
 import { Api } from "../../tl";
-import { _fileToMedia } from "./uploads";
+import { _fileToMedia, _uploadPhoto } from "./uploads";
 
 /** Parameters for {@link TelegramClient.updateProfile}. Only the fields you set are changed. */
 export interface UpdateProfileParams {
@@ -46,12 +46,12 @@ export async function updateStatus(
 
 async function _toInputFile(
     client: TelegramClient,
-    file: FileLike
+    file: FileLike,
+    isVideo = false
 ): Promise<Api.TypeInputFile> {
-    const { fileHandle } = await _fileToMedia(client, {
-        file: file,
-        asImage: true,
-    });
+    const fileHandle = isVideo
+        ? (await _fileToMedia(client, { file, asImage: true })).fileHandle
+        : await _uploadPhoto(client, file);
     if (!fileHandle) {
         throw new Error(`Cannot upload ${file} as a profile photo`);
     }
@@ -85,7 +85,7 @@ export async function uploadProfilePhoto(
                 ? await _toInputFile(client, params.file)
                 : undefined,
             video: params.video
-                ? await _toInputFile(client, params.video)
+                ? await _toInputFile(client, params.video, true)
                 : undefined,
             videoStartTs: params.videoStartTs,
             videoEmojiMarkup: params.videoEmojiMarkup,

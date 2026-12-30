@@ -1,14 +1,9 @@
 import { Api } from "../../tl";
 import { Buffer, crypto } from "../../platform";
 
-interface RangeHash {
+interface BlockHash {
     limit: number;
     hash: Buffer;
-}
-
-interface PartialRange {
-    pieces: { offset: number; data: Buffer }[];
-    bytes: number;
 }
 
 export class CdnHashMismatchError extends Error {
@@ -23,8 +18,7 @@ export class CdnSource {
     readonly fileToken: Buffer;
     private readonly key: Buffer;
     private readonly iv: Buffer;
-    private readonly hashes = new Map<number, RangeHash>();
-    private readonly partial = new Map<number, PartialRange>();
+    private readonly hashes = new Map<number, BlockHash>();
     private fetching?: Promise<void>;
 
     constructor(
@@ -39,7 +33,9 @@ export class CdnSource {
     }
 
     addHashes(hashes: Api.TypeFileHash[]) {
-        for (const item of hashes) this.hashes.set(item.offset.toJSNumber(), { limit: item.limit, hash: Buffer.from(item.hash) });
+        for (const { offset, limit, hash } of hashes) {
+            if (limit > 0) this.hashes.set(offset.toJSNumber(), { limit, hash: Buffer.from(hash) });
+        }
     }
 
     decrypt(offset: number, data: Buffer): Buffer {
@@ -54,58 +50,24 @@ export class CdnSource {
     }
 
     async verify(offset: number, data: Buffer): Promise<void> {
-        const end = offset + data.length;
-        let position = offset;
-        while (position < end) {
-            const [start, range] = await this.rangeAt(position);
-            const rangeEnd = start + range.limit;
-            const pieceEnd = Math.min(rangeEnd, end);
-            if (start >= offset && rangeEnd <= end) {
-                this.check(start, range, data.subarray(start - offset, rangeEnd - offset));
-            } else {
-                this.collect(start, range, position, data.subarray(position - offset, pieceEnd - offset));
-            }
-            position = pieceEnd;
+        for (let position = 0; position < data.length; ) {
+            const { limit, hash } = await this.hashAt(offset + position);
+            const block = data.subarray(position, position + limit);
+            if (!crypto.hash("sha256", block).equals(hash)) throw new CdnHashMismatchError(offset + position);
+            position += limit;
         }
     }
 
-    private async rangeAt(position: number): Promise<[number, RangeHash]> {
-        let requested = false;
-        for (;;) {
-            const found = this.find(position);
-            if (found) return found;
-            if (this.fetching) {
-                await this.fetching.catch(() => {});
-                continue;
-            }
-            if (requested) throw new Error(`Telegram returned no CDN hash for offset ${position}`);
-            requested = true;
-            this.fetching = this.fetchHashes(position)
+    private async hashAt(offset: number): Promise<BlockHash> {
+        while (!this.hashes.has(offset) && this.fetching) await this.fetching;
+        if (!this.hashes.has(offset)) {
+            this.fetching = this.fetchHashes(offset)
                 .then((hashes) => this.addHashes(hashes))
                 .finally(() => (this.fetching = undefined));
             await this.fetching;
         }
-    }
-
-    private find(position: number): [number, RangeHash] | undefined {
-        for (const [start, range] of this.hashes) {
-            if (start <= position && position < start + range.limit) return [start, range];
-        }
-        return undefined;
-    }
-
-    private collect(start: number, range: RangeHash, offset: number, data: Buffer) {
-        let pending = this.partial.get(start);
-        if (!pending) this.partial.set(start, (pending = { pieces: [], bytes: 0 }));
-        pending.pieces.push({ offset, data: Buffer.from(data) });
-        pending.bytes += data.length;
-        if (pending.bytes < range.limit) return;
-        this.partial.delete(start);
-        const whole = Buffer.concat(pending.pieces.sort((a, b) => a.offset - b.offset).map((piece) => piece.data));
-        this.check(start, range, whole);
-    }
-
-    private check(start: number, range: RangeHash, data: Buffer) {
-        if (!crypto.hash("sha256", data).equals(range.hash)) throw new CdnHashMismatchError(start);
+        const known = this.hashes.get(offset);
+        if (!known) throw new Error(`Telegram returned no CDN hash for offset ${offset}`);
+        return known;
     }
 }

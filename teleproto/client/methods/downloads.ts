@@ -8,6 +8,7 @@ import { MediaAbortError } from "../../errors";
 import { FileDownloader } from "../files/FileDownloader";
 import { transferKindFor } from "../files/FileTransfers";
 import { choosePartSize } from "../files/PartsManager";
+import { pathInDirectory } from "../files/pathInDirectory";
 import { isWriter, OrderedSink, openTarget, WriterTarget, type DownloadTarget } from "../files/sinks";
 import { Buffer, crypto, fs } from "../../platform";
 
@@ -172,7 +173,7 @@ export async function downloadFile(
         size,
         partSize,
         cdn: client._files.cdnEnabled,
-        onCdnUnavailable: (cdnDc) => client._log.info(`CDN dc ${cdnDc} is not announced in the config, downloading directly`),
+        onCdnUnavailable: (cdnDc, reason) => client._log.info(`CDN dc ${cdnDc} cannot be used (${reason}), downloading directly`),
         stagger: location instanceof Api.InputDocumentFileLocation && (size ?? 0) > ONE_MB,
         signal: abort.signal,
         sink,
@@ -336,10 +337,11 @@ export async function _downloadDocument(
             outputFile,
             "document",
             "." + (utils.getExtension(doc) || "bin"),
-            date
+            date,
+            doc.id
         );
     } else {
-        outputFile = getProperFilename(outputFile, "photo", ".jpg", date);
+        outputFile = getProperFilename(outputFile, "photo", ".jpg", date, doc.id);
         size = getThumb(doc.thumbs || [], thumb);
         if (
             size instanceof Api.PhotoCachedSize ||
@@ -519,15 +521,15 @@ function getProperFilename(
     file: OutFile | undefined,
     fileType: string,
     extension: string,
-    date: number
+    date: number,
+    fileId: bigInt.BigInteger
 ) {
     if (!file || typeof file != "string") {
         return file;
     }
 
     if (fs.isDirectory(file)) {
-        let fullName = fileType + date + extension;
-        return fs.join(file, fullName);
+        return pathInDirectory(file, fileType + date, extension, fileId.toString());
     }
     return file;
 }
@@ -561,7 +563,7 @@ export async function _downloadPhoto(
         date = Date.now();
     }
 
-    file = getProperFilename(file, "photo", ".jpg", date);
+    file = getProperFilename(file, "photo", ".jpg", date, photo.id);
     if (
         size instanceof Api.PhotoCachedSize ||
         size instanceof Api.PhotoStrippedSize
@@ -686,7 +688,8 @@ export async function* iterDownload(
     const readAhead = Math.max(ITER_AHEAD_BYTES, 4 * requestSize);
     let next = origin;
     const dc = params.dcId ?? info.dcId ?? client.session.dcId;
-    const place = await client._files.takeDownloadPlace(dc, info.size?.toJSNumber(), abort.signal).catch((error) => {
+    const size = info.size?.toJSNumber();
+    const place = await client._files.takeDownloadPlace(dc, size, abort.signal).catch((error) => {
         params.signal?.removeEventListener("abort", forward);
         throw error;
     });
@@ -696,6 +699,7 @@ export async function* iterDownload(
         location,
         dcId: dc,
         kind: "download",
+        expectedSize: size,
         partSize: requestSize,
         offset: origin,
         limit: params.limit !== undefined ? params.limit + skip : undefined,

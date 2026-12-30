@@ -55,44 +55,29 @@ export class ResourceManager {
     private loop() {
         let pool = this.maxLimit;
         for (const { consumer } of this.nodes) pool -= Math.max(0, consumer.resource.activeLimit);
-        if (this.mode === "baseline") {
-            for (const { consumer } of this.nodes) {
-                const left = this.satisfy(consumer, pool);
-                pool = left.pool;
-                if (!left.satisfied) break;
-            }
-            return;
+        const granted = new Set<ResourceConsumer>();
+        for (let next = this.next(); next; next = this.next()) {
+            const { unitSize } = next.resource;
+            if (unitSize > pool && pool < this.maxLimit) break;
+            next.resource.limit += unitSize;
+            pool -= unitSize;
+            granted.add(next);
         }
-        const waiting = new Set(this.nodes.map((node) => node.consumer));
-        while (waiting.size) {
-            let next: ResourceConsumer | undefined;
-            for (const consumer of waiting) {
-                const extra = consumer.resource.estimatedExtra;
-                if (extra <= 0) {
-                    waiting.delete(consumer);
-                    continue;
-                }
-                if (!next || extra < next.resource.estimatedExtra) next = consumer;
-            }
-            if (!next) return;
-            waiting.delete(next);
-            const left = this.satisfy(next, pool);
-            pool = left.pool;
-            if (!left.satisfied) return;
-        }
+        for (const consumer of granted) queueMicrotask(() => consumer.onResources());
     }
 
-    private satisfy(consumer: ResourceConsumer, pool: number): { pool: number; satisfied: boolean } {
-        const state = consumer.resource;
-        const need = state.estimatedExtra;
-        if (need <= 0) return { pool, satisfied: true };
-        const isFree = pool === this.maxLimit;
-        const grant = Math.floor(Math.min(need, pool) / state.unitSize) * state.unitSize || (isFree ? state.unitSize : 0);
-        if (grant > 0) {
-            state.limit += grant;
-            pool -= grant;
-            queueMicrotask(() => consumer.onResources());
+    private next(): ResourceConsumer | undefined {
+        let best: Node | undefined;
+        for (const node of this.nodes) {
+            if (node.consumer.resource.estimatedExtra <= 0) continue;
+            if (!best || this.comesBefore(node, best)) best = node;
         }
-        return { pool, satisfied: grant >= need };
+        return best?.consumer;
+    }
+
+    private comesBefore(node: Node, other: Node): boolean {
+        const [a, b] = [node.consumer.resource, other.consumer.resource];
+        if (this.mode === "greedy") return a.estimatedExtra < b.estimatedExtra;
+        return node.priority === other.priority && a.activeLimit < b.activeLimit;
     }
 }

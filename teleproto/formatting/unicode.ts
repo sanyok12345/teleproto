@@ -1,3 +1,5 @@
+export const MAX_UNIT_BYTES = 3;
+
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 export function isHighSurrogate(code: number): boolean {

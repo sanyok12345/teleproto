@@ -1,6 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { normalize } from "../../teleproto/formatting/normalize/normalize";
+import { cleanText } from "../../teleproto/formatting/normalize/sanitize";
+import { isEmptyString } from "../../teleproto/formatting/normalize/trim";
 import { FormattingError } from "../../teleproto/formatting/FormattingError";
 import { ENTITY_TYPES, fromEntity, seededRandom, toEntity, type EntityTuple } from "./fixtures";
 
@@ -337,4 +339,17 @@ test("runs of direction marks keep only the last one", () => {
     );
     checkError("\u200f\u200f  \u200e\u200e\u200e\u200c \u200f\u200e \u200f", [], false, false, false, true);
     check("\u200f\u200f  \u200e\u200e\u200e\u200c \u200f\u200e \u200f", [], "", []);
+});
+
+test("a long text ends at the same character with and without removed ones", () => {
+    const ends = [["x", 34_996], ["ж", 17_498], ["字", 11_666], ["👍", 8_749]] as const;
+    for (const [char, count] of ends) {
+        assert.equal(cleanText(char.repeat(36_000)), char.repeat(count));
+        assert.equal(cleanText(`${char}\r`.repeat(36_000)), char.repeat(count));
+    }
+});
+
+test("a string without a visible character is empty unless a control character stands between others", () => {
+    for (const text of ["", " \n", "\u200b\u200d\ufeff", "\t\u2800\u3000 ", "\u{e0041}"]) assert.equal(isEmptyString(text), true, JSON.stringify(text));
+    for (const text of ["x", " x", "\u200b.", "👍", "\u200b\t\u200b"]) assert.equal(isEmptyString(text), false, JSON.stringify(text));
 });

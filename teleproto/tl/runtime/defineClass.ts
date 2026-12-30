@@ -91,6 +91,7 @@ export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseC
     const Base = (base ?? TlBase) as unknown as typeof TlBase;
     const definedInit = Base.prototype.init;
     const completeRead = (Base.prototype as { _completeRead?: () => void })._completeRead;
+    const readsDirectly = !!completeRead || definedInit === baseInit;
     const absentFields = base?.READ_FIELDS?.filter((name) => !fields.some((field) => field.name === name));
     const generatesRandomId = fields.some((field) => field.name === "randomId");
 
@@ -123,13 +124,12 @@ export function defineClass(context: ClassContext, def: ClassDef, base?: TlBaseC
         }
 
         static fromReader(this: TlClass, reader: Reader): TlObject {
-            const prototype = this.prototype as TlObject;
-            if (prototype === (TlConstructor.prototype as unknown) && prototype.init === definedInit && (completeRead || definedInit === baseInit)) {
+            if (this === (TlConstructor as unknown) && readsDirectly && prototype.init === definedInit) {
                 const read = (readObject ??= compileFieldsReader(context, fields, prototype, absentFields))(reader) as TlObject;
                 completeRead?.call(read);
                 return read;
             }
-            const object = Object.create(prototype) as TlObject;
+            const object = Object.create(this.prototype) as TlObject;
             const args = (readArgs ??= compileFieldsReader(context, fields, Object.prototype))(reader);
             object.init(args);
             (copyFields ??= compileFieldsCopier(fields))(object, args);

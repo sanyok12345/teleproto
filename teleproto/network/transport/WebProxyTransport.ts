@@ -348,7 +348,7 @@ class RelayTransport {
                 if (response.status === 204) {
                     if (response.body.length || cursor !== lane.cursor) throw new Error("Invalid WEB proxy idle cursor");
                 } else if (response.status === 200) {
-                    if (!cursor || !/^(0|[1-9]\d*)$/.test(cursor) || BigInt(cursor) !== BigInt(lane.cursor) + BigInt(1)) throw new Error("Invalid WEB proxy downlink cursor");
+                    if (!cursor || !/^(0|[1-9]\d*)$/.test(cursor) || BigInt(cursor) !== BigInt(lane.cursor) + 1n) throw new Error("Invalid WEB proxy downlink cursor");
                     this.receive(response.body, this.isLanes() ? lane.id : undefined);
                     lane.cursor = cursor;
                 } else throw new Error("WEB proxy downlink rejected");

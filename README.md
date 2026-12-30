@@ -123,8 +123,7 @@ or `File` instead of paths.
 
 Transfers run in parallel over several connections to the file's data
 center and use Telegram's CDNs; downloads of message media refresh expired
-file references on their own. `downloadPool` and `maxConcurrentDownloads`
-tune them.
+file references on their own. `downloadPool` tunes them.
 
 ## Updates
 

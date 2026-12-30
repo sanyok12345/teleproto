@@ -1,6 +1,7 @@
 import { Api } from "../../tl";
 import { markdown } from "../../formatting/markdown";
 import { fromApiEntities, toApiEntities } from "../../formatting/api";
+import { unlinkEmails } from "./foundLinks";
 
 export type messageEntities =
     | typeof Api.MessageEntityBold
@@ -22,7 +23,7 @@ export const DEFAULT_DELIMITERS: {
 export class MarkdownParser {
     static parse(message: string): [string, Api.TypeMessageEntity[]] {
         const { text, entities } = markdown.parse(message);
-        return [text, toApiEntities(entities)];
+        return [text, toApiEntities(unlinkEmails(text, entities))];
     }
 
     static unparse(text: string, entities: Api.TypeMessageEntity[] | undefined): string {

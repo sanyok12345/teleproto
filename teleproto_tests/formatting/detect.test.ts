@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import type { TextRange } from "../../teleproto/formatting/model";
 import {
@@ -141,6 +141,23 @@ test("isFoundEntityType follows the detection options", () => {
     assert.equal(isFoundEntityType("botCommand"), true);
     assert.equal(isFoundEntityType("botCommand", { botCommands: false }), false);
     assert.equal(isFoundEntityType("mediaTimestamp", { mediaTimestamps: false }), false);
+});
+
+test("the work of a search grows with the text, not with its square", () => {
+    const text = "?.".repeat(500);
+    const codePointAt = vi.spyOn(String.prototype, "codePointAt");
+    const found = findEntities(text);
+    const reads = codePointAt.mock.calls.length;
+    codePointAt.mockRestore();
+    assert.deepEqual(found, []);
+    assert.ok(reads < 50 * text.length, `${reads} symbols read`);
+});
+
+test("a path that several dots lead to is measured from each of them", () => {
+    const found = (text: string) => slices(text, findUrls(text).map(({ range }) => range));
+    assert.deepEqual(found("x.?t.me/a?.! t.me?b."), ["t.me?b"]);
+    assert.deepEqual(found("t.me/a.?t.me/b.?"), ["t.me/a.?t.me/b"]);
+    assert.deepEqual(found("?.?.a.com/b.?x"), []);
 });
 
 test("limits are measured in code points and UTF-8 bytes", () => {

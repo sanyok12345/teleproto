@@ -56,7 +56,7 @@ export class PaddedIntermediatePacketCodec extends PacketCodec {
             checkTransportError(body.subarray(0, 4));
             throw new Error("Invalid padded intermediate payload");
         }
-        if (body.readBigUInt64LE(0) === BigInt(0)) {
+        if (body.readBigUInt64LE(0) === 0n) {
             const end = 20 + body.readUInt32LE(16);
             if (end > length) throw new Error("Invalid unencrypted MTProto payload length");
             return body.subarray(0, end);

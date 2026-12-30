@@ -5,6 +5,7 @@ import { findEntities } from "../detect";
 import { parseTextUrls } from "./textUrls";
 
 const MARKUP = "_*~|";
+const DOUBLE_MARKUP = /([_*~|])\1/;
 const MARKUP_TYPES = { _: "italic", "*": "bold", "~": "strike", "|": "spoiler" } as const;
 const MARKUP_CHARS = Object.keys(MARKUP_TYPES) as MarkupChar[];
 const WORDLIKE = new Set(["mention", "hashtag", "botCommand", "cashtag", "phone", "bankCard", "tonAddress"]);
@@ -31,10 +32,7 @@ function isMarkup(char: string | undefined): char is MarkupChar {
 }
 
 function hasMarkup(text: string): boolean {
-    for (let i = 0; i + 1 < text.length; i++) {
-        if (isMarkup(text[i]) && text[i] === text[i + 1]) return true;
-    }
-    return false;
+    return DOUBLE_MARKUP.test(text);
 }
 
 function findMarkers(text: string, entities: readonly TextEntity[], part = 0): Marker[] {

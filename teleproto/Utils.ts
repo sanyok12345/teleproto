@@ -1,5 +1,4 @@
 import bigInt = require("big-integer");
-import mime from "mime";
 import type { CustomFile } from "./client/methods/uploads";
 import type { Entity, EntityLike, MessageIDLike } from "./define";
 import type { EntityCache } from "./entityCache";
@@ -534,6 +533,10 @@ export function getInputDocument(
     _raiseCastFail(document, "InputDocument");
 }
 
+function mimeTypes(): typeof import("mime") {
+    return require("mime");
+}
+
 interface GetAttributesParams {
     attributes?: any;
     mimeType?: string;
@@ -545,7 +548,7 @@ interface GetAttributesParams {
 }
 
 function hasMimeType(file: any, prefix: string): boolean {
-    return (mime.getType("a" + _getExtension(file)) || "").startsWith(prefix);
+    return (mimeTypes().getType("a" + _getExtension(file)) || "").startsWith(prefix);
 }
 
 /**
@@ -591,7 +594,7 @@ export function getExtension(media: any): string {
             // Octet stream are just bytes, which have no default extension
             return "";
         } else {
-            return mime.getExtension(media.mimeType) || "";
+            return mimeTypes().getExtension(media.mimeType) || "";
         }
     }
     return "";
@@ -632,7 +635,7 @@ export function getAttributes(
             : "name" in file
             ? file.name || "unnamed"
             : "unnamed";
-    const knownType = mime.getType(name);
+    const knownType = mimeTypes().getType(name);
     const isVoice = voiceNote && !knownType;
     const isRoundVideo = videoNote && !knownType;
     if (mimeType === undefined) {
@@ -1383,6 +1386,17 @@ export function decodeWaveform(
     return result;
 }
 
+function _splitEnd(text: string, offset: number, limit: number): number {
+    const end = offset + limit;
+    if (end >= text.length) return text.length;
+    for (const separator of ["\n", " "]) {
+        const position = text.lastIndexOf(separator, end - 1);
+        if (position > offset + limit / 2) return position + 1;
+    }
+    const symbols = "Segmenter" in Intl ? new Intl.Segmenter().segment(text.slice(offset, end + 2)) : undefined;
+    return offset + (symbols?.containing(limit)?.index || limit);
+}
+
 /**
  * Splits a message text while preserving formatting entities.
  * Useful for sending messages that exceed Telegram's character limit.
@@ -1404,19 +1418,7 @@ export function splitText(
     let offset = 0;
 
     while (offset < text.length) {
-        let end = Math.min(offset + limit, text.length);
-
-        if (end < text.length) {
-            const newlinePos = text.lastIndexOf("\n", end);
-            const spacePos = text.lastIndexOf(" ", end);
-
-            if (newlinePos > offset + limit / 2) {
-                end = newlinePos + 1;
-            } else if (spacePos > offset + limit / 2) {
-                end = spacePos + 1;
-            }
-        }
-
+        const end = _splitEnd(text, offset, limit);
         const chunk = text.slice(offset, end);
         const chunkEntities: Api.TypeMessageEntity[] = [];
 
@@ -1438,10 +1440,12 @@ export function splitText(
             );
 
             if (newLength > 0) {
+                const range = { offset: newOffset, length: newLength };
                 const clonedEntity = Object.assign(
                     Object.create(Object.getPrototypeOf(entity)),
                     entity,
-                    { offset: newOffset, length: newLength }
+                    range,
+                    { originalArgs: { ...entity.originalArgs, ...range } }
                 );
                 chunkEntities.push(clonedEntity);
             }

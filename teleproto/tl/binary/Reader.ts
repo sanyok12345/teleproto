@@ -5,18 +5,19 @@ import { readBigIntFromBuffer } from "../../Helpers";
 import { registry } from "../runtime/Registry";
 import { Buffer } from "../../platform";
 
-const BOOL_TRUE = 0x997275b5;
-const BOOL_FALSE = 0xbc799737;
+const BOOL_TRUE = 0x997275b5 | 0;
+const BOOL_FALSE = 0xbc799737 | 0;
 const VECTOR = 0x1cb5c415;
 const LARGE_BUFFER = 8 * 1024;
 
 export class Reader {
     private readonly stream: Buffer;
-    private view?: DataView;
+    private readonly view: DataView;
     offset = 0;
 
     constructor(data: Buffer) {
         this.stream = data;
+        this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     }
 
     private ensure(bytes: number) {
@@ -34,15 +35,14 @@ export class Reader {
 
     readInt(signed = true): number {
         this.ensure(4);
-        const value = signed ? this.stream.readInt32LE(this.offset) : this.stream.readUInt32LE(this.offset);
+        const value = signed ? this.view.getInt32(this.offset, true) : this.view.getUint32(this.offset, true);
         this.offset += 4;
         return value;
     }
 
     readLong(signed = true): BigInteger {
         this.ensure(8);
-        const view = (this.view ??= new DataView(this.stream.buffer, this.stream.byteOffset, this.stream.byteLength));
-        const value = signed ? view.getBigInt64(this.offset, true) : view.getBigUint64(this.offset, true);
+        const value = signed ? this.view.getBigInt64(this.offset, true) : this.view.getBigUint64(this.offset, true);
         this.offset += 8;
         return bigInt(value);
     }
@@ -120,10 +120,10 @@ export class Reader {
     }
 
     tgReadBool(): boolean {
-        const value = this.readInt(false);
+        const value = this.readInt();
         if (value === BOOL_TRUE) return true;
         if (value === BOOL_FALSE) return false;
-        throw new Error(`Invalid boolean code ${value.toString(16)}`);
+        throw new Error(`Invalid boolean code ${(value >>> 0).toString(16)}`);
     }
 
     tgReadDate(): Date {
@@ -136,20 +136,20 @@ export class Reader {
     }
 
     tgReadObject(): any {
-        const constructorId = this.readInt(false);
+        const constructorId = this.readInt();
         if (constructorId === BOOL_TRUE) return true;
         if (constructorId === BOOL_FALSE) return false;
         if (constructorId === VECTOR) return this.tgReadVector(false);
         const type = registry.readerFor(constructorId);
         if (!type) {
             this.offset -= 4;
-            throw new TypeNotFoundError(constructorId, this.stream.subarray(this.offset));
+            throw new TypeNotFoundError(constructorId >>> 0, this.stream.subarray(this.offset));
         }
         return type.fromReader(this);
     }
 
     readVectorLength(boxed = true, minItemSize = 4): number {
-        if (boxed && this.readInt(false) !== VECTOR) throw new Error("Invalid constructor code, vector was expected");
+        if (boxed && this.readInt() !== VECTOR) throw new Error("Invalid constructor code, vector was expected");
         const length = this.readInt();
         if (length < 0 || length * minItemSize > this.stream.length - this.offset) {
             throw new RangeError(`Invalid vector length: ${length}`);

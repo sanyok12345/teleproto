@@ -29,8 +29,8 @@ export interface UploadFileParams {
     /** A {@link CustomFile}, or any File / Blob that has a `name`.
      */
     file: NamedBlob | CustomFile;
-    /** Parts to keep in flight. Defaults to a parallel value when omitted;
-     * anything above 16 is unstable. */
+    /** Limits how many parts are on their way at once. Leave it out for full speed (4 MB at once): a part of a file
+     * up to 250 MB has only 64 KB, so with `workers: 1` a server 100 ms away gets no more than 640 KB per second. */
     workers?: number;
     /** a progress callback for the upload. */
     onProgress?: OnProgress;
@@ -245,7 +245,7 @@ export interface SendFileInterface {
     caption?: string | string[];
     /** If left to false and the file is a path that ends with the extension of an image file or a video file, it will be sent as such. Otherwise always as a document. */
     forceDocument?: boolean;
-    /** The size of the file to be uploaded if it needs to be uploaded, which will be determined automatically if not specified. */
+    /** Has no effect: the size is taken from the file. */
     fileSize?: number;
     /** Whether the existing draft should be cleared or not. */
     clearDraft?: boolean;
@@ -292,7 +292,7 @@ export interface SendFileInterface {
      * This parameter will only work if you have signed in as a bot. You can also pass your own ReplyMarkup here.
      */
     buttons?: MarkupLike;
-    /** How many workers to use to upload the file. anything above 16 is unstable. */
+    /** Same as `workers` of {@link UploadFileParams}: a limit, leave it out for full speed. */
     workers?: number;
     noforwards?: boolean;
     /** Similar to ``replyTo``, but replies in the linked group of a broadcast channel instead (effectively leaving a "comment to" the specified message).

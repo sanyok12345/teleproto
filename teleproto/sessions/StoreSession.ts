@@ -1,7 +1,7 @@
 import { MemorySession } from "./Memory";
 import type { StoredUpdateState } from "./Abstract";
 import { AuthKey } from "../crypto/AuthKey";
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Buffer, fs, storage, type StorageArea } from "../platform";
 import { Api } from "../tl";
 import { getPeerId, resolveId } from "../Utils";

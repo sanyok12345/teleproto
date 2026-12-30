@@ -663,7 +663,9 @@ export class TelegramClient<
 
     /**
      * Downloads the given media from a message or a media object.<br/>
-     * this will return an empty Buffer in case of wrong or empty media.
+     * this will return an empty Buffer in case of wrong or empty media.<br/>
+     * A stream in `outputFile` gets the file as fast as Telegram sends it, and what it has not taken yet stays in memory.
+     * Use {@link iterDownload} to read a file at your own pace.
      * @param messageOrMedia - instance of a message or a media.
      * @param downloadParams - {@link DownloadMediaInterface}
      * @returns a buffer containing the downloaded data if outputFile is undefined else nothing.
@@ -3039,10 +3041,7 @@ export class TelegramClient<
      * ```ts
      * import { CustomFile } from "teleproto/client/uploads";
      * const toUpload = new CustomFile("photo.jpg", fs.statSync("../photo.jpg").size, "../photo.jpg");
-     * const file = await client.uploadFile({
-     *  file: toUpload,
-     *  workers: 1,
-     *  });
+     * const file = await client.uploadFile({ file: toUpload });
      *  await client.invoke(new Api.photos.UploadProfilePhoto({
      *      file: file,
      *  }));
@@ -3482,12 +3481,9 @@ export class TelegramClient<
     }
 
     /**
-     * Returns the DC IP address.<br/>
-     * This will do an API request to fill the cache if it's the first time it's called.
+     * Returns the address of a data center, from the config of Telegram or, before it has come, from the built-in list.
      * @param dcId The DC ID.
-     * @param downloadDC whether to use -1 DCs or not
-     * TODO, hardcode IPs.
-     * (These only support downloading/uploading and not creating a new AUTH key)
+     * @param downloadDC prefer an address that serves only files
      * @category Connection
      */
     async getDC(dcId: number, downloadDC = false): Promise<DcAddress> {

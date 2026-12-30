@@ -107,7 +107,7 @@ export function skipForward(text: string, index: number, predicate: (code: numbe
         if (!predicate(code)) break;
         index += codePointSize(code);
     }
-    return index;
+    return Math.min(index, text.length);
 }
 
 export function skipBackward(text: string, index: number, limit: number, predicate: (code: number) => boolean): number {

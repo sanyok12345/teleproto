@@ -1,16 +1,14 @@
 import { FormattingError } from "../FormattingError";
 import type { TextEntity } from "../model";
 import { MAX_TEXT_BYTES, entityEnd, withRange } from "../rules";
-import { isHighSurrogate, isLowSurrogate, utf8Width } from "../unicode";
+import { MAX_UNIT_BYTES, isHighSurrogate, isLowSurrogate, utf8Width } from "../unicode";
 
 const CUT_BYTES = MAX_TEXT_BYTES - 4;
+const REMOVED = /[\r\u030a\u0333\u033f\u2028-\u202e]/g;
+const REPLACED = /[\0-\t\v-\x1f]/g;
 
 function isRemoved(code: number): boolean {
     return code === 0x0d || (code >= 0x2028 && code <= 0x202e) || code === 0x0333 || code === 0x033f || code === 0x030a;
-}
-
-function isReplaced(code: number): boolean {
-    return code <= 0x20 && code !== 0x0a && code !== 0x0d;
 }
 
 function codePointLength(text: string, index: number): number {
@@ -22,26 +20,30 @@ export function replaceOffendingCharacters(text: string): string {
     return text.replace(/[\u200e\u200f]{2,}/g, (run) => "\u200c".repeat(run.length - 1) + run[run.length - 1]);
 }
 
-export function cleanText(text: string): string {
-    let result = "";
+function replaceCharacters(text: string): string {
+    return replaceOffendingCharacters(text.replace(REMOVED, "").replace(REPLACED, " "));
+}
+
+function cutText(text: string): string {
+    if (text.length * MAX_UNIT_BYTES <= CUT_BYTES) return text;
     let bytes = 0;
-    for (let i = 0; i < text.length;) {
-        const code = text.charCodeAt(i);
-        const size = codePointLength(text, i);
-        const piece = isReplaced(code) ? " " : isRemoved(code) ? "" : text.slice(i, i + size);
-        i += size;
-        if (!piece) continue;
-        if (bytes >= CUT_BYTES) break;
-        result += piece;
-        bytes += piece.length === 2 ? 4 : utf8Width(piece.charCodeAt(0));
+    let end = 0;
+    while (end < text.length && bytes < CUT_BYTES) {
+        const code = text.charCodeAt(end);
+        const size = codePointLength(text, end);
+        if (!isRemoved(code)) bytes += size === 2 ? 4 : utf8Width(code);
+        end += size;
     }
-    return replaceOffendingCharacters(result);
+    return text.slice(0, end);
+}
+
+export function cleanText(text: string): string {
+    return replaceCharacters(cutText(text));
 }
 
 export function cleanTextWithEntities(text: string, input: readonly TextEntity[]): { text: string; entities: TextEntity[] } {
     const entities = [...input];
     const stack: { index: number; skippedBefore: number }[] = [];
-    let result = "";
     let next = 0;
     let skipped = 0;
     let bytes = 0;
@@ -68,13 +70,7 @@ export function cleanTextWithEntities(text: string, input: readonly TextEntity[]
         if (i >= text.length) break;
         const code = text.charCodeAt(i);
         const size = codePointLength(text, i);
-        if (isReplaced(code)) {
-            result += " ";
-        } else if (isRemoved(code)) {
-            skipped++;
-        } else {
-            result += text.slice(i, i + size);
-        }
+        if (isRemoved(code)) skipped++;
         bytes += size === 2 ? 4 : utf8Width(code);
         i += size;
     }
@@ -87,5 +83,5 @@ export function cleanTextWithEntities(text: string, input: readonly TextEntity[]
             `Entity beginning at UTF-16 offset ${entity.offset} ends after the end of the text at UTF-16 offset ${entityEnd(entity)}`
         );
     }
-    return { text: replaceOffendingCharacters(result), entities };
+    return { text: replaceCharacters(text), entities };
 }

@@ -130,6 +130,7 @@ export class InlineBuilder {
             id?: string;
             description?: string;
             text?: string;
+            /** Has no effect, pass `entities`. */
             parseMode?: string;
             entities?: Api.TypeMessageEntity[];
             url?: string;

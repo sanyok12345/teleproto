@@ -19,6 +19,7 @@ export interface progressCallback {
         ...args: any[]
     ): void;
     isCanceled?: boolean;
+    /** Has no effect. */
     acceptsBuffer?: boolean;
 }
 

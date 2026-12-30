@@ -1,7 +1,4 @@
-import http from "node:http";
-import https from "node:https";
 import nodeNet from "node:net";
-import { SocksClient } from "socks";
 import type { HttpConnectOptions, HttpConnectResponse, SocksConnectOptions } from "./types";
 
 export type Socket = nodeNet.Socket;
@@ -16,8 +13,12 @@ export function isIP(host: string): number {
     return nodeNet.isIP(host);
 }
 
+function httpModule(tls: boolean): typeof import("node:http") {
+    return tls ? require("node:https") : require("node:http");
+}
+
 export function httpConnect(options: HttpConnectOptions): Promise<HttpConnectResponse<Socket>> {
-    const request = (options.tls ? https : http).request({
+    const request = httpModule(options.tls).request({
         host: options.host,
         port: options.port,
         method: "CONNECT",
@@ -41,6 +42,7 @@ export function httpConnect(options: HttpConnectOptions): Promise<HttpConnectRes
 }
 
 export async function socksConnect({ signal, ...options }: SocksConnectOptions): Promise<Socket> {
+    const { SocksClient } = require("socks") as typeof import("socks");
     const client = new SocksClient({
         proxy: {
             host: options.host,

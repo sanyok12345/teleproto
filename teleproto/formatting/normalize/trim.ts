@@ -1,4 +1,4 @@
-import { isHighSurrogate, isLowSurrogate } from "../unicode";
+import { MAX_UNIT_BYTES, isHighSurrogate, isLowSurrogate } from "../unicode";
 
 const TRIMMED = new Set([0x20, 0x09, 0x0d, 0x0a, 0x00, 0x0b]);
 const INVISIBLE = new Set([0x20, 0x0a, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202e, 0xfeff, 0xa0]);
@@ -31,7 +31,13 @@ export function leadingWhitespace(text: string, limit: number): number {
     return count;
 }
 
+function isVisible(char: string): boolean {
+    const code = char.codePointAt(0)!;
+    return !isSpaceLike(code) && !TRIMMED.has(code) && !INVISIBLE.has(code);
+}
+
 export function isEmptyString(text: string): boolean {
+    for (const char of text) if (isVisible(char)) return false;
     const codes = Array.from(text, (char) => {
         const code = char.codePointAt(0)!;
         return isSpaceLike(code) ? 0x20 : code;
@@ -47,6 +53,7 @@ export function isEmptyString(text: string): boolean {
 }
 
 export function truncateUtf8(text: string, maxBytes: number): string {
+    if (text.length * MAX_UNIT_BYTES <= maxBytes) return text;
     let bytes = 0;
     let i = 0;
     while (i < text.length) {

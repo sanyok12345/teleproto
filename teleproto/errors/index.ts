@@ -1,14 +1,13 @@
-/**
- * Converts a Telegram's RPC Error to a Python error.
- * @param rpcError the RPCError instance
- * @param request the request that caused this error
- * @constructor the RPCError as a Python exception that represents this error
- */
 import { Api } from "../tl";
 
 import { RPCError } from "./RPCBaseErrors";
 import { rpcErrorsDict, rpcErrorsRe, baseErrors } from "./RPCErrorList";
 
+/**
+ * Turns an error of Telegram into an instance of the class that stands for it.
+ * @param rpcError the error as Telegram sent it
+ * @param request the request that caused this error
+ */
 export function RPCMessageToError(
     rpcError: Api.RpcError,
     request: Api.AnyRequest

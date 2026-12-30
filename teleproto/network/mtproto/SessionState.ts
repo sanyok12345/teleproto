@@ -58,7 +58,7 @@ export class SessionState {
     private sequence = 0;
     #lastMsgId = 0n;
     private keyId?: bigInt.BigInteger;
-    private keyIdBytes: Buffer = Buffer.alloc(0);
+    private readonly keyIdBytes = Buffer.alloc(8);
     private readonly receivedIds = new ReceivedIdsManager();
     private readonly updateIds = new ReceivedIdsManager();
 
@@ -94,7 +94,7 @@ export class SessionState {
 
     private encodeKeyId(keyId: bigInt.BigInteger): Buffer {
         if (keyId !== this.keyId) {
-            this.keyIdBytes = readBufferFromBigInt(keyId, 8);
+            readBufferFromBigInt(keyId, 8).copy(this.keyIdBytes);
             this.keyId = keyId;
         }
         return this.keyIdBytes;

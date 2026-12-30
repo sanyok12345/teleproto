@@ -1,4 +1,4 @@
-import bigInt from "big-integer";
+import bigInt = require("big-integer");
 import { Api } from "../tl";
 import { toNativeBigInt } from "../platform/bigInt";
 import type { PlainEntityType, TextEntity } from "./model";

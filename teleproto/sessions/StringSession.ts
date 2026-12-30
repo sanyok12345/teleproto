@@ -65,7 +65,8 @@ export class StringSession extends MemorySession {
                 }
             }
             this._port = reader.read(2).readUInt16BE(0);
-            this._key = reader.read(-1);
+            const key = reader.read(-1);
+            this._key = Buffer.alloc(key.length, key);
         }
     }
 

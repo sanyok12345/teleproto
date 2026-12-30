@@ -159,7 +159,6 @@ export namespace Api {
     userId: long;
   }
   export class InputPhoneContact extends VirtualClass<{
-    // flags: Api.Typeunknown;
     clientId: long;
     phone: string;
     firstName: string;
@@ -171,7 +170,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputPhoneContact";
   static fromReader(reader: Reader): InputPhoneContact;
-    // flags: Api.Typeunknown;
     clientId: long;
     phone: string;
     firstName: string;
@@ -226,7 +224,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputMediaEmpty;
 }
   export class InputMediaUploadedPhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     livePhoto?: boolean;
     file: Api.TypeInputFile;
@@ -239,7 +236,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaUploadedPhoto";
   static fromReader(reader: Reader): InputMediaUploadedPhoto;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     livePhoto?: boolean;
     file: Api.TypeInputFile;
@@ -248,7 +244,6 @@ export namespace Api {
     video?: Api.TypeInputDocument;
   }
   export class InputMediaPhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     livePhoto?: boolean;
     id: Api.TypeInputPhoto;
@@ -260,7 +255,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaPhoto";
   static fromReader(reader: Reader): InputMediaPhoto;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     livePhoto?: boolean;
     id: Api.TypeInputPhoto;
@@ -294,7 +288,6 @@ export namespace Api {
     vcard: string;
   }
   export class InputMediaUploadedDocument extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nosoundVideo?: boolean;
     forceFile?: boolean;
     spoiler?: boolean;
@@ -312,7 +305,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaUploadedDocument";
   static fromReader(reader: Reader): InputMediaUploadedDocument;
-    // flags: Api.Typeunknown;
     nosoundVideo?: boolean;
     forceFile?: boolean;
     spoiler?: boolean;
@@ -326,7 +318,6 @@ export namespace Api {
     ttlSeconds?: int;
   }
   export class InputMediaDocument extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     id: Api.TypeInputDocument;
     videoCover?: Api.TypeInputPhoto;
@@ -339,7 +330,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaDocument";
   static fromReader(reader: Reader): InputMediaDocument;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     id: Api.TypeInputDocument;
     videoCover?: Api.TypeInputPhoto;
@@ -368,7 +358,6 @@ export namespace Api {
     venueType: string;
   }
   export class InputMediaPhotoExternal extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     url: string;
     ttlSeconds?: int;
@@ -378,13 +367,11 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaPhotoExternal";
   static fromReader(reader: Reader): InputMediaPhotoExternal;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     url: string;
     ttlSeconds?: int;
   }
   export class InputMediaDocumentExternal extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     url: string;
     ttlSeconds?: int;
@@ -396,7 +383,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaDocumentExternal";
   static fromReader(reader: Reader): InputMediaDocumentExternal;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     url: string;
     ttlSeconds?: int;
@@ -414,7 +400,6 @@ export namespace Api {
     id: Api.TypeInputGame;
   }
   export class InputMediaInvoice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     photo?: Api.TypeInputWebDocument;
@@ -430,7 +415,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaInvoice";
   static fromReader(reader: Reader): InputMediaInvoice;
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     photo?: Api.TypeInputWebDocument;
@@ -442,7 +426,6 @@ export namespace Api {
     extendedMedia?: Api.TypeInputMedia;
   }
   export class InputMediaGeoLive extends VirtualClass<{
-    // flags: Api.Typeunknown;
     stopped?: boolean;
     geoPoint: Api.TypeInputGeoPoint;
     heading?: int;
@@ -454,7 +437,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaGeoLive";
   static fromReader(reader: Reader): InputMediaGeoLive;
-    // flags: Api.Typeunknown;
     stopped?: boolean;
     geoPoint: Api.TypeInputGeoPoint;
     heading?: int;
@@ -462,7 +444,6 @@ export namespace Api {
     proximityNotificationRadius?: int;
   }
   export class InputMediaPoll extends VirtualClass<{
-    // flags: Api.Typeunknown;
     poll: Api.TypePoll;
     correctAnswers?: int[];
     attachedMedia?: Api.TypeInputMedia;
@@ -475,7 +456,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaPoll";
   static fromReader(reader: Reader): InputMediaPoll;
-    // flags: Api.Typeunknown;
     poll: Api.TypePoll;
     correctAnswers?: int[];
     attachedMedia?: Api.TypeInputMedia;
@@ -506,7 +486,6 @@ export namespace Api {
     id: int;
   }
   export class InputMediaWebPage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
     optional?: boolean;
@@ -517,14 +496,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaWebPage";
   static fromReader(reader: Reader): InputMediaWebPage;
-    // flags: Api.Typeunknown;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
     optional?: boolean;
     url: string;
   }
   export class InputMediaPaidMedia extends VirtualClass<{
-    // flags: Api.Typeunknown;
     starsAmount: long;
     extendedMedia: Api.TypeInputMedia[];
     payload?: string;
@@ -534,7 +511,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaPaidMedia";
   static fromReader(reader: Reader): InputMediaPaidMedia;
-    // flags: Api.Typeunknown;
     starsAmount: long;
     extendedMedia: Api.TypeInputMedia[];
     payload?: string;
@@ -564,7 +540,6 @@ export namespace Api {
     clientSeed: bytes;
   }
   export class InputMediaWidget extends VirtualClass<{
-    // flags: Api.Typeunknown;
     allowQueries?: boolean;
     sharedWidget?: boolean;
     width: int;
@@ -578,7 +553,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaWidget";
   static fromReader(reader: Reader): InputMediaWidget;
-    // flags: Api.Typeunknown;
     allowQueries?: boolean;
     sharedWidget?: boolean;
     width: int;
@@ -588,7 +562,6 @@ export namespace Api {
     chatData?: string;
   }
   export class InputMediaWidgetId extends VirtualClass<{
-    // flags: Api.Typeunknown;
     widgetId: long;
     chatData?: string;
   }> {
@@ -597,7 +570,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMediaWidgetId";
   static fromReader(reader: Reader): InputMediaWidgetId;
-    // flags: Api.Typeunknown;
     widgetId: long;
     chatData?: string;
   }
@@ -609,7 +581,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputChatPhotoEmpty;
 }
   export class InputChatUploadedPhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     file?: Api.TypeInputFile;
     video?: Api.TypeInputFile;
     videoStartTs?: double;
@@ -620,7 +591,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputChatUploadedPhoto";
   static fromReader(reader: Reader): InputChatUploadedPhoto;
-    // flags: Api.Typeunknown;
     file?: Api.TypeInputFile;
     video?: Api.TypeInputFile;
     videoStartTs?: double;
@@ -644,7 +614,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputGeoPointEmpty;
 }
   export class InputGeoPoint extends VirtualClass<{
-    // flags: Api.Typeunknown;
     lat: double;
     long: double;
     accuracyRadius?: int;
@@ -654,7 +623,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputGeoPoint";
   static fromReader(reader: Reader): InputGeoPoint;
-    // flags: Api.Typeunknown;
     lat: double;
     long: double;
     accuracyRadius?: int;
@@ -780,7 +748,6 @@ export namespace Api {
     secret: long;
   }
   export class InputPeerPhotoFileLocation extends VirtualClass<{
-    // flags: Api.Typeunknown;
     big?: boolean;
     peer: Api.TypeInputPeer;
     photoId: long;
@@ -790,7 +757,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputPeerPhotoFileLocation";
   static fromReader(reader: Reader): InputPeerPhotoFileLocation;
-    // flags: Api.Typeunknown;
     big?: boolean;
     peer: Api.TypeInputPeer;
     photoId: long;
@@ -808,7 +774,6 @@ export namespace Api {
     thumbVersion: int;
   }
   export class InputGroupCallStream extends VirtualClass<{
-    // flags: Api.Typeunknown;
     call: Api.TypeInputGroupCall;
     timeMs: long;
     scale: int;
@@ -820,7 +785,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputGroupCallStream";
   static fromReader(reader: Reader): InputGroupCallStream;
-    // flags: Api.Typeunknown;
     call: Api.TypeInputGroupCall;
     timeMs: long;
     scale: int;
@@ -868,7 +832,6 @@ export namespace Api {
     id: long;
   }
   export class User extends VirtualClass<{
-    // flags: Api.Typeunknown;
     self?: boolean;
     contact?: boolean;
     mutualContact?: boolean;
@@ -887,7 +850,6 @@ export namespace Api {
     botAttachMenu?: boolean;
     premium?: boolean;
     attachMenuEnabled?: boolean;
-    // flags2: Api.Typeunknown;
     botCanEdit?: boolean;
     closeFriend?: boolean;
     storiesHidden?: boolean;
@@ -928,7 +890,6 @@ export namespace Api {
   classType: "constructor";
   className: "User";
   static fromReader(reader: Reader): User;
-    // flags: Api.Typeunknown;
     self?: boolean;
     contact?: boolean;
     mutualContact?: boolean;
@@ -947,7 +908,6 @@ export namespace Api {
     botAttachMenu?: boolean;
     premium?: boolean;
     attachMenuEnabled?: boolean;
-    // flags2: Api.Typeunknown;
     botCanEdit?: boolean;
     closeFriend?: boolean;
     storiesHidden?: boolean;
@@ -991,7 +951,6 @@ export namespace Api {
   static fromReader(reader: Reader): UserProfilePhotoEmpty;
 }
   export class UserProfilePhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasVideo?: boolean;
     personal?: boolean;
     photoId: long;
@@ -1003,7 +962,6 @@ export namespace Api {
   classType: "constructor";
   className: "UserProfilePhoto";
   static fromReader(reader: Reader): UserProfilePhoto;
-    // flags: Api.Typeunknown;
     hasVideo?: boolean;
     personal?: boolean;
     photoId: long;
@@ -1038,7 +996,6 @@ export namespace Api {
     wasOnline: int;
   }
   export class UserStatusRecently extends VirtualClass<{
-    // flags: Api.Typeunknown;
     byMe?: boolean;
   }> {
   CONSTRUCTOR_ID: 2065268168;
@@ -1046,11 +1003,9 @@ export namespace Api {
   classType: "constructor";
   className: "UserStatusRecently";
   static fromReader(reader: Reader): UserStatusRecently;
-    // flags: Api.Typeunknown;
     byMe?: boolean;
   }
   export class UserStatusLastWeek extends VirtualClass<{
-    // flags: Api.Typeunknown;
     byMe?: boolean;
   }> {
   CONSTRUCTOR_ID: 1410997530;
@@ -1058,11 +1013,9 @@ export namespace Api {
   classType: "constructor";
   className: "UserStatusLastWeek";
   static fromReader(reader: Reader): UserStatusLastWeek;
-    // flags: Api.Typeunknown;
     byMe?: boolean;
   }
   export class UserStatusLastMonth extends VirtualClass<{
-    // flags: Api.Typeunknown;
     byMe?: boolean;
   }> {
   CONSTRUCTOR_ID: 1703516023;
@@ -1070,7 +1023,6 @@ export namespace Api {
   classType: "constructor";
   className: "UserStatusLastMonth";
   static fromReader(reader: Reader): UserStatusLastMonth;
-    // flags: Api.Typeunknown;
     byMe?: boolean;
   }
   export class ChatEmpty extends VirtualClass<{
@@ -1084,7 +1036,6 @@ export namespace Api {
     id: long;
   }
   export class Chat extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     left?: boolean;
     deactivated?: boolean;
@@ -1106,7 +1057,6 @@ export namespace Api {
   classType: "constructor";
   className: "Chat";
   static fromReader(reader: Reader): Chat;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     left?: boolean;
     deactivated?: boolean;
@@ -1136,7 +1086,6 @@ export namespace Api {
     title: string;
   }
   export class Channel extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     left?: boolean;
     broadcast?: boolean;
@@ -1157,7 +1106,6 @@ export namespace Api {
     joinToSend?: boolean;
     joinRequest?: boolean;
     forum?: boolean;
-    // flags2: Api.Typeunknown;
     storiesHidden?: boolean;
     storiesHiddenMin?: boolean;
     storiesUnavailable?: boolean;
@@ -1197,7 +1145,6 @@ export namespace Api {
   classType: "constructor";
   className: "Channel";
   static fromReader(reader: Reader): Channel;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     left?: boolean;
     broadcast?: boolean;
@@ -1218,7 +1165,6 @@ export namespace Api {
     joinToSend?: boolean;
     joinRequest?: boolean;
     forum?: boolean;
-    // flags2: Api.Typeunknown;
     storiesHidden?: boolean;
     storiesHiddenMin?: boolean;
     storiesUnavailable?: boolean;
@@ -1254,7 +1200,6 @@ export namespace Api {
     pinnedMsgId?: int;
   }
   export class ChannelForbidden extends VirtualClass<{
-    // flags: Api.Typeunknown;
     broadcast?: boolean;
     megagroup?: boolean;
     monoforum?: boolean;
@@ -1268,7 +1213,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelForbidden";
   static fromReader(reader: Reader): ChannelForbidden;
-    // flags: Api.Typeunknown;
     broadcast?: boolean;
     megagroup?: boolean;
     monoforum?: boolean;
@@ -1278,7 +1222,6 @@ export namespace Api {
     untilDate?: int;
   }
   export class CommunityForbidden extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     accessHash?: long;
     title: string;
@@ -1288,17 +1231,14 @@ export namespace Api {
   classType: "constructor";
   className: "CommunityForbidden";
   static fromReader(reader: Reader): CommunityForbidden;
-    // flags: Api.Typeunknown;
     id: long;
     accessHash?: long;
     title: string;
   }
   export class Community extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     left?: boolean;
     min?: boolean;
-    // flags2: Api.Typeunknown;
     collapsedInDialogs?: boolean;
     id: long;
     accessHash?: long;
@@ -1313,11 +1253,9 @@ export namespace Api {
   classType: "constructor";
   className: "Community";
   static fromReader(reader: Reader): Community;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     left?: boolean;
     min?: boolean;
-    // flags2: Api.Typeunknown;
     collapsedInDialogs?: boolean;
     id: long;
     accessHash?: long;
@@ -1328,7 +1266,6 @@ export namespace Api {
     defaultBannedRights?: Api.TypeChatBannedRights;
   }
   export class ChatFull extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canSetUsername?: boolean;
     hasScheduled?: boolean;
     translationsDisabled?: boolean;
@@ -1356,7 +1293,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatFull";
   static fromReader(reader: Reader): ChatFull;
-    // flags: Api.Typeunknown;
     canSetUsername?: boolean;
     hasScheduled?: boolean;
     translationsDisabled?: boolean;
@@ -1380,7 +1316,6 @@ export namespace Api {
     reactionsLimit?: int;
   }
   export class ChannelFull extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canViewParticipants?: boolean;
     canSetUsername?: boolean;
     canSetStickers?: boolean;
@@ -1389,7 +1324,6 @@ export namespace Api {
     hasScheduled?: boolean;
     canViewStats?: boolean;
     blocked?: boolean;
-    // flags2: Api.Typeunknown;
     canDeleteChannel?: boolean;
     antispam?: boolean;
     participantsHidden?: boolean;
@@ -1457,7 +1391,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelFull";
   static fromReader(reader: Reader): ChannelFull;
-    // flags: Api.Typeunknown;
     canViewParticipants?: boolean;
     canSetUsername?: boolean;
     canSetStickers?: boolean;
@@ -1466,7 +1399,6 @@ export namespace Api {
     hasScheduled?: boolean;
     canViewStats?: boolean;
     blocked?: boolean;
-    // flags2: Api.Typeunknown;
     canDeleteChannel?: boolean;
     antispam?: boolean;
     participantsHidden?: boolean;
@@ -1530,7 +1462,6 @@ export namespace Api {
     shareTheme?: Api.TypeShareTheme;
   }
   export class CommunityFull extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     about: string;
     chatPhoto: Api.TypePhoto;
@@ -1545,7 +1476,6 @@ export namespace Api {
   classType: "constructor";
   className: "CommunityFull";
   static fromReader(reader: Reader): CommunityFull;
-    // flags: Api.Typeunknown;
     id: long;
     about: string;
     chatPhoto: Api.TypePhoto;
@@ -1556,7 +1486,6 @@ export namespace Api {
     peerLinkRequestsPending?: int;
   }
   export class ChatParticipant extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     inviterId: long;
     date: int;
@@ -1567,14 +1496,12 @@ export namespace Api {
   classType: "constructor";
   className: "ChatParticipant";
   static fromReader(reader: Reader): ChatParticipant;
-    // flags: Api.Typeunknown;
     userId: long;
     inviterId: long;
     date: int;
     rank?: string;
   }
   export class ChatParticipantCreator extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     rank?: string;
   }> {
@@ -1583,12 +1510,10 @@ export namespace Api {
   classType: "constructor";
   className: "ChatParticipantCreator";
   static fromReader(reader: Reader): ChatParticipantCreator;
-    // flags: Api.Typeunknown;
     userId: long;
     rank?: string;
   }
   export class ChatParticipantAdmin extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     inviterId: long;
     date: int;
@@ -1599,14 +1524,12 @@ export namespace Api {
   classType: "constructor";
   className: "ChatParticipantAdmin";
   static fromReader(reader: Reader): ChatParticipantAdmin;
-    // flags: Api.Typeunknown;
     userId: long;
     inviterId: long;
     date: int;
     rank?: string;
   }
   export class ChatParticipantsForbidden extends VirtualClass<{
-    // flags: Api.Typeunknown;
     chatId: long;
     selfParticipant?: Api.TypeChatParticipant;
   }> {
@@ -1615,7 +1538,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatParticipantsForbidden";
   static fromReader(reader: Reader): ChatParticipantsForbidden;
-    // flags: Api.Typeunknown;
     chatId: long;
     selfParticipant?: Api.TypeChatParticipant;
   }
@@ -1641,7 +1563,6 @@ export namespace Api {
   static fromReader(reader: Reader): ChatPhotoEmpty;
 }
   export class ChatPhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasVideo?: boolean;
     photoId: long;
     strippedThumb?: bytes;
@@ -1652,14 +1573,12 @@ export namespace Api {
   classType: "constructor";
   className: "ChatPhoto";
   static fromReader(reader: Reader): ChatPhoto;
-    // flags: Api.Typeunknown;
     hasVideo?: boolean;
     photoId: long;
     strippedThumb?: bytes;
     dcId: int;
   }
   export class MessageEmpty extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: int;
     peerId?: Api.TypePeer;
   }> {
@@ -1668,7 +1587,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageEmpty";
   static fromReader(reader: Reader): MessageEmpty;
-    // flags: Api.Typeunknown;
     id: int;
     peerId?: Api.TypePeer;
   }
@@ -1694,7 +1612,6 @@ export namespace Api {
   static fromReader(reader: Reader): MessageMediaEmpty;
 }
   export class MessageMediaPhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     livePhoto?: boolean;
     photo?: Api.TypePhoto;
@@ -1706,7 +1623,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaPhoto";
   static fromReader(reader: Reader): MessageMediaPhoto;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     livePhoto?: boolean;
     photo?: Api.TypePhoto;
@@ -1749,7 +1665,6 @@ export namespace Api {
   static fromReader(reader: Reader): MessageMediaUnsupported;
 }
   export class MessageMediaDocument extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nopremium?: boolean;
     spoiler?: boolean;
     video?: boolean;
@@ -1766,7 +1681,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaDocument";
   static fromReader(reader: Reader): MessageMediaDocument;
-    // flags: Api.Typeunknown;
     nopremium?: boolean;
     spoiler?: boolean;
     video?: boolean;
@@ -1779,7 +1693,6 @@ export namespace Api {
     ttlSeconds?: int;
   }
   export class MessageMediaWebPage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
     manual?: boolean;
@@ -1791,7 +1704,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaWebPage";
   static fromReader(reader: Reader): MessageMediaWebPage;
-    // flags: Api.Typeunknown;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
     manual?: boolean;
@@ -1829,7 +1741,6 @@ export namespace Api {
     game: Api.TypeGame;
   }
   export class MessageMediaInvoice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     shippingAddressRequested?: boolean;
     test?: boolean;
     title: string;
@@ -1846,7 +1757,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaInvoice";
   static fromReader(reader: Reader): MessageMediaInvoice;
-    // flags: Api.Typeunknown;
     shippingAddressRequested?: boolean;
     test?: boolean;
     title: string;
@@ -1859,7 +1769,6 @@ export namespace Api {
     extendedMedia?: Api.TypeMessageExtendedMedia;
   }
   export class MessageMediaGeoLive extends VirtualClass<{
-    // flags: Api.Typeunknown;
     geo: Api.TypeGeoPoint;
     heading?: int;
     period: int;
@@ -1870,14 +1779,12 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaGeoLive";
   static fromReader(reader: Reader): MessageMediaGeoLive;
-    // flags: Api.Typeunknown;
     geo: Api.TypeGeoPoint;
     heading?: int;
     period: int;
     proximityNotificationRadius?: int;
   }
   export class MessageMediaPoll extends VirtualClass<{
-    // flags: Api.Typeunknown;
     poll: Api.TypePoll;
     results: Api.TypePollResults;
     attachedMedia?: Api.TypeMessageMedia;
@@ -1887,13 +1794,11 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaPoll";
   static fromReader(reader: Reader): MessageMediaPoll;
-    // flags: Api.Typeunknown;
     poll: Api.TypePoll;
     results: Api.TypePollResults;
     attachedMedia?: Api.TypeMessageMedia;
   }
   export class MessageMediaDice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     value: int;
     emoticon: string;
     gameOutcome?: messages.TypeEmojiGameOutcome;
@@ -1903,13 +1808,11 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaDice";
   static fromReader(reader: Reader): MessageMediaDice;
-    // flags: Api.Typeunknown;
     value: int;
     emoticon: string;
     gameOutcome?: messages.TypeEmojiGameOutcome;
   }
   export class MessageMediaStory extends VirtualClass<{
-    // flags: Api.Typeunknown;
     viaMention?: boolean;
     peer: Api.TypePeer;
     id: int;
@@ -1920,14 +1823,12 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaStory";
   static fromReader(reader: Reader): MessageMediaStory;
-    // flags: Api.Typeunknown;
     viaMention?: boolean;
     peer: Api.TypePeer;
     id: int;
     story?: Api.TypeStoryItem;
   }
   export class MessageMediaGiveaway extends VirtualClass<{
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     winnersAreVisible?: boolean;
     channels: long[];
@@ -1943,7 +1844,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaGiveaway";
   static fromReader(reader: Reader): MessageMediaGiveaway;
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     winnersAreVisible?: boolean;
     channels: long[];
@@ -1955,7 +1855,6 @@ export namespace Api {
     untilDate: int;
   }
   export class MessageMediaGiveawayResults extends VirtualClass<{
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     refunded?: boolean;
     channelId: long;
@@ -1974,7 +1873,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaGiveawayResults";
   static fromReader(reader: Reader): MessageMediaGiveawayResults;
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     refunded?: boolean;
     channelId: long;
@@ -2001,7 +1899,6 @@ export namespace Api {
     extendedMedia: Api.TypeMessageExtendedMedia[];
   }
   export class MessageMediaToDo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     todo: Api.TypeTodoList;
     completions?: Api.TypeTodoCompletion[];
   }> {
@@ -2010,12 +1907,10 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaToDo";
   static fromReader(reader: Reader): MessageMediaToDo;
-    // flags: Api.Typeunknown;
     todo: Api.TypeTodoList;
     completions?: Api.TypeTodoCompletion[];
   }
   export class MessageMediaVideoStream extends VirtualClass<{
-    // flags: Api.Typeunknown;
     rtmpStream?: boolean;
     call: Api.TypeInputGroupCall;
   }> {
@@ -2024,12 +1919,10 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaVideoStream";
   static fromReader(reader: Reader): MessageMediaVideoStream;
-    // flags: Api.Typeunknown;
     rtmpStream?: boolean;
     call: Api.TypeInputGroupCall;
   }
   export class MessageMediaWidget extends VirtualClass<{
-    // flags: Api.Typeunknown;
     isCopy?: boolean;
     canQuery?: boolean;
     backgroundQuery?: boolean;
@@ -2046,7 +1939,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageMediaWidget";
   static fromReader(reader: Reader): MessageMediaWidget;
-    // flags: Api.Typeunknown;
     isCopy?: boolean;
     canQuery?: boolean;
     backgroundQuery?: boolean;
@@ -2193,7 +2085,6 @@ export namespace Api {
     score: int;
   }
   export class MessageActionPaymentSentMe extends VirtualClass<{
-    // flags: Api.Typeunknown;
     recurringInit?: boolean;
     recurringUsed?: boolean;
     currency: string;
@@ -2209,7 +2100,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionPaymentSentMe";
   static fromReader(reader: Reader): MessageActionPaymentSentMe;
-    // flags: Api.Typeunknown;
     recurringInit?: boolean;
     recurringUsed?: boolean;
     currency: string;
@@ -2221,7 +2111,6 @@ export namespace Api {
     subscriptionUntilDate?: int;
   }
   export class MessageActionPaymentSent extends VirtualClass<{
-    // flags: Api.Typeunknown;
     recurringInit?: boolean;
     recurringUsed?: boolean;
     currency: string;
@@ -2234,7 +2123,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionPaymentSent";
   static fromReader(reader: Reader): MessageActionPaymentSent;
-    // flags: Api.Typeunknown;
     recurringInit?: boolean;
     recurringUsed?: boolean;
     currency: string;
@@ -2243,7 +2131,6 @@ export namespace Api {
     subscriptionUntilDate?: int;
   }
   export class MessageActionPhoneCall extends VirtualClass<{
-    // flags: Api.Typeunknown;
     video?: boolean;
     callId: long;
     reason?: Api.TypePhoneCallDiscardReason;
@@ -2254,7 +2141,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionPhoneCall";
   static fromReader(reader: Reader): MessageActionPhoneCall;
-    // flags: Api.Typeunknown;
     video?: boolean;
     callId: long;
     reason?: Api.TypePhoneCallDiscardReason;
@@ -2278,7 +2164,6 @@ export namespace Api {
     message: string;
   }
   export class MessageActionBotAllowed extends VirtualClass<{
-    // flags: Api.Typeunknown;
     attachMenu?: boolean;
     fromRequest?: boolean;
     domain?: string;
@@ -2289,7 +2174,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionBotAllowed";
   static fromReader(reader: Reader): MessageActionBotAllowed;
-    // flags: Api.Typeunknown;
     attachMenu?: boolean;
     fromRequest?: boolean;
     domain?: string;
@@ -2339,7 +2223,6 @@ export namespace Api {
     distance: int;
   }
   export class MessageActionGroupCall extends VirtualClass<{
-    // flags: Api.Typeunknown;
     call: Api.TypeInputGroupCall;
     duration?: int;
   }> {
@@ -2348,7 +2231,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGroupCall";
   static fromReader(reader: Reader): MessageActionGroupCall;
-    // flags: Api.Typeunknown;
     call: Api.TypeInputGroupCall;
     duration?: int;
   }
@@ -2365,7 +2247,6 @@ export namespace Api {
     users: long[];
   }
   export class MessageActionSetMessagesTTL extends VirtualClass<{
-    // flags: Api.Typeunknown;
     period: int;
     autoSettingFrom?: long;
   }> {
@@ -2374,7 +2255,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionSetMessagesTTL";
   static fromReader(reader: Reader): MessageActionSetMessagesTTL;
-    // flags: Api.Typeunknown;
     period: int;
     autoSettingFrom?: long;
   }
@@ -2430,7 +2310,6 @@ export namespace Api {
     text: string;
   }
   export class MessageActionGiftPremium extends VirtualClass<{
-    // flags: Api.Typeunknown;
     currency: string;
     amount: long;
     days: int;
@@ -2443,7 +2322,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGiftPremium";
   static fromReader(reader: Reader): MessageActionGiftPremium;
-    // flags: Api.Typeunknown;
     currency: string;
     amount: long;
     days: int;
@@ -2452,7 +2330,6 @@ export namespace Api {
     message?: Api.TypeTextWithEntities;
   }
   export class MessageActionTopicCreate extends VirtualClass<{
-    // flags: Api.Typeunknown;
     titleMissing?: boolean;
     title: string;
     iconColor: int;
@@ -2463,14 +2340,12 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionTopicCreate";
   static fromReader(reader: Reader): MessageActionTopicCreate;
-    // flags: Api.Typeunknown;
     titleMissing?: boolean;
     title: string;
     iconColor: int;
     iconEmojiId?: long;
   }
   export class MessageActionTopicEdit extends VirtualClass<{
-    // flags: Api.Typeunknown;
     title?: string;
     iconEmojiId?: long;
     closed?: Bool;
@@ -2481,7 +2356,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionTopicEdit";
   static fromReader(reader: Reader): MessageActionTopicEdit;
-    // flags: Api.Typeunknown;
     title?: string;
     iconEmojiId?: long;
     closed?: Bool;
@@ -2510,7 +2384,6 @@ export namespace Api {
     peers: Api.TypePeer[];
   }
   export class MessageActionSetChatWallPaper extends VirtualClass<{
-    // flags: Api.Typeunknown;
     same?: boolean;
     forBoth?: boolean;
     wallpaper: Api.TypeWallPaper;
@@ -2520,13 +2393,11 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionSetChatWallPaper";
   static fromReader(reader: Reader): MessageActionSetChatWallPaper;
-    // flags: Api.Typeunknown;
     same?: boolean;
     forBoth?: boolean;
     wallpaper: Api.TypeWallPaper;
   }
   export class MessageActionGiftCode extends VirtualClass<{
-    // flags: Api.Typeunknown;
     viaGiveaway?: boolean;
     unclaimed?: boolean;
     boostPeer?: Api.TypePeer;
@@ -2543,7 +2414,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGiftCode";
   static fromReader(reader: Reader): MessageActionGiftCode;
-    // flags: Api.Typeunknown;
     viaGiveaway?: boolean;
     unclaimed?: boolean;
     boostPeer?: Api.TypePeer;
@@ -2556,7 +2426,6 @@ export namespace Api {
     message?: Api.TypeTextWithEntities;
   }
   export class MessageActionGiveawayLaunch extends VirtualClass<{
-    // flags: Api.Typeunknown;
     stars?: long;
   }> {
   CONSTRUCTOR_ID: 2819576292;
@@ -2564,11 +2433,9 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGiveawayLaunch";
   static fromReader(reader: Reader): MessageActionGiveawayLaunch;
-    // flags: Api.Typeunknown;
     stars?: long;
   }
   export class MessageActionGiveawayResults extends VirtualClass<{
-    // flags: Api.Typeunknown;
     stars?: boolean;
     winnersCount: int;
     unclaimedCount: int;
@@ -2578,7 +2445,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGiveawayResults";
   static fromReader(reader: Reader): MessageActionGiveawayResults;
-    // flags: Api.Typeunknown;
     stars?: boolean;
     winnersCount: int;
     unclaimedCount: int;
@@ -2606,7 +2472,6 @@ export namespace Api {
     peers: Api.TypeRequestedPeer[];
   }
   export class MessageActionPaymentRefunded extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     currency: string;
     totalAmount: long;
@@ -2618,7 +2483,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionPaymentRefunded";
   static fromReader(reader: Reader): MessageActionPaymentRefunded;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     currency: string;
     totalAmount: long;
@@ -2626,7 +2490,6 @@ export namespace Api {
     charge: Api.TypePaymentCharge;
   }
   export class MessageActionGiftStars extends VirtualClass<{
-    // flags: Api.Typeunknown;
     currency: string;
     amount: long;
     stars: long;
@@ -2639,7 +2502,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGiftStars";
   static fromReader(reader: Reader): MessageActionGiftStars;
-    // flags: Api.Typeunknown;
     currency: string;
     amount: long;
     stars: long;
@@ -2648,7 +2510,6 @@ export namespace Api {
     transactionId?: string;
   }
   export class MessageActionPrizeStars extends VirtualClass<{
-    // flags: Api.Typeunknown;
     unclaimed?: boolean;
     stars: long;
     transactionId: string;
@@ -2660,7 +2521,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionPrizeStars";
   static fromReader(reader: Reader): MessageActionPrizeStars;
-    // flags: Api.Typeunknown;
     unclaimed?: boolean;
     stars: long;
     transactionId: string;
@@ -2668,7 +2528,6 @@ export namespace Api {
     giveawayMsgId: int;
   }
   export class MessageActionStarGift extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nameHidden?: boolean;
     saved?: boolean;
     converted?: boolean;
@@ -2696,7 +2555,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionStarGift";
   static fromReader(reader: Reader): MessageActionStarGift;
-    // flags: Api.Typeunknown;
     nameHidden?: boolean;
     saved?: boolean;
     converted?: boolean;
@@ -2720,7 +2578,6 @@ export namespace Api {
     giftNum?: int;
   }
   export class MessageActionStarGiftUnique extends VirtualClass<{
-    // flags: Api.Typeunknown;
     upgrade?: boolean;
     transferred?: boolean;
     saved?: boolean;
@@ -2748,7 +2605,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionStarGiftUnique";
   static fromReader(reader: Reader): MessageActionStarGiftUnique;
-    // flags: Api.Typeunknown;
     upgrade?: boolean;
     transferred?: boolean;
     saved?: boolean;
@@ -2784,7 +2640,6 @@ export namespace Api {
     stars: long;
   }
   export class MessageActionPaidMessagesPrice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     broadcastMessagesAllowed?: boolean;
     stars: long;
   }> {
@@ -2793,12 +2648,10 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionPaidMessagesPrice";
   static fromReader(reader: Reader): MessageActionPaidMessagesPrice;
-    // flags: Api.Typeunknown;
     broadcastMessagesAllowed?: boolean;
     stars: long;
   }
   export class MessageActionConferenceCall extends VirtualClass<{
-    // flags: Api.Typeunknown;
     missed?: boolean;
     active?: boolean;
     video?: boolean;
@@ -2811,7 +2664,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionConferenceCall";
   static fromReader(reader: Reader): MessageActionConferenceCall;
-    // flags: Api.Typeunknown;
     missed?: boolean;
     active?: boolean;
     video?: boolean;
@@ -2842,7 +2694,6 @@ export namespace Api {
     list: Api.TypeTodoItem[];
   }
   export class MessageActionSuggestedPostApproval extends VirtualClass<{
-    // flags: Api.Typeunknown;
     rejected?: boolean;
     balanceTooLow?: boolean;
     rejectComment?: string;
@@ -2854,7 +2705,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionSuggestedPostApproval";
   static fromReader(reader: Reader): MessageActionSuggestedPostApproval;
-    // flags: Api.Typeunknown;
     rejected?: boolean;
     balanceTooLow?: boolean;
     rejectComment?: string;
@@ -2872,7 +2722,6 @@ export namespace Api {
     price: Api.TypeStarsAmount;
   }
   export class MessageActionSuggestedPostRefund extends VirtualClass<{
-    // flags: Api.Typeunknown;
     payerInitiated?: boolean;
   }> {
   CONSTRUCTOR_ID: 1777932024;
@@ -2880,11 +2729,9 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionSuggestedPostRefund";
   static fromReader(reader: Reader): MessageActionSuggestedPostRefund;
-    // flags: Api.Typeunknown;
     payerInitiated?: boolean;
   }
   export class MessageActionGiftTon extends VirtualClass<{
-    // flags: Api.Typeunknown;
     currency: string;
     amount: long;
     cryptoCurrency: string;
@@ -2896,7 +2743,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGiftTon";
   static fromReader(reader: Reader): MessageActionGiftTon;
-    // flags: Api.Typeunknown;
     currency: string;
     amount: long;
     cryptoCurrency: string;
@@ -2914,7 +2760,6 @@ export namespace Api {
     birthday: Api.TypeBirthday;
   }
   export class MessageActionStarGiftPurchaseOffer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     declined?: boolean;
     gift: Api.TypeStarGift;
@@ -2926,7 +2771,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionStarGiftPurchaseOffer";
   static fromReader(reader: Reader): MessageActionStarGiftPurchaseOffer;
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     declined?: boolean;
     gift: Api.TypeStarGift;
@@ -2934,7 +2778,6 @@ export namespace Api {
     expiresAt: int;
   }
   export class MessageActionStarGiftPurchaseOfferDeclined extends VirtualClass<{
-    // flags: Api.Typeunknown;
     expired?: boolean;
     gift: Api.TypeStarGift;
     price: Api.TypeStarsAmount;
@@ -2944,7 +2787,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionStarGiftPurchaseOfferDeclined";
   static fromReader(reader: Reader): MessageActionStarGiftPurchaseOfferDeclined;
-    // flags: Api.Typeunknown;
     expired?: boolean;
     gift: Api.TypeStarGift;
     price: Api.TypeStarsAmount;
@@ -2982,7 +2824,6 @@ export namespace Api {
     newValue: Bool;
   }
   export class MessageActionNoForwardsRequest extends VirtualClass<{
-    // flags: Api.Typeunknown;
     expired?: boolean;
     prevValue: Bool;
     newValue: Bool;
@@ -2992,7 +2833,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionNoForwardsRequest";
   static fromReader(reader: Reader): MessageActionNoForwardsRequest;
-    // flags: Api.Typeunknown;
     expired?: boolean;
     prevValue: Bool;
     newValue: Bool;
@@ -3028,7 +2868,6 @@ export namespace Api {
     botId: long;
   }
   export class MessageActionChangeCommunity extends VirtualClass<{
-    // flags: Api.Typeunknown;
     communityId?: long;
   }> {
   CONSTRUCTOR_ID: 1562426088;
@@ -3036,7 +2875,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionChangeCommunity";
   static fromReader(reader: Reader): MessageActionChangeCommunity;
-    // flags: Api.Typeunknown;
     communityId?: long;
   }
   export class MessageActionChatJoinedViaCommunity extends VirtualClass<{
@@ -3050,7 +2888,6 @@ export namespace Api {
     communityId: long;
   }
   export class MessageActionGramTransfer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     commentEncrypted?: boolean;
     amount: long;
     peerAddress: string;
@@ -3063,7 +2900,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionGramTransfer";
   static fromReader(reader: Reader): MessageActionGramTransfer;
-    // flags: Api.Typeunknown;
     commentEncrypted?: boolean;
     amount: long;
     peerAddress: string;
@@ -3072,7 +2908,6 @@ export namespace Api {
     onrampProviderName?: string;
   }
   export class MessageActionWalletTonConnectRequest extends VirtualClass<{
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     declined?: boolean;
     sessionId: long;
@@ -3086,7 +2921,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionWalletTonConnectRequest";
   static fromReader(reader: Reader): MessageActionWalletTonConnectRequest;
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     declined?: boolean;
     sessionId: long;
@@ -3103,7 +2937,6 @@ export namespace Api {
   static fromReader(reader: Reader): MessageActionNoPaidMessagesTokenUsed;
 }
   export class MessageActionStarGiftOnchainOffer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     declined?: boolean;
     cancelled?: boolean;
@@ -3125,7 +2958,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageActionStarGiftOnchainOffer";
   static fromReader(reader: Reader): MessageActionStarGiftOnchainOffer;
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     declined?: boolean;
     cancelled?: boolean;
@@ -3153,7 +2985,6 @@ export namespace Api {
     inviterId: long;
   }
   export class Dialog extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     unreadMark?: boolean;
     viewForumAsMessages?: boolean;
@@ -3177,7 +3008,6 @@ export namespace Api {
   classType: "constructor";
   className: "Dialog";
   static fromReader(reader: Reader): Dialog;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     unreadMark?: boolean;
     viewForumAsMessages?: boolean;
@@ -3197,7 +3027,6 @@ export namespace Api {
     ttlPeriod?: int;
   }
   export class DialogFolder extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     folder: Api.TypeFolder;
     peer: Api.TypePeer;
@@ -3212,7 +3041,6 @@ export namespace Api {
   classType: "constructor";
   className: "DialogFolder";
   static fromReader(reader: Reader): DialogFolder;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     folder: Api.TypeFolder;
     peer: Api.TypePeer;
@@ -3223,7 +3051,6 @@ export namespace Api {
     unreadUnmutedMessagesCount: int;
   }
   export class DialogCommunity extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     communityId: long;
     notifySettings: Api.TypePeerNotifySettings;
@@ -3233,7 +3060,6 @@ export namespace Api {
   classType: "constructor";
   className: "DialogCommunity";
   static fromReader(reader: Reader): DialogCommunity;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     communityId: long;
     notifySettings: Api.TypePeerNotifySettings;
@@ -3249,7 +3075,6 @@ export namespace Api {
     id: long;
   }
   export class Photo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasStickers?: boolean;
     id: long;
     accessHash: long;
@@ -3264,7 +3089,6 @@ export namespace Api {
   classType: "constructor";
   className: "Photo";
   static fromReader(reader: Reader): Photo;
-    // flags: Api.Typeunknown;
     hasStickers?: boolean;
     id: long;
     accessHash: long;
@@ -3364,7 +3188,6 @@ export namespace Api {
   static fromReader(reader: Reader): GeoPointEmpty;
 }
   export class GeoPoint extends VirtualClass<{
-    // flags: Api.Typeunknown;
     long: double;
     lat: double;
     accessHash: long;
@@ -3375,7 +3198,6 @@ export namespace Api {
   classType: "constructor";
   className: "GeoPoint";
   static fromReader(reader: Reader): GeoPoint;
-    // flags: Api.Typeunknown;
     long: double;
     lat: double;
     accessHash: long;
@@ -3435,7 +3257,6 @@ export namespace Api {
     community: Api.TypeInputChannel;
   }
   export class InputPeerNotifySettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     showPreviews?: Bool;
     silent?: Bool;
     muteUntil?: int;
@@ -3449,7 +3270,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputPeerNotifySettings";
   static fromReader(reader: Reader): InputPeerNotifySettings;
-    // flags: Api.Typeunknown;
     showPreviews?: Bool;
     silent?: Bool;
     muteUntil?: int;
@@ -3459,7 +3279,6 @@ export namespace Api {
     storiesSound?: Api.TypeNotificationSound;
   }
   export class PeerNotifySettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     showPreviews?: Bool;
     silent?: Bool;
     muteUntil?: int;
@@ -3477,7 +3296,6 @@ export namespace Api {
   classType: "constructor";
   className: "PeerNotifySettings";
   static fromReader(reader: Reader): PeerNotifySettings;
-    // flags: Api.Typeunknown;
     showPreviews?: Bool;
     silent?: Bool;
     muteUntil?: int;
@@ -3491,7 +3309,6 @@ export namespace Api {
     storiesOtherSound?: Api.TypeNotificationSound;
   }
   export class PeerSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     reportSpam?: boolean;
     addContact?: boolean;
     blockContact?: boolean;
@@ -3522,7 +3339,6 @@ export namespace Api {
   classType: "constructor";
   className: "PeerSettings";
   static fromReader(reader: Reader): PeerSettings;
-    // flags: Api.Typeunknown;
     reportSpam?: boolean;
     addContact?: boolean;
     blockContact?: boolean;
@@ -3550,7 +3366,6 @@ export namespace Api {
   }
   export class WallPaper extends VirtualClass<{
     id: long;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     default?: boolean;
     pattern?: boolean;
@@ -3566,7 +3381,6 @@ export namespace Api {
   className: "WallPaper";
   static fromReader(reader: Reader): WallPaper;
     id: long;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     default?: boolean;
     pattern?: boolean;
@@ -3578,7 +3392,6 @@ export namespace Api {
   }
   export class WallPaperNoFile extends VirtualClass<{
     id: long;
-    // flags: Api.Typeunknown;
     default?: boolean;
     dark?: boolean;
     settings?: Api.TypeWallPaperSettings;
@@ -3589,7 +3402,6 @@ export namespace Api {
   className: "WallPaperNoFile";
   static fromReader(reader: Reader): WallPaperNoFile;
     id: long;
-    // flags: Api.Typeunknown;
     default?: boolean;
     dark?: boolean;
     settings?: Api.TypeWallPaperSettings;
@@ -3665,7 +3477,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputReportReasonPersonalDetails;
 }
   export class UserFull extends VirtualClass<{
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     phoneCallsAvailable?: boolean;
     phoneCallsPrivate?: boolean;
@@ -3679,7 +3490,6 @@ export namespace Api {
     wallpaperOverridden?: boolean;
     contactRequirePremium?: boolean;
     readDatesPrivate?: boolean;
-    // flags2: Api.Typeunknown;
     sponsoredEnabled?: boolean;
     canViewRevenue?: boolean;
     botCanManageEmojiStatus?: boolean;
@@ -3734,7 +3544,6 @@ export namespace Api {
   classType: "constructor";
   className: "UserFull";
   static fromReader(reader: Reader): UserFull;
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     phoneCallsAvailable?: boolean;
     phoneCallsPrivate?: boolean;
@@ -3748,7 +3557,6 @@ export namespace Api {
     wallpaperOverridden?: boolean;
     contactRequirePremium?: boolean;
     readDatesPrivate?: boolean;
-    // flags2: Api.Typeunknown;
     sponsoredEnabled?: boolean;
     canViewRevenue?: boolean;
     botCanManageEmojiStatus?: boolean;
@@ -3905,7 +3713,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputMessagesFilterChatPhotos;
 }
   export class InputMessagesFilterPhoneCalls extends VirtualClass<{
-    // flags: Api.Typeunknown;
     missed?: boolean;
   }> {
   CONSTRUCTOR_ID: 2160695144;
@@ -3913,7 +3720,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputMessagesFilterPhoneCalls";
   static fromReader(reader: Reader): InputMessagesFilterPhoneCalls;
-    // flags: Api.Typeunknown;
     missed?: boolean;
   }
   export class InputMessagesFilterRoundVoice extends VirtualClass<void> {
@@ -4006,7 +3812,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateUserTyping extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     topMsgId?: int;
     action: Api.TypeSendMessageAction;
@@ -4016,7 +3821,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateUserTyping";
   static fromReader(reader: Reader): UpdateUserTyping;
-    // flags: Api.Typeunknown;
     userId: long;
     topMsgId?: int;
     action: Api.TypeSendMessageAction;
@@ -4074,7 +3878,6 @@ export namespace Api {
     usernames: Api.TypeUsername[];
   }
   export class UpdateNewAuthorization extends VirtualClass<{
-    // flags: Api.Typeunknown;
     unconfirmed?: boolean;
     hash: long;
     date?: int;
@@ -4086,7 +3889,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateNewAuthorization";
   static fromReader(reader: Reader): UpdateNewAuthorization;
-    // flags: Api.Typeunknown;
     unconfirmed?: boolean;
     hash: long;
     date?: int;
@@ -4196,7 +3998,6 @@ export namespace Api {
     notifySettings: Api.TypePeerNotifySettings;
   }
   export class UpdateServiceNotification extends VirtualClass<{
-    // flags: Api.Typeunknown;
     popup?: boolean;
     invertMedia?: boolean;
     inboxDate?: int;
@@ -4210,7 +4011,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateServiceNotification";
   static fromReader(reader: Reader): UpdateServiceNotification;
-    // flags: Api.Typeunknown;
     popup?: boolean;
     invertMedia?: boolean;
     inboxDate?: int;
@@ -4244,7 +4044,6 @@ export namespace Api {
     phone: string;
   }
   export class UpdateReadHistoryInbox extends VirtualClass<{
-    // flags: Api.Typeunknown;
     folderId?: int;
     peer: Api.TypePeer;
     topMsgId?: int;
@@ -4258,7 +4057,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateReadHistoryInbox";
   static fromReader(reader: Reader): UpdateReadHistoryInbox;
-    // flags: Api.Typeunknown;
     folderId?: int;
     peer: Api.TypePeer;
     topMsgId?: int;
@@ -4298,7 +4096,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateReadMessagesContents extends VirtualClass<{
-    // flags: Api.Typeunknown;
     messages: int[];
     pts: int;
     ptsCount: int;
@@ -4309,14 +4106,12 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateReadMessagesContents";
   static fromReader(reader: Reader): UpdateReadMessagesContents;
-    // flags: Api.Typeunknown;
     messages: int[];
     pts: int;
     ptsCount: int;
     date?: int;
   }
   export class UpdateChannelTooLong extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channelId: long;
     pts?: int;
     lastMsgId?: int;
@@ -4328,7 +4123,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateChannelTooLong";
   static fromReader(reader: Reader): UpdateChannelTooLong;
-    // flags: Api.Typeunknown;
     channelId: long;
     pts?: int;
     lastMsgId?: int;
@@ -4360,7 +4154,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateReadChannelInbox extends VirtualClass<{
-    // flags: Api.Typeunknown;
     folderId?: int;
     channelId: long;
     maxId: int;
@@ -4372,7 +4165,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateReadChannelInbox";
   static fromReader(reader: Reader): UpdateReadChannelInbox;
-    // flags: Api.Typeunknown;
     folderId?: int;
     channelId: long;
     maxId: int;
@@ -4436,7 +4228,6 @@ export namespace Api {
     stickerset: messages.TypeStickerSet;
   }
   export class UpdateStickerSetsOrder extends VirtualClass<{
-    // flags: Api.Typeunknown;
     masks?: boolean;
     emojis?: boolean;
     order: long[];
@@ -4446,13 +4237,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateStickerSetsOrder";
   static fromReader(reader: Reader): UpdateStickerSetsOrder;
-    // flags: Api.Typeunknown;
     masks?: boolean;
     emojis?: boolean;
     order: long[];
   }
   export class UpdateStickerSets extends VirtualClass<{
-    // flags: Api.Typeunknown;
     masks?: boolean;
     emojis?: boolean;
   }> {
@@ -4461,7 +4250,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateStickerSets";
   static fromReader(reader: Reader): UpdateStickerSets;
-    // flags: Api.Typeunknown;
     masks?: boolean;
     emojis?: boolean;
   }
@@ -4473,7 +4261,6 @@ export namespace Api {
   static fromReader(reader: Reader): UpdateSavedGifs;
 }
   export class UpdateBotInlineQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     query: string;
@@ -4486,7 +4273,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotInlineQuery";
   static fromReader(reader: Reader): UpdateBotInlineQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     query: string;
@@ -4495,7 +4281,6 @@ export namespace Api {
     offset: string;
   }
   export class UpdateBotInlineSend extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     query: string;
     geo?: Api.TypeGeoPoint;
@@ -4507,7 +4292,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotInlineSend";
   static fromReader(reader: Reader): UpdateBotInlineSend;
-    // flags: Api.Typeunknown;
     userId: long;
     query: string;
     geo?: Api.TypeGeoPoint;
@@ -4529,7 +4313,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateBotCallbackQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     peer: Api.TypePeer;
@@ -4543,7 +4326,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotCallbackQuery";
   static fromReader(reader: Reader): UpdateBotCallbackQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     peer: Api.TypePeer;
@@ -4567,7 +4349,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateInlineBotCallbackQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     msgId: Api.TypeInputBotInlineMessageID;
@@ -4580,7 +4361,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateInlineBotCallbackQuery";
   static fromReader(reader: Reader): UpdateInlineBotCallbackQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     msgId: Api.TypeInputBotInlineMessageID;
@@ -4601,7 +4381,6 @@ export namespace Api {
     maxId: int;
   }
   export class UpdateDraftMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     topMsgId?: int;
     savedPeerId?: Api.TypePeer;
@@ -4612,7 +4391,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateDraftMessage";
   static fromReader(reader: Reader): UpdateDraftMessage;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     topMsgId?: int;
     savedPeerId?: Api.TypePeer;
@@ -4663,7 +4441,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateDialogPinned extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     folderId?: int;
     peer: Api.TypeDialogPeer;
@@ -4673,13 +4450,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateDialogPinned";
   static fromReader(reader: Reader): UpdateDialogPinned;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     folderId?: int;
     peer: Api.TypeDialogPeer;
   }
   export class UpdatePinnedDialogs extends VirtualClass<{
-    // flags: Api.Typeunknown;
     folderId?: int;
     order?: Api.TypeDialogPeer[];
   }> {
@@ -4688,7 +4463,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePinnedDialogs";
   static fromReader(reader: Reader): UpdatePinnedDialogs;
-    // flags: Api.Typeunknown;
     folderId?: int;
     order?: Api.TypeDialogPeer[];
   }
@@ -4733,7 +4507,6 @@ export namespace Api {
     shippingAddress: Api.TypePostAddress;
   }
   export class UpdateBotPrecheckoutQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     payload: bytes;
@@ -4747,7 +4520,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotPrecheckoutQuery";
   static fromReader(reader: Reader): UpdateBotPrecheckoutQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     payload: bytes;
@@ -4794,7 +4566,6 @@ export namespace Api {
   static fromReader(reader: Reader): UpdateFavedStickers;
 }
   export class UpdateChannelReadMessagesContents extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channelId: long;
     topMsgId?: int;
     savedPeerId?: Api.TypePeer;
@@ -4805,7 +4576,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateChannelReadMessagesContents";
   static fromReader(reader: Reader): UpdateChannelReadMessagesContents;
-    // flags: Api.Typeunknown;
     channelId: long;
     topMsgId?: int;
     savedPeerId?: Api.TypePeer;
@@ -4831,7 +4601,6 @@ export namespace Api {
     availableMinId: int;
   }
   export class UpdateDialogUnreadMark extends VirtualClass<{
-    // flags: Api.Typeunknown;
     unread?: boolean;
     peer: Api.TypeDialogPeer;
     savedPeerId?: Api.TypePeer;
@@ -4841,13 +4610,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateDialogUnreadMark";
   static fromReader(reader: Reader): UpdateDialogUnreadMark;
-    // flags: Api.Typeunknown;
     unread?: boolean;
     peer: Api.TypeDialogPeer;
     savedPeerId?: Api.TypePeer;
   }
   export class UpdateMessagePoll extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer?: Api.TypePeer;
     msgId?: int;
     topMsgId?: int;
@@ -4860,7 +4627,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateMessagePoll";
   static fromReader(reader: Reader): UpdateMessagePoll;
-    // flags: Api.Typeunknown;
     peer?: Api.TypePeer;
     msgId?: int;
     topMsgId?: int;
@@ -4929,7 +4695,6 @@ export namespace Api {
     message: Api.TypeMessage;
   }
   export class UpdateDeleteScheduledMessages extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     messages: int[];
     sentMessages?: int[];
@@ -4939,7 +4704,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateDeleteScheduledMessages";
   static fromReader(reader: Reader): UpdateDeleteScheduledMessages;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     messages: int[];
     sentMessages?: int[];
@@ -4992,7 +4756,6 @@ export namespace Api {
     qts: int;
   }
   export class UpdateDialogFilter extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: int;
     filter?: Api.TypeDialogFilter;
   }> {
@@ -5001,7 +4764,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateDialogFilter";
   static fromReader(reader: Reader): UpdateDialogFilter;
-    // flags: Api.Typeunknown;
     id: int;
     filter?: Api.TypeDialogFilter;
   }
@@ -5049,7 +4811,6 @@ export namespace Api {
     forwards: int;
   }
   export class UpdateReadChannelDiscussionInbox extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channelId: long;
     topMsgId: int;
     readMaxId: int;
@@ -5061,7 +4822,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateReadChannelDiscussionInbox";
   static fromReader(reader: Reader): UpdateReadChannelDiscussionInbox;
-    // flags: Api.Typeunknown;
     channelId: long;
     topMsgId: int;
     readMaxId: int;
@@ -5083,7 +4843,6 @@ export namespace Api {
     readMaxId: int;
   }
   export class UpdatePeerBlocked extends VirtualClass<{
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     peerId: Api.TypePeer;
@@ -5093,13 +4852,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePeerBlocked";
   static fromReader(reader: Reader): UpdatePeerBlocked;
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     peerId: Api.TypePeer;
   }
   export class UpdateChannelUserTyping extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channelId: long;
     topMsgId?: int;
     fromId: Api.TypePeer;
@@ -5110,14 +4867,12 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateChannelUserTyping";
   static fromReader(reader: Reader): UpdateChannelUserTyping;
-    // flags: Api.Typeunknown;
     channelId: long;
     topMsgId?: int;
     fromId: Api.TypePeer;
     action: Api.TypeSendMessageAction;
   }
   export class UpdatePinnedMessages extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypePeer;
     messages: int[];
@@ -5129,7 +4884,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePinnedMessages";
   static fromReader(reader: Reader): UpdatePinnedMessages;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypePeer;
     messages: int[];
@@ -5137,7 +4891,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdatePinnedChannelMessages extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     channelId: long;
     messages: int[];
@@ -5149,7 +4902,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePinnedChannelMessages";
   static fromReader(reader: Reader): UpdatePinnedChannelMessages;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     channelId: long;
     messages: int[];
@@ -5181,7 +4933,6 @@ export namespace Api {
     version: int;
   }
   export class UpdateGroupCall extends VirtualClass<{
-    // flags: Api.Typeunknown;
     liveStory?: boolean;
     peer?: Api.TypePeer;
     call: Api.TypeGroupCall;
@@ -5191,13 +4942,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateGroupCall";
   static fromReader(reader: Reader): UpdateGroupCall;
-    // flags: Api.Typeunknown;
     liveStory?: boolean;
     peer?: Api.TypePeer;
     call: Api.TypeGroupCall;
   }
   export class UpdatePeerHistoryTTL extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     ttlPeriod?: int;
   }> {
@@ -5206,12 +4955,10 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePeerHistoryTTL";
   static fromReader(reader: Reader): UpdatePeerHistoryTTL;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     ttlPeriod?: int;
   }
   export class UpdateChatParticipant extends VirtualClass<{
-    // flags: Api.Typeunknown;
     chatId: long;
     date: int;
     actorId: long;
@@ -5226,7 +4973,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateChatParticipant";
   static fromReader(reader: Reader): UpdateChatParticipant;
-    // flags: Api.Typeunknown;
     chatId: long;
     date: int;
     actorId: long;
@@ -5237,7 +4983,6 @@ export namespace Api {
     qts: int;
   }
   export class UpdateChannelParticipant extends VirtualClass<{
-    // flags: Api.Typeunknown;
     viaChatlist?: boolean;
     channelId: long;
     date: int;
@@ -5253,7 +4998,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateChannelParticipant";
   static fromReader(reader: Reader): UpdateChannelParticipant;
-    // flags: Api.Typeunknown;
     viaChatlist?: boolean;
     channelId: long;
     date: int;
@@ -5281,7 +5025,6 @@ export namespace Api {
     qts: int;
   }
   export class UpdateGroupCallConnection extends VirtualClass<{
-    // flags: Api.Typeunknown;
     presentation?: boolean;
     params: Api.TypeDataJSON;
   }> {
@@ -5290,7 +5033,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateGroupCallConnection";
   static fromReader(reader: Reader): UpdateGroupCallConnection;
-    // flags: Api.Typeunknown;
     presentation?: boolean;
     params: Api.TypeDataJSON;
   }
@@ -5323,7 +5065,6 @@ export namespace Api {
     recentRequesters: long[];
   }
   export class UpdateBotChatInviteRequester extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     date: int;
     userId: long;
@@ -5337,7 +5078,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotChatInviteRequester";
   static fromReader(reader: Reader): UpdateBotChatInviteRequester;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     date: int;
     userId: long;
@@ -5347,7 +5087,6 @@ export namespace Api {
     queryId?: long;
   }
   export class UpdateMessageReactions extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     msgId: int;
     topMsgId?: int;
@@ -5359,7 +5098,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateMessageReactions";
   static fromReader(reader: Reader): UpdateMessageReactions;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     msgId: int;
     topMsgId?: int;
@@ -5403,7 +5141,6 @@ export namespace Api {
   static fromReader(reader: Reader): UpdateSavedRingtones;
 }
   export class UpdateTranscribedAudio extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pending?: boolean;
     peer: Api.TypePeer;
     msgId: int;
@@ -5415,7 +5152,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateTranscribedAudio";
   static fromReader(reader: Reader): UpdateTranscribedAudio;
-    // flags: Api.Typeunknown;
     pending?: boolean;
     peer: Api.TypePeer;
     msgId: int;
@@ -5456,7 +5192,6 @@ export namespace Api {
   static fromReader(reader: Reader): UpdateRecentReactions;
 }
   export class UpdateMoveStickerSetToTop extends VirtualClass<{
-    // flags: Api.Typeunknown;
     masks?: boolean;
     emojis?: boolean;
     stickerset: long;
@@ -5466,7 +5201,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateMoveStickerSetToTop";
   static fromReader(reader: Reader): UpdateMoveStickerSetToTop;
-    // flags: Api.Typeunknown;
     masks?: boolean;
     emojis?: boolean;
     stickerset: long;
@@ -5589,7 +5323,6 @@ export namespace Api {
     enabled: Bool;
   }
   export class UpdatePeerWallpaper extends VirtualClass<{
-    // flags: Api.Typeunknown;
     wallpaperOverridden?: boolean;
     peer: Api.TypePeer;
     wallpaper?: Api.TypeWallPaper;
@@ -5599,7 +5332,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePeerWallpaper";
   static fromReader(reader: Reader): UpdatePeerWallpaper;
-    // flags: Api.Typeunknown;
     wallpaperOverridden?: boolean;
     peer: Api.TypePeer;
     wallpaper?: Api.TypeWallPaper;
@@ -5645,7 +5377,6 @@ export namespace Api {
     qts: int;
   }
   export class UpdateSavedDialogPinned extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypeDialogPeer;
   }> {
@@ -5654,12 +5385,10 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateSavedDialogPinned";
   static fromReader(reader: Reader): UpdateSavedDialogPinned;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypeDialogPeer;
   }
   export class UpdatePinnedSavedDialogs extends VirtualClass<{
-    // flags: Api.Typeunknown;
     order?: Api.TypeDialogPeer[];
   }> {
   CONSTRUCTOR_ID: 1751942566;
@@ -5667,7 +5396,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePinnedSavedDialogs";
   static fromReader(reader: Reader): UpdatePinnedSavedDialogs;
-    // flags: Api.Typeunknown;
     order?: Api.TypeDialogPeer[];
   }
   export class UpdateSavedReactionTags extends VirtualClass<void> {
@@ -5752,7 +5480,6 @@ export namespace Api {
     qts: int;
   }
   export class UpdateBotNewBusinessMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     connectionId: string;
     message: Api.TypeMessage;
     replyToMessage?: Api.TypeMessage;
@@ -5763,14 +5490,12 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotNewBusinessMessage";
   static fromReader(reader: Reader): UpdateBotNewBusinessMessage;
-    // flags: Api.Typeunknown;
     connectionId: string;
     message: Api.TypeMessage;
     replyToMessage?: Api.TypeMessage;
     qts: int;
   }
   export class UpdateBotEditBusinessMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     connectionId: string;
     message: Api.TypeMessage;
     replyToMessage?: Api.TypeMessage;
@@ -5781,7 +5506,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotEditBusinessMessage";
   static fromReader(reader: Reader): UpdateBotEditBusinessMessage;
-    // flags: Api.Typeunknown;
     connectionId: string;
     message: Api.TypeMessage;
     replyToMessage?: Api.TypeMessage;
@@ -5828,7 +5552,6 @@ export namespace Api {
     balance: Api.TypeStarsAmount;
   }
   export class UpdateBusinessBotCallbackQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     connectionId: string;
@@ -5842,7 +5565,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBusinessBotCallbackQuery";
   static fromReader(reader: Reader): UpdateBusinessBotCallbackQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     connectionId: string;
@@ -5942,7 +5664,6 @@ export namespace Api {
     readMaxId: int;
   }
   export class UpdateMonoForumNoPaidException extends VirtualClass<{
-    // flags: Api.Typeunknown;
     exception?: boolean;
     channelId: long;
     savedPeerId: Api.TypePeer;
@@ -5952,7 +5673,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateMonoForumNoPaidException";
   static fromReader(reader: Reader): UpdateMonoForumNoPaidException;
-    // flags: Api.Typeunknown;
     exception?: boolean;
     channelId: long;
     savedPeerId: Api.TypePeer;
@@ -5984,7 +5704,6 @@ export namespace Api {
     encryptedMessage: bytes;
   }
   export class UpdatePinnedForumTopic extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypePeer;
     topicId: int;
@@ -5994,13 +5713,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePinnedForumTopic";
   static fromReader(reader: Reader): UpdatePinnedForumTopic;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypePeer;
     topicId: int;
   }
   export class UpdatePinnedForumTopics extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     order?: int[];
   }> {
@@ -6009,7 +5726,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdatePinnedForumTopics";
   static fromReader(reader: Reader): UpdatePinnedForumTopics;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     order?: int[];
   }
@@ -6097,7 +5813,6 @@ export namespace Api {
     qts: int;
   }
   export class UpdateBotGuestChatQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     message: Api.TypeMessage;
     referenceMessages?: Api.TypeMessage[];
@@ -6108,7 +5823,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotGuestChatQuery";
   static fromReader(reader: Reader): UpdateBotGuestChatQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     message: Api.TypeMessage;
     referenceMessages?: Api.TypeMessage[];
@@ -6136,7 +5850,6 @@ export namespace Api {
     result: Api.TypeJoinChatBotResult;
   }
   export class UpdateNewBotConnection extends VirtualClass<{
-    // flags: Api.Typeunknown;
     confirmed?: boolean;
     botId: long;
     date?: int;
@@ -6148,7 +5861,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateNewBotConnection";
   static fromReader(reader: Reader): UpdateNewBotConnection;
-    // flags: Api.Typeunknown;
     confirmed?: boolean;
     botId: long;
     date?: int;
@@ -6156,7 +5868,6 @@ export namespace Api {
     location?: string;
   }
   export class UpdateWebBrowserSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     openExternalBrowser?: boolean;
     displayCloseButton?: boolean;
   }> {
@@ -6165,12 +5876,10 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateWebBrowserSettings";
   static fromReader(reader: Reader): UpdateWebBrowserSettings;
-    // flags: Api.Typeunknown;
     openExternalBrowser?: boolean;
     displayCloseButton?: boolean;
   }
   export class UpdateWebBrowserException extends VirtualClass<{
-    // flags: Api.Typeunknown;
     delete?: boolean;
     openExternalBrowser?: Bool;
     exception: Api.TypeWebDomainException;
@@ -6180,7 +5889,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateWebBrowserException";
   static fromReader(reader: Reader): UpdateWebBrowserException;
-    // flags: Api.Typeunknown;
     delete?: boolean;
     openExternalBrowser?: Bool;
     exception: Api.TypeWebDomainException;
@@ -6218,7 +5926,6 @@ export namespace Api {
     message: Api.TypeEphemeralMessage;
   }
   export class UpdateEphemeralBotCallbackQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     peer?: Api.TypePeer;
@@ -6232,7 +5939,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateEphemeralBotCallbackQuery";
   static fromReader(reader: Reader): UpdateEphemeralBotCallbackQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     userId: long;
     peer?: Api.TypePeer;
@@ -6242,7 +5948,6 @@ export namespace Api {
     message: Api.TypeEphemeralMessage;
   }
   export class UpdateBotStarsSubscription extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canceled?: boolean;
     paymentFailed?: boolean;
     restored?: boolean;
@@ -6255,7 +5960,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotStarsSubscription";
   static fromReader(reader: Reader): UpdateBotStarsSubscription;
-    // flags: Api.Typeunknown;
     canceled?: boolean;
     paymentFailed?: boolean;
     restored?: boolean;
@@ -6274,7 +5978,6 @@ export namespace Api {
     state: Api.TypeWalletState;
   }
   export class UpdateSentWalletTransaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     gasless?: boolean;
     msgHash: string;
     transaction?: Api.TypeWalletTransaction;
@@ -6284,13 +5987,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateSentWalletTransaction";
   static fromReader(reader: Reader): UpdateSentWalletTransaction;
-    // flags: Api.Typeunknown;
     gasless?: boolean;
     msgHash: string;
     transaction?: Api.TypeWalletTransaction;
   }
   export class UpdateWalletGaslessInfo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     available?: boolean;
     left: int;
     resetAt: int;
@@ -6302,7 +6003,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateWalletGaslessInfo";
   static fromReader(reader: Reader): UpdateWalletGaslessInfo;
-    // flags: Api.Typeunknown;
     available?: boolean;
     left: int;
     resetAt: int;
@@ -6330,7 +6030,6 @@ export namespace Api {
     sessionIds: long[];
   }
   export class UpdateEditForumTopic extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     topicId: int;
     title?: string;
@@ -6343,7 +6042,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateEditForumTopic";
   static fromReader(reader: Reader): UpdateEditForumTopic;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     topicId: int;
     title?: string;
@@ -6352,7 +6050,6 @@ export namespace Api {
     hidden?: Bool;
   }
   export class UpdateBotWidgetQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6369,7 +6066,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotWidgetQuery";
   static fromReader(reader: Reader): UpdateBotWidgetQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6382,7 +6078,6 @@ export namespace Api {
     walletCard?: wallet.TypeCard;
   }
   export class UpdateInlineBotWidgetQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6398,7 +6093,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateInlineBotWidgetQuery";
   static fromReader(reader: Reader): UpdateInlineBotWidgetQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6410,7 +6104,6 @@ export namespace Api {
     walletCard?: wallet.TypeCard;
   }
   export class UpdateBotWidgetCopyQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6423,7 +6116,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotWidgetCopyQuery";
   static fromReader(reader: Reader): UpdateBotWidgetCopyQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6432,7 +6124,6 @@ export namespace Api {
     walletCard?: wallet.TypeCard;
   }
   export class UpdateMessageWidgetData extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     msgId: int;
     publicData?: string;
@@ -6446,7 +6137,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateMessageWidgetData";
   static fromReader(reader: Reader): UpdateMessageWidgetData;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     msgId: int;
     publicData?: string;
@@ -6456,7 +6146,6 @@ export namespace Api {
     ptsCount: int;
   }
   export class UpdateTranscribedAudioFile extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pending?: boolean;
     transcriptionId: long;
     text: string;
@@ -6466,13 +6155,11 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateTranscribedAudioFile";
   static fromReader(reader: Reader): UpdateTranscribedAudioFile;
-    // flags: Api.Typeunknown;
     pending?: boolean;
     transcriptionId: long;
     text: string;
   }
   export class UpdateBotProfileWidgetQuery extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6484,7 +6171,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotProfileWidgetQuery";
   static fromReader(reader: Reader): UpdateBotProfileWidgetQuery;
-    // flags: Api.Typeunknown;
     queryId: long;
     queryType: Api.TypeWidgetQueryType;
     userId: long;
@@ -6504,7 +6190,6 @@ export namespace Api {
     chatData: string;
   }
   export class UpdateBotProfileWidget extends VirtualClass<{
-    // flags: Api.Typeunknown;
     botId: long;
     widget?: Api.TypeBotProfileWidget;
   }> {
@@ -6513,12 +6198,10 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateBotProfileWidget";
   static fromReader(reader: Reader): UpdateBotProfileWidget;
-    // flags: Api.Typeunknown;
     botId: long;
     widget?: Api.TypeBotProfileWidget;
   }
   export class UpdateReadFeed extends VirtualClass<{
-    // flags: Api.Typeunknown;
     filterId: int;
     maxPosition: Api.TypeFeedPosition;
     unreadCount?: int;
@@ -6529,7 +6212,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateReadFeed";
   static fromReader(reader: Reader): UpdateReadFeed;
-    // flags: Api.Typeunknown;
     filterId: int;
     maxPosition: Api.TypeFeedPosition;
     unreadCount?: int;
@@ -6563,7 +6245,6 @@ export namespace Api {
   static fromReader(reader: Reader): UpdatesTooLong;
 }
   export class UpdateShortMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     out?: boolean;
     mentioned?: boolean;
     mediaUnread?: boolean;
@@ -6585,7 +6266,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateShortMessage";
   static fromReader(reader: Reader): UpdateShortMessage;
-    // flags: Api.Typeunknown;
     out?: boolean;
     mentioned?: boolean;
     mediaUnread?: boolean;
@@ -6603,7 +6283,6 @@ export namespace Api {
     ttlPeriod?: int;
   }
   export class UpdateShortChatMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     out?: boolean;
     mentioned?: boolean;
     mediaUnread?: boolean;
@@ -6626,7 +6305,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateShortChatMessage";
   static fromReader(reader: Reader): UpdateShortChatMessage;
-    // flags: Api.Typeunknown;
     out?: boolean;
     mentioned?: boolean;
     mediaUnread?: boolean;
@@ -6695,7 +6373,6 @@ export namespace Api {
     seq: int;
   }
   export class UpdateShortSentMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     out?: boolean;
     id: int;
     pts: int;
@@ -6710,7 +6387,6 @@ export namespace Api {
   classType: "constructor";
   className: "UpdateShortSentMessage";
   static fromReader(reader: Reader): UpdateShortSentMessage;
-    // flags: Api.Typeunknown;
     out?: boolean;
     id: int;
     pts: int;
@@ -6721,7 +6397,6 @@ export namespace Api {
     ttlPeriod?: int;
   }
   export class DcOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     ipv6?: boolean;
     mediaOnly?: boolean;
     tcpoOnly?: boolean;
@@ -6738,7 +6413,6 @@ export namespace Api {
   classType: "constructor";
   className: "DcOption";
   static fromReader(reader: Reader): DcOption;
-    // flags: Api.Typeunknown;
     ipv6?: boolean;
     mediaOnly?: boolean;
     tcpoOnly?: boolean;
@@ -6751,7 +6425,6 @@ export namespace Api {
     secret?: bytes;
   }
   export class Config extends VirtualClass<{
-    // flags: Api.Typeunknown;
     defaultP2pContacts?: boolean;
     preloadFeaturedStickers?: boolean;
     revokePmInbox?: boolean;
@@ -6806,7 +6479,6 @@ export namespace Api {
   classType: "constructor";
   className: "Config";
   static fromReader(reader: Reader): Config;
-    // flags: Api.Typeunknown;
     defaultP2pContacts?: boolean;
     preloadFeaturedStickers?: boolean;
     revokePmInbox?: boolean;
@@ -6899,7 +6571,6 @@ export namespace Api {
     participantId: long;
   }
   export class EncryptedChatRequested extends VirtualClass<{
-    // flags: Api.Typeunknown;
     folderId?: int;
     id: int;
     accessHash: long;
@@ -6913,7 +6584,6 @@ export namespace Api {
   classType: "constructor";
   className: "EncryptedChatRequested";
   static fromReader(reader: Reader): EncryptedChatRequested;
-    // flags: Api.Typeunknown;
     folderId?: int;
     id: int;
     accessHash: long;
@@ -6945,7 +6615,6 @@ export namespace Api {
     keyFingerprint: long;
   }
   export class EncryptedChatDiscarded extends VirtualClass<{
-    // flags: Api.Typeunknown;
     historyDeleted?: boolean;
     id: int;
   }> {
@@ -6954,7 +6623,6 @@ export namespace Api {
   classType: "constructor";
   className: "EncryptedChatDiscarded";
   static fromReader(reader: Reader): EncryptedChatDiscarded;
-    // flags: Api.Typeunknown;
     historyDeleted?: boolean;
     id: int;
   }
@@ -7110,7 +6778,6 @@ export namespace Api {
     id: long;
   }
   export class Document extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     accessHash: long;
     fileReference: bytes;
@@ -7127,7 +6794,6 @@ export namespace Api {
   classType: "constructor";
   className: "Document";
   static fromReader(reader: Reader): Document;
-    // flags: Api.Typeunknown;
     id: long;
     accessHash: long;
     fileReference: bytes;
@@ -7347,7 +7013,6 @@ export namespace Api {
     emoticon: string;
   }
   export class SendMessageTextDraftAction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canStop?: boolean;
     keepOnStop?: boolean;
     randomId?: long;
@@ -7358,14 +7023,12 @@ export namespace Api {
   classType: "constructor";
   className: "SendMessageTextDraftAction";
   static fromReader(reader: Reader): SendMessageTextDraftAction;
-    // flags: Api.Typeunknown;
     canStop?: boolean;
     keepOnStop?: boolean;
     randomId?: long;
     text: Api.TypeTextWithEntities;
   }
   export class InputSendMessageRichMessageDraftAction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canStop?: boolean;
     keepOnStop?: boolean;
     randomId?: long;
@@ -7376,14 +7039,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputSendMessageRichMessageDraftAction";
   static fromReader(reader: Reader): InputSendMessageRichMessageDraftAction;
-    // flags: Api.Typeunknown;
     canStop?: boolean;
     keepOnStop?: boolean;
     randomId?: long;
     richMessage: Api.TypeInputRichMessage;
   }
   export class SendMessageRichMessageDraftAction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canStop?: boolean;
     keepOnStop?: boolean;
     randomId?: long;
@@ -7394,7 +7055,6 @@ export namespace Api {
   classType: "constructor";
   className: "SendMessageRichMessageDraftAction";
   static fromReader(reader: Reader): SendMessageRichMessageDraftAction;
-    // flags: Api.Typeunknown;
     canStop?: boolean;
     keepOnStop?: boolean;
     randomId?: long;
@@ -7828,7 +7488,6 @@ export namespace Api {
   static fromReader(reader: Reader): DocumentAttributeAnimated;
 }
   export class DocumentAttributeSticker extends VirtualClass<{
-    // flags: Api.Typeunknown;
     mask?: boolean;
     alt: string;
     stickerset: Api.TypeInputStickerSet;
@@ -7839,14 +7498,12 @@ export namespace Api {
   classType: "constructor";
   className: "DocumentAttributeSticker";
   static fromReader(reader: Reader): DocumentAttributeSticker;
-    // flags: Api.Typeunknown;
     mask?: boolean;
     alt: string;
     stickerset: Api.TypeInputStickerSet;
     maskCoords?: Api.TypeMaskCoords;
   }
   export class DocumentAttributeVideo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     roundMessage?: boolean;
     supportsStreaming?: boolean;
     nosound?: boolean;
@@ -7862,7 +7519,6 @@ export namespace Api {
   classType: "constructor";
   className: "DocumentAttributeVideo";
   static fromReader(reader: Reader): DocumentAttributeVideo;
-    // flags: Api.Typeunknown;
     roundMessage?: boolean;
     supportsStreaming?: boolean;
     nosound?: boolean;
@@ -7874,7 +7530,6 @@ export namespace Api {
     videoCodec?: string;
   }
   export class DocumentAttributeAudio extends VirtualClass<{
-    // flags: Api.Typeunknown;
     voice?: boolean;
     duration: int;
     title?: string;
@@ -7886,7 +7541,6 @@ export namespace Api {
   classType: "constructor";
   className: "DocumentAttributeAudio";
   static fromReader(reader: Reader): DocumentAttributeAudio;
-    // flags: Api.Typeunknown;
     voice?: boolean;
     duration: int;
     title?: string;
@@ -7911,7 +7565,6 @@ export namespace Api {
   static fromReader(reader: Reader): DocumentAttributeHasStickers;
 }
   export class DocumentAttributeCustomEmoji extends VirtualClass<{
-    // flags: Api.Typeunknown;
     free?: boolean;
     textColor?: boolean;
     alt: string;
@@ -7922,7 +7575,6 @@ export namespace Api {
   classType: "constructor";
   className: "DocumentAttributeCustomEmoji";
   static fromReader(reader: Reader): DocumentAttributeCustomEmoji;
-    // flags: Api.Typeunknown;
     free?: boolean;
     textColor?: boolean;
     alt: string;
@@ -7941,7 +7593,6 @@ export namespace Api {
     documents: long[];
   }
   export class WebPageEmpty extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     url?: string;
   }> {
@@ -7950,12 +7601,10 @@ export namespace Api {
   classType: "constructor";
   className: "WebPageEmpty";
   static fromReader(reader: Reader): WebPageEmpty;
-    // flags: Api.Typeunknown;
     id: long;
     url?: string;
   }
   export class WebPagePending extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     url?: string;
     date: int;
@@ -7965,13 +7614,11 @@ export namespace Api {
   classType: "constructor";
   className: "WebPagePending";
   static fromReader(reader: Reader): WebPagePending;
-    // flags: Api.Typeunknown;
     id: long;
     url?: string;
     date: int;
   }
   export class WebPage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasLargeMedia?: boolean;
     videoCoverPhoto?: boolean;
     id: long;
@@ -7998,7 +7645,6 @@ export namespace Api {
   classType: "constructor";
   className: "WebPage";
   static fromReader(reader: Reader): WebPage;
-    // flags: Api.Typeunknown;
     hasLargeMedia?: boolean;
     videoCoverPhoto?: boolean;
     id: long;
@@ -8021,7 +7667,6 @@ export namespace Api {
     attributes?: Api.TypeWebPageAttribute[];
   }
   export class WebPageNotModified extends VirtualClass<{
-    // flags: Api.Typeunknown;
     cachedPageViews?: int;
   }> {
   CONSTRUCTOR_ID: 1930545681;
@@ -8029,11 +7674,9 @@ export namespace Api {
   classType: "constructor";
   className: "WebPageNotModified";
   static fromReader(reader: Reader): WebPageNotModified;
-    // flags: Api.Typeunknown;
     cachedPageViews?: int;
   }
   export class Authorization extends VirtualClass<{
-    // flags: Api.Typeunknown;
     current?: boolean;
     officialApp?: boolean;
     passwordPending?: boolean;
@@ -8059,7 +7702,6 @@ export namespace Api {
   classType: "constructor";
   className: "Authorization";
   static fromReader(reader: Reader): Authorization;
-    // flags: Api.Typeunknown;
     current?: boolean;
     officialApp?: boolean;
     passwordPending?: boolean;
@@ -8093,7 +7735,6 @@ export namespace Api {
     flags: int;
   }
   export class ChatInviteExported extends VirtualClass<{
-    // flags: Api.Typeunknown;
     revoked?: boolean;
     permanent?: boolean;
     requestNeeded?: boolean;
@@ -8114,7 +7755,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatInviteExported";
   static fromReader(reader: Reader): ChatInviteExported;
-    // flags: Api.Typeunknown;
     revoked?: boolean;
     permanent?: boolean;
     requestNeeded?: boolean;
@@ -8148,7 +7788,6 @@ export namespace Api {
     chat: Api.TypeChat;
   }
   export class ChatInvite extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channel?: boolean;
     broadcast?: boolean;
     public?: boolean;
@@ -8173,7 +7812,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatInvite";
   static fromReader(reader: Reader): ChatInvite;
-    // flags: Api.Typeunknown;
     channel?: boolean;
     broadcast?: boolean;
     public?: boolean;
@@ -8301,7 +7939,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputStickerSetTonGifts;
 }
   export class StickerSet extends VirtualClass<{
-    // flags: Api.Typeunknown;
     archived?: boolean;
     official?: boolean;
     masks?: boolean;
@@ -8326,7 +7963,6 @@ export namespace Api {
   classType: "constructor";
   className: "StickerSet";
   static fromReader(reader: Reader): StickerSet;
-    // flags: Api.Typeunknown;
     archived?: boolean;
     official?: boolean;
     masks?: boolean;
@@ -8347,7 +7983,6 @@ export namespace Api {
     hash: int;
   }
   export class BotCommand extends VirtualClass<{
-    // flags: Api.Typeunknown;
     ephemeral?: boolean;
     command: string;
     description: string;
@@ -8357,13 +7992,11 @@ export namespace Api {
   classType: "constructor";
   className: "BotCommand";
   static fromReader(reader: Reader): BotCommand;
-    // flags: Api.Typeunknown;
     ephemeral?: boolean;
     command: string;
     description: string;
   }
   export class BotInfo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasPreviewMedias?: boolean;
     userId?: long;
     description?: string;
@@ -8380,7 +8013,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInfo";
   static fromReader(reader: Reader): BotInfo;
-    // flags: Api.Typeunknown;
     hasPreviewMedias?: boolean;
     userId?: long;
     description?: string;
@@ -8393,7 +8025,6 @@ export namespace Api {
     verifierSettings?: Api.TypeBotVerifierSettings;
   }
   export class KeyboardButton extends VirtualClass<{
-    // flags: Api.Typeunknown;
     style?: Api.TypeKeyboardButtonStyle;
     text: string;
     type: Api.TypeButtonType;
@@ -8403,7 +8034,6 @@ export namespace Api {
   classType: "constructor";
   className: "KeyboardButton";
   static fromReader(reader: Reader): KeyboardButton;
-    // flags: Api.Typeunknown;
     style?: Api.TypeKeyboardButtonStyle;
     text: string;
     type: Api.TypeButtonType;
@@ -8419,7 +8049,6 @@ export namespace Api {
     buttons: Api.TypeKeyboardButton[];
   }
   export class ReplyKeyboardHide extends VirtualClass<{
-    // flags: Api.Typeunknown;
     selective?: boolean;
   }> {
   CONSTRUCTOR_ID: 2688441221;
@@ -8427,11 +8056,9 @@ export namespace Api {
   classType: "constructor";
   className: "ReplyKeyboardHide";
   static fromReader(reader: Reader): ReplyKeyboardHide;
-    // flags: Api.Typeunknown;
     selective?: boolean;
   }
   export class ReplyKeyboardForceReply extends VirtualClass<{
-    // flags: Api.Typeunknown;
     singleUse?: boolean;
     selective?: boolean;
     placeholder?: string;
@@ -8441,13 +8068,11 @@ export namespace Api {
   classType: "constructor";
   className: "ReplyKeyboardForceReply";
   static fromReader(reader: Reader): ReplyKeyboardForceReply;
-    // flags: Api.Typeunknown;
     singleUse?: boolean;
     selective?: boolean;
     placeholder?: string;
   }
   export class ReplyKeyboardMarkup extends VirtualClass<{
-    // flags: Api.Typeunknown;
     resize?: boolean;
     singleUse?: boolean;
     selective?: boolean;
@@ -8461,7 +8086,6 @@ export namespace Api {
   classType: "constructor";
   className: "ReplyKeyboardMarkup";
   static fromReader(reader: Reader): ReplyKeyboardMarkup;
-    // flags: Api.Typeunknown;
     resize?: boolean;
     singleUse?: boolean;
     selective?: boolean;
@@ -8471,7 +8095,6 @@ export namespace Api {
     placeholder?: string;
   }
   export class ReplyInlineMarkup extends VirtualClass<{
-    // flags: Api.Typeunknown;
     forceReply?: boolean;
     rows: Api.TypeKeyboardInlineButtonRow[];
   }> {
@@ -8480,7 +8103,6 @@ export namespace Api {
   classType: "constructor";
   className: "ReplyInlineMarkup";
   static fromReader(reader: Reader): ReplyInlineMarkup;
-    // flags: Api.Typeunknown;
     forceReply?: boolean;
     rows: Api.TypeKeyboardInlineButtonRow[];
   }
@@ -8735,7 +8357,6 @@ export namespace Api {
     documentId: long;
   }
   export class MessageEntityBlockquote extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collapsed?: boolean;
     offset: int;
     length: int;
@@ -8745,13 +8366,11 @@ export namespace Api {
   classType: "constructor";
   className: "MessageEntityBlockquote";
   static fromReader(reader: Reader): MessageEntityBlockquote;
-    // flags: Api.Typeunknown;
     collapsed?: boolean;
     offset: int;
     length: int;
   }
   export class MessageEntityFormattedDate extends VirtualClass<{
-    // flags: Api.Typeunknown;
     relative?: boolean;
     shortTime?: boolean;
     longTime?: boolean;
@@ -8767,7 +8386,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageEntityFormattedDate";
   static fromReader(reader: Reader): MessageEntityFormattedDate;
-    // flags: Api.Typeunknown;
     relative?: boolean;
     shortTime?: boolean;
     longTime?: boolean;
@@ -8881,7 +8499,6 @@ export namespace Api {
   static fromReader(reader: Reader): ChannelMessagesFilterEmpty;
 }
   export class ChannelMessagesFilter extends VirtualClass<{
-    // flags: Api.Typeunknown;
     excludeNewMessages?: boolean;
     ranges: Api.TypeMessageRange[];
   }> {
@@ -8890,12 +8507,10 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelMessagesFilter";
   static fromReader(reader: Reader): ChannelMessagesFilter;
-    // flags: Api.Typeunknown;
     excludeNewMessages?: boolean;
     ranges: Api.TypeMessageRange[];
   }
   export class ChannelParticipant extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     date: int;
     subscriptionUntilDate?: int;
@@ -8906,14 +8521,12 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelParticipant";
   static fromReader(reader: Reader): ChannelParticipant;
-    // flags: Api.Typeunknown;
     userId: long;
     date: int;
     subscriptionUntilDate?: int;
     rank?: string;
   }
   export class ChannelParticipantSelf extends VirtualClass<{
-    // flags: Api.Typeunknown;
     viaRequest?: boolean;
     userId: long;
     inviterId: long;
@@ -8926,7 +8539,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelParticipantSelf";
   static fromReader(reader: Reader): ChannelParticipantSelf;
-    // flags: Api.Typeunknown;
     viaRequest?: boolean;
     userId: long;
     inviterId: long;
@@ -8935,7 +8547,6 @@ export namespace Api {
     rank?: string;
   }
   export class ChannelParticipantCreator extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     adminRights: Api.TypeChatAdminRights;
     rank?: string;
@@ -8945,13 +8556,11 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelParticipantCreator";
   static fromReader(reader: Reader): ChannelParticipantCreator;
-    // flags: Api.Typeunknown;
     userId: long;
     adminRights: Api.TypeChatAdminRights;
     rank?: string;
   }
   export class ChannelParticipantAdmin extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canEdit?: boolean;
     self?: boolean;
     userId: long;
@@ -8966,7 +8575,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelParticipantAdmin";
   static fromReader(reader: Reader): ChannelParticipantAdmin;
-    // flags: Api.Typeunknown;
     canEdit?: boolean;
     self?: boolean;
     userId: long;
@@ -8977,7 +8585,6 @@ export namespace Api {
     rank?: string;
   }
   export class ChannelParticipantBanned extends VirtualClass<{
-    // flags: Api.Typeunknown;
     left?: boolean;
     peer: Api.TypePeer;
     kickedBy: long;
@@ -8990,7 +8597,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelParticipantBanned";
   static fromReader(reader: Reader): ChannelParticipantBanned;
-    // flags: Api.Typeunknown;
     left?: boolean;
     peer: Api.TypePeer;
     kickedBy: long;
@@ -9070,7 +8676,6 @@ export namespace Api {
     q: string;
   }
   export class ChannelParticipantsMentions extends VirtualClass<{
-    // flags: Api.Typeunknown;
     q?: string;
     topMsgId?: int;
   }> {
@@ -9079,12 +8684,10 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelParticipantsMentions";
   static fromReader(reader: Reader): ChannelParticipantsMentions;
-    // flags: Api.Typeunknown;
     q?: string;
     topMsgId?: int;
   }
   export class InputBotInlineMessageMediaAuto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     message: string;
     entities?: Api.TypeMessageEntity[];
@@ -9095,14 +8698,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageMediaAuto";
   static fromReader(reader: Reader): InputBotInlineMessageMediaAuto;
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     message: string;
     entities?: Api.TypeMessageEntity[];
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageText extends VirtualClass<{
-    // flags: Api.Typeunknown;
     noWebpage?: boolean;
     invertMedia?: boolean;
     message: string;
@@ -9114,7 +8715,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageText";
   static fromReader(reader: Reader): InputBotInlineMessageText;
-    // flags: Api.Typeunknown;
     noWebpage?: boolean;
     invertMedia?: boolean;
     message: string;
@@ -9122,7 +8722,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageMediaGeo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     geoPoint: Api.TypeInputGeoPoint;
     heading?: int;
     period?: int;
@@ -9134,7 +8733,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageMediaGeo";
   static fromReader(reader: Reader): InputBotInlineMessageMediaGeo;
-    // flags: Api.Typeunknown;
     geoPoint: Api.TypeInputGeoPoint;
     heading?: int;
     period?: int;
@@ -9142,7 +8740,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageMediaVenue extends VirtualClass<{
-    // flags: Api.Typeunknown;
     geoPoint: Api.TypeInputGeoPoint;
     title: string;
     address: string;
@@ -9156,7 +8753,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageMediaVenue";
   static fromReader(reader: Reader): InputBotInlineMessageMediaVenue;
-    // flags: Api.Typeunknown;
     geoPoint: Api.TypeInputGeoPoint;
     title: string;
     address: string;
@@ -9166,7 +8762,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageMediaContact extends VirtualClass<{
-    // flags: Api.Typeunknown;
     phoneNumber: string;
     firstName: string;
     lastName: string;
@@ -9178,7 +8773,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageMediaContact";
   static fromReader(reader: Reader): InputBotInlineMessageMediaContact;
-    // flags: Api.Typeunknown;
     phoneNumber: string;
     firstName: string;
     lastName: string;
@@ -9186,7 +8780,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageGame extends VirtualClass<{
-    // flags: Api.Typeunknown;
     replyMarkup?: Api.TypeReplyMarkup;
   }> {
   CONSTRUCTOR_ID: 1262639204;
@@ -9194,11 +8787,9 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageGame";
   static fromReader(reader: Reader): InputBotInlineMessageGame;
-    // flags: Api.Typeunknown;
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageMediaInvoice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     photo?: Api.TypeInputWebDocument;
@@ -9213,7 +8804,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageMediaInvoice";
   static fromReader(reader: Reader): InputBotInlineMessageMediaInvoice;
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     photo?: Api.TypeInputWebDocument;
@@ -9224,7 +8814,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageMediaWebPage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
@@ -9239,7 +8828,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageMediaWebPage";
   static fromReader(reader: Reader): InputBotInlineMessageMediaWebPage;
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
@@ -9250,7 +8838,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class InputBotInlineMessageRichMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     replyMarkup?: Api.TypeReplyMarkup;
     richMessage: Api.TypeInputRichMessage;
   }> {
@@ -9259,12 +8846,10 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageRichMessage";
   static fromReader(reader: Reader): InputBotInlineMessageRichMessage;
-    // flags: Api.Typeunknown;
     replyMarkup?: Api.TypeReplyMarkup;
     richMessage: Api.TypeInputRichMessage;
   }
   export class InputBotInlineMessageWidget extends VirtualClass<{
-    // flags: Api.Typeunknown;
     allowQueries?: boolean;
     sharedWidget?: boolean;
     invertMedia?: boolean;
@@ -9282,7 +8867,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageWidget";
   static fromReader(reader: Reader): InputBotInlineMessageWidget;
-    // flags: Api.Typeunknown;
     allowQueries?: boolean;
     sharedWidget?: boolean;
     invertMedia?: boolean;
@@ -9296,7 +8880,6 @@ export namespace Api {
     entities?: Api.TypeMessageEntity[];
   }
   export class InputBotInlineMessageWidgetId extends VirtualClass<{
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     widgetId: long;
     chatData?: string;
@@ -9309,7 +8892,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineMessageWidgetId";
   static fromReader(reader: Reader): InputBotInlineMessageWidgetId;
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     widgetId: long;
     chatData?: string;
@@ -9318,7 +8900,6 @@ export namespace Api {
     entities?: Api.TypeMessageEntity[];
   }
   export class InputBotInlineResult extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     title?: string;
@@ -9333,7 +8914,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineResult";
   static fromReader(reader: Reader): InputBotInlineResult;
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     title?: string;
@@ -9360,7 +8940,6 @@ export namespace Api {
     sendMessage: Api.TypeInputBotInlineMessage;
   }
   export class InputBotInlineResultDocument extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     title?: string;
@@ -9373,7 +8952,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBotInlineResultDocument";
   static fromReader(reader: Reader): InputBotInlineResultDocument;
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     title?: string;
@@ -9396,7 +8974,6 @@ export namespace Api {
     sendMessage: Api.TypeInputBotInlineMessage;
   }
   export class BotInlineMessageMediaAuto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     message: string;
     entities?: Api.TypeMessageEntity[];
@@ -9407,14 +8984,12 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageMediaAuto";
   static fromReader(reader: Reader): BotInlineMessageMediaAuto;
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     message: string;
     entities?: Api.TypeMessageEntity[];
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageText extends VirtualClass<{
-    // flags: Api.Typeunknown;
     noWebpage?: boolean;
     invertMedia?: boolean;
     message: string;
@@ -9426,7 +9001,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageText";
   static fromReader(reader: Reader): BotInlineMessageText;
-    // flags: Api.Typeunknown;
     noWebpage?: boolean;
     invertMedia?: boolean;
     message: string;
@@ -9434,7 +9008,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageMediaGeo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     geo: Api.TypeGeoPoint;
     heading?: int;
     period?: int;
@@ -9446,7 +9019,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageMediaGeo";
   static fromReader(reader: Reader): BotInlineMessageMediaGeo;
-    // flags: Api.Typeunknown;
     geo: Api.TypeGeoPoint;
     heading?: int;
     period?: int;
@@ -9454,7 +9026,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageMediaVenue extends VirtualClass<{
-    // flags: Api.Typeunknown;
     geo: Api.TypeGeoPoint;
     title: string;
     address: string;
@@ -9468,7 +9039,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageMediaVenue";
   static fromReader(reader: Reader): BotInlineMessageMediaVenue;
-    // flags: Api.Typeunknown;
     geo: Api.TypeGeoPoint;
     title: string;
     address: string;
@@ -9478,7 +9048,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageMediaContact extends VirtualClass<{
-    // flags: Api.Typeunknown;
     phoneNumber: string;
     firstName: string;
     lastName: string;
@@ -9490,7 +9059,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageMediaContact";
   static fromReader(reader: Reader): BotInlineMessageMediaContact;
-    // flags: Api.Typeunknown;
     phoneNumber: string;
     firstName: string;
     lastName: string;
@@ -9498,7 +9066,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageMediaInvoice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     shippingAddressRequested?: boolean;
     test?: boolean;
     title: string;
@@ -9513,7 +9080,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageMediaInvoice";
   static fromReader(reader: Reader): BotInlineMessageMediaInvoice;
-    // flags: Api.Typeunknown;
     shippingAddressRequested?: boolean;
     test?: boolean;
     title: string;
@@ -9524,7 +9090,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageMediaWebPage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
@@ -9540,7 +9105,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageMediaWebPage";
   static fromReader(reader: Reader): BotInlineMessageMediaWebPage;
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     forceLargeMedia?: boolean;
     forceSmallMedia?: boolean;
@@ -9552,7 +9116,6 @@ export namespace Api {
     replyMarkup?: Api.TypeReplyMarkup;
   }
   export class BotInlineMessageRichMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     replyMarkup?: Api.TypeReplyMarkup;
     richMessage: Api.TypeRichMessage;
   }> {
@@ -9561,12 +9124,10 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageRichMessage";
   static fromReader(reader: Reader): BotInlineMessageRichMessage;
-    // flags: Api.Typeunknown;
     replyMarkup?: Api.TypeReplyMarkup;
     richMessage: Api.TypeRichMessage;
   }
   export class BotInlineMessageWidget extends VirtualClass<{
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     width: int;
     height: int;
@@ -9584,7 +9145,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMessageWidget";
   static fromReader(reader: Reader): BotInlineMessageWidget;
-    // flags: Api.Typeunknown;
     invertMedia?: boolean;
     width: int;
     height: int;
@@ -9598,7 +9158,6 @@ export namespace Api {
     entities?: Api.TypeMessageEntity[];
   }
   export class BotInlineResult extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     title?: string;
@@ -9613,7 +9172,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineResult";
   static fromReader(reader: Reader): BotInlineResult;
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     title?: string;
@@ -9624,7 +9182,6 @@ export namespace Api {
     sendMessage: Api.TypeBotInlineMessage;
   }
   export class BotInlineMediaResult extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     photo?: Api.TypePhoto;
@@ -9638,7 +9195,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotInlineMediaResult";
   static fromReader(reader: Reader): BotInlineMediaResult;
-    // flags: Api.Typeunknown;
     id: string;
     type: string;
     photo?: Api.TypePhoto;
@@ -9660,7 +9216,6 @@ export namespace Api {
     html: string;
   }
   export class MessageFwdHeader extends VirtualClass<{
-    // flags: Api.Typeunknown;
     imported?: boolean;
     savedOut?: boolean;
     fromId?: Api.TypePeer;
@@ -9680,7 +9235,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageFwdHeader";
   static fromReader(reader: Reader): MessageFwdHeader;
-    // flags: Api.Typeunknown;
     imported?: boolean;
     savedOut?: boolean;
     fromId?: Api.TypePeer;
@@ -9834,7 +9388,6 @@ export namespace Api {
     peers: Api.TypeTopPeer[];
   }
   export class DraftMessageEmpty extends VirtualClass<{
-    // flags: Api.Typeunknown;
     date?: int;
     aiStyle?: Api.TypeInputAiComposeStyle;
   }> {
@@ -9843,12 +9396,10 @@ export namespace Api {
   classType: "constructor";
   className: "DraftMessageEmpty";
   static fromReader(reader: Reader): DraftMessageEmpty;
-    // flags: Api.Typeunknown;
     date?: int;
     aiStyle?: Api.TypeInputAiComposeStyle;
   }
   export class DraftMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     noWebpage?: boolean;
     invertMedia?: boolean;
     replyTo?: Api.TypeInputReplyTo;
@@ -9866,7 +9417,6 @@ export namespace Api {
   classType: "constructor";
   className: "DraftMessage";
   static fromReader(reader: Reader): DraftMessage;
-    // flags: Api.Typeunknown;
     noWebpage?: boolean;
     invertMedia?: boolean;
     replyTo?: Api.TypeInputReplyTo;
@@ -9966,7 +9516,6 @@ export namespace Api {
     id: Api.TypeInputDocument;
   }
   export class Game extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     accessHash: long;
     shortName: string;
@@ -9980,7 +9529,6 @@ export namespace Api {
   classType: "constructor";
   className: "Game";
   static fromReader(reader: Reader): Game;
-    // flags: Api.Typeunknown;
     id: long;
     accessHash: long;
     shortName: string;
@@ -10323,7 +9871,6 @@ export namespace Api {
     userId: long;
   }
   export class TextDate extends VirtualClass<{
-    // flags: Api.Typeunknown;
     relative?: boolean;
     shortTime?: boolean;
     longTime?: boolean;
@@ -10338,7 +9885,6 @@ export namespace Api {
   classType: "constructor";
   className: "TextDate";
   static fromReader(reader: Reader): TextDate;
-    // flags: Api.Typeunknown;
     relative?: boolean;
     shortTime?: boolean;
     longTime?: boolean;
@@ -10361,7 +9907,6 @@ export namespace Api {
     oldText: Api.TypeRichText;
   }
   export class TextButton extends VirtualClass<{
-    // flags: Api.Typeunknown;
     text: Api.TypeRichText;
     type: Api.TypeInlineButtonType;
     style?: Api.TypeRichButtonStyle;
@@ -10371,7 +9916,6 @@ export namespace Api {
   classType: "constructor";
   className: "TextButton";
   static fromReader(reader: Reader): TextButton;
-    // flags: Api.Typeunknown;
     text: Api.TypeRichText;
     type: Api.TypeInlineButtonType;
     style?: Api.TypeRichButtonStyle;
@@ -10505,7 +10049,6 @@ export namespace Api {
     items: Api.TypePageListItem[];
   }
   export class PageBlockBlockquote extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collapsed?: boolean;
     text: Api.TypeRichText;
     caption: Api.TypeRichText;
@@ -10515,7 +10058,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockBlockquote";
   static fromReader(reader: Reader): PageBlockBlockquote;
-    // flags: Api.Typeunknown;
     collapsed?: boolean;
     text: Api.TypeRichText;
     caption: Api.TypeRichText;
@@ -10533,7 +10075,6 @@ export namespace Api {
     caption: Api.TypeRichText;
   }
   export class PageBlockPhoto extends VirtualClass<{
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     photoId: long;
     caption: Api.TypePageCaption;
@@ -10545,7 +10086,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockPhoto";
   static fromReader(reader: Reader): PageBlockPhoto;
-    // flags: Api.Typeunknown;
     spoiler?: boolean;
     photoId: long;
     caption: Api.TypePageCaption;
@@ -10553,7 +10093,6 @@ export namespace Api {
     webpageId?: long;
   }
   export class PageBlockVideo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     autoplay?: boolean;
     loop?: boolean;
     spoiler?: boolean;
@@ -10565,7 +10104,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockVideo";
   static fromReader(reader: Reader): PageBlockVideo;
-    // flags: Api.Typeunknown;
     autoplay?: boolean;
     loop?: boolean;
     spoiler?: boolean;
@@ -10583,7 +10121,6 @@ export namespace Api {
     cover: Api.TypePageBlock;
   }
   export class PageBlockEmbed extends VirtualClass<{
-    // flags: Api.Typeunknown;
     fullWidth?: boolean;
     allowScrolling?: boolean;
     url?: string;
@@ -10598,7 +10135,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockEmbed";
   static fromReader(reader: Reader): PageBlockEmbed;
-    // flags: Api.Typeunknown;
     fullWidth?: boolean;
     allowScrolling?: boolean;
     url?: string;
@@ -10687,7 +10223,6 @@ export namespace Api {
     text: Api.TypeRichText;
   }
   export class PageBlockTable extends VirtualClass<{
-    // flags: Api.Typeunknown;
     bordered?: boolean;
     striped?: boolean;
     compact?: boolean;
@@ -10699,7 +10234,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockTable";
   static fromReader(reader: Reader): PageBlockTable;
-    // flags: Api.Typeunknown;
     bordered?: boolean;
     striped?: boolean;
     compact?: boolean;
@@ -10707,7 +10241,6 @@ export namespace Api {
     rows: Api.TypePageTableRow[];
   }
   export class PageBlockOrderedList extends VirtualClass<{
-    // flags: Api.Typeunknown;
     reversed?: boolean;
     items: Api.TypePageListOrderedItem[];
     start?: int;
@@ -10718,14 +10251,12 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockOrderedList";
   static fromReader(reader: Reader): PageBlockOrderedList;
-    // flags: Api.Typeunknown;
     reversed?: boolean;
     items: Api.TypePageListOrderedItem[];
     start?: int;
     type?: string;
   }
   export class PageBlockDetails extends VirtualClass<{
-    // flags: Api.Typeunknown;
     open?: boolean;
     blocks: Api.TypePageBlock[];
     title: Api.TypeRichText;
@@ -10735,7 +10266,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockDetails";
   static fromReader(reader: Reader): PageBlockDetails;
-    // flags: Api.Typeunknown;
     open?: boolean;
     blocks: Api.TypePageBlock[];
     title: Api.TypeRichText;
@@ -10869,7 +10399,6 @@ export namespace Api {
     caption: Api.TypePageCaption;
   }
   export class PageBlockBlockquoteBlocks extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collapsed?: boolean;
     blocks: Api.TypePageBlock[];
     caption: Api.TypeRichText;
@@ -10879,13 +10408,11 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockBlockquoteBlocks";
   static fromReader(reader: Reader): PageBlockBlockquoteBlocks;
-    // flags: Api.Typeunknown;
     collapsed?: boolean;
     blocks: Api.TypePageBlock[];
     caption: Api.TypeRichText;
   }
   export class PageBlockButtonRow extends VirtualClass<{
-    // flags: Api.Typeunknown;
     alignLeft?: boolean;
     alignCenter?: boolean;
     alignRight?: boolean;
@@ -10896,7 +10423,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageBlockButtonRow";
   static fromReader(reader: Reader): PageBlockButtonRow;
-    // flags: Api.Typeunknown;
     alignLeft?: boolean;
     alignCenter?: boolean;
     alignRight?: boolean;
@@ -10975,7 +10501,6 @@ export namespace Api {
     amount: long;
   }
   export class Invoice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     test?: boolean;
     nameRequested?: boolean;
     phoneRequested?: boolean;
@@ -10997,7 +10522,6 @@ export namespace Api {
   classType: "constructor";
   className: "Invoice";
   static fromReader(reader: Reader): Invoice;
-    // flags: Api.Typeunknown;
     test?: boolean;
     nameRequested?: boolean;
     phoneRequested?: boolean;
@@ -11047,7 +10571,6 @@ export namespace Api {
     postCode: string;
   }
   export class PaymentRequestedInfo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     name?: string;
     phone?: string;
     email?: string;
@@ -11058,7 +10581,6 @@ export namespace Api {
   classType: "constructor";
   className: "PaymentRequestedInfo";
   static fromReader(reader: Reader): PaymentRequestedInfo;
-    // flags: Api.Typeunknown;
     name?: string;
     phone?: string;
     email?: string;
@@ -11159,7 +10681,6 @@ export namespace Api {
     scale: int;
   }
   export class InputWebFileAudioAlbumThumbLocation extends VirtualClass<{
-    // flags: Api.Typeunknown;
     small?: boolean;
     document?: Api.TypeInputDocument;
     title?: string;
@@ -11170,7 +10691,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputWebFileAudioAlbumThumbLocation";
   static fromReader(reader: Reader): InputWebFileAudioAlbumThumbLocation;
-    // flags: Api.Typeunknown;
     small?: boolean;
     document?: Api.TypeInputDocument;
     title?: string;
@@ -11189,7 +10709,6 @@ export namespace Api {
     tmpPassword: bytes;
   }
   export class InputPaymentCredentials extends VirtualClass<{
-    // flags: Api.Typeunknown;
     save?: boolean;
     data: Api.TypeDataJSON;
   }> {
@@ -11198,7 +10717,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputPaymentCredentials";
   static fromReader(reader: Reader): InputPaymentCredentials;
-    // flags: Api.Typeunknown;
     save?: boolean;
     data: Api.TypeDataJSON;
   }
@@ -11237,7 +10755,6 @@ export namespace Api {
     prices: Api.TypeLabeledPrice[];
   }
   export class InputStickerSetItem extends VirtualClass<{
-    // flags: Api.Typeunknown;
     document: Api.TypeInputDocument;
     emoji: string;
     maskCoords?: Api.TypeMaskCoords;
@@ -11248,7 +10765,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStickerSetItem";
   static fromReader(reader: Reader): InputStickerSetItem;
-    // flags: Api.Typeunknown;
     document: Api.TypeInputDocument;
     emoji: string;
     maskCoords?: Api.TypeMaskCoords;
@@ -11277,7 +10793,6 @@ export namespace Api {
     id: long;
   }
   export class PhoneCallWaiting extends VirtualClass<{
-    // flags: Api.Typeunknown;
     video?: boolean;
     id: long;
     accessHash: long;
@@ -11292,7 +10807,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneCallWaiting";
   static fromReader(reader: Reader): PhoneCallWaiting;
-    // flags: Api.Typeunknown;
     video?: boolean;
     id: long;
     accessHash: long;
@@ -11303,7 +10817,6 @@ export namespace Api {
     receiveDate?: int;
   }
   export class PhoneCallRequested extends VirtualClass<{
-    // flags: Api.Typeunknown;
     video?: boolean;
     id: long;
     accessHash: long;
@@ -11318,7 +10831,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneCallRequested";
   static fromReader(reader: Reader): PhoneCallRequested;
-    // flags: Api.Typeunknown;
     video?: boolean;
     id: long;
     accessHash: long;
@@ -11329,7 +10841,6 @@ export namespace Api {
     protocol: Api.TypePhoneCallProtocol;
   }
   export class PhoneCallAccepted extends VirtualClass<{
-    // flags: Api.Typeunknown;
     video?: boolean;
     id: long;
     accessHash: long;
@@ -11344,7 +10855,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneCallAccepted";
   static fromReader(reader: Reader): PhoneCallAccepted;
-    // flags: Api.Typeunknown;
     video?: boolean;
     id: long;
     accessHash: long;
@@ -11355,7 +10865,6 @@ export namespace Api {
     protocol: Api.TypePhoneCallProtocol;
   }
   export class PhoneCall extends VirtualClass<{
-    // flags: Api.Typeunknown;
     p2pAllowed?: boolean;
     video?: boolean;
     conferenceSupported?: boolean;
@@ -11376,7 +10885,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneCall";
   static fromReader(reader: Reader): PhoneCall;
-    // flags: Api.Typeunknown;
     p2pAllowed?: boolean;
     video?: boolean;
     conferenceSupported?: boolean;
@@ -11393,7 +10901,6 @@ export namespace Api {
     customParameters?: Api.TypeDataJSON;
   }
   export class PhoneCallDiscarded extends VirtualClass<{
-    // flags: Api.Typeunknown;
     needRating?: boolean;
     needDebug?: boolean;
     video?: boolean;
@@ -11406,7 +10913,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneCallDiscarded";
   static fromReader(reader: Reader): PhoneCallDiscarded;
-    // flags: Api.Typeunknown;
     needRating?: boolean;
     needDebug?: boolean;
     video?: boolean;
@@ -11415,7 +10921,6 @@ export namespace Api {
     duration?: int;
   }
   export class PhoneConnection extends VirtualClass<{
-    // flags: Api.Typeunknown;
     tcp?: boolean;
     id: long;
     ip: string;
@@ -11428,7 +10933,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneConnection";
   static fromReader(reader: Reader): PhoneConnection;
-    // flags: Api.Typeunknown;
     tcp?: boolean;
     id: long;
     ip: string;
@@ -11437,7 +10941,6 @@ export namespace Api {
     peerTag: bytes;
   }
   export class PhoneConnectionWebrtc extends VirtualClass<{
-    // flags: Api.Typeunknown;
     turn?: boolean;
     stun?: boolean;
     id: long;
@@ -11452,7 +10955,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneConnectionWebrtc";
   static fromReader(reader: Reader): PhoneConnectionWebrtc;
-    // flags: Api.Typeunknown;
     turn?: boolean;
     stun?: boolean;
     id: long;
@@ -11463,7 +10965,6 @@ export namespace Api {
     password: string;
   }
   export class PhoneCallProtocol extends VirtualClass<{
-    // flags: Api.Typeunknown;
     udpP2p?: boolean;
     udpReflector?: boolean;
     minLayer: int;
@@ -11475,7 +10976,6 @@ export namespace Api {
   classType: "constructor";
   className: "PhoneCallProtocol";
   static fromReader(reader: Reader): PhoneCallProtocol;
-    // flags: Api.Typeunknown;
     udpP2p?: boolean;
     udpReflector?: boolean;
     minLayer: int;
@@ -11517,7 +11017,6 @@ export namespace Api {
     value: string;
   }
   export class LangPackStringPluralized extends VirtualClass<{
-    // flags: Api.Typeunknown;
     key: string;
     zeroValue?: string;
     oneValue?: string;
@@ -11531,7 +11030,6 @@ export namespace Api {
   classType: "constructor";
   className: "LangPackStringPluralized";
   static fromReader(reader: Reader): LangPackStringPluralized;
-    // flags: Api.Typeunknown;
     key: string;
     zeroValue?: string;
     oneValue?: string;
@@ -11567,7 +11065,6 @@ export namespace Api {
     strings: Api.TypeLangPackString[];
   }
   export class LangPackLanguage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     official?: boolean;
     rtl?: boolean;
     beta?: boolean;
@@ -11585,7 +11082,6 @@ export namespace Api {
   classType: "constructor";
   className: "LangPackLanguage";
   static fromReader(reader: Reader): LangPackLanguage;
-    // flags: Api.Typeunknown;
     official?: boolean;
     rtl?: boolean;
     beta?: boolean;
@@ -11877,7 +11373,6 @@ export namespace Api {
     joinMuted: Bool;
   }
   export class ChannelAdminLogEventActionParticipantJoinByInvite extends VirtualClass<{
-    // flags: Api.Typeunknown;
     viaChatlist?: boolean;
     invite: Api.TypeExportedChatInvite;
   }> {
@@ -11886,7 +11381,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelAdminLogEventActionParticipantJoinByInvite";
   static fromReader(reader: Reader): ChannelAdminLogEventActionParticipantJoinByInvite;
-    // flags: Api.Typeunknown;
     viaChatlist?: boolean;
     invite: Api.TypeExportedChatInvite;
   }
@@ -12043,7 +11537,6 @@ export namespace Api {
     topic: Api.TypeForumTopic;
   }
   export class ChannelAdminLogEventActionPinTopic extends VirtualClass<{
-    // flags: Api.Typeunknown;
     prevTopic?: Api.TypeForumTopic;
     newTopic?: Api.TypeForumTopic;
   }> {
@@ -12052,7 +11545,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelAdminLogEventActionPinTopic";
   static fromReader(reader: Reader): ChannelAdminLogEventActionPinTopic;
-    // flags: Api.Typeunknown;
     prevTopic?: Api.TypeForumTopic;
     newTopic?: Api.TypeForumTopic;
   }
@@ -12189,7 +11681,6 @@ export namespace Api {
     action: Api.TypeChannelAdminLogEventAction;
   }
   export class ChannelAdminLogEventsFilter extends VirtualClass<{
-    // flags: Api.Typeunknown;
     join?: boolean;
     leave?: boolean;
     invite?: boolean;
@@ -12216,7 +11707,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChannelAdminLogEventsFilter";
   static fromReader(reader: Reader): ChannelAdminLogEventsFilter;
-    // flags: Api.Typeunknown;
     join?: boolean;
     leave?: boolean;
     invite?: boolean;
@@ -12309,7 +11799,6 @@ export namespace Api {
     set: Api.TypeStickerSetCovered;
   }
   export class InputSingleMedia extends VirtualClass<{
-    // flags: Api.Typeunknown;
     media: Api.TypeInputMedia;
     randomId?: long;
     message: string;
@@ -12320,7 +11809,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputSingleMedia";
   static fromReader(reader: Reader): InputSingleMedia;
-    // flags: Api.Typeunknown;
     media: Api.TypeInputMedia;
     randomId?: long;
     message: string;
@@ -12662,7 +12150,6 @@ export namespace Api {
   static fromReader(reader: Reader): SecureValueTypeEmail;
 }
   export class SecureValue extends VirtualClass<{
-    // flags: Api.Typeunknown;
     type: Api.TypeSecureValueType;
     data?: Api.TypeSecureData;
     frontSide?: Api.TypeSecureFile;
@@ -12678,7 +12165,6 @@ export namespace Api {
   classType: "constructor";
   className: "SecureValue";
   static fromReader(reader: Reader): SecureValue;
-    // flags: Api.Typeunknown;
     type: Api.TypeSecureValueType;
     data?: Api.TypeSecureData;
     frontSide?: Api.TypeSecureFile;
@@ -12690,7 +12176,6 @@ export namespace Api {
     hash: bytes;
   }
   export class InputSecureValue extends VirtualClass<{
-    // flags: Api.Typeunknown;
     type: Api.TypeSecureValueType;
     data?: Api.TypeSecureData;
     frontSide?: Api.TypeInputSecureFile;
@@ -12705,7 +12190,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputSecureValue";
   static fromReader(reader: Reader): InputSecureValue;
-    // flags: Api.Typeunknown;
     type: Api.TypeSecureValueType;
     data?: Api.TypeSecureData;
     frontSide?: Api.TypeInputSecureFile;
@@ -12971,7 +12455,6 @@ export namespace Api {
     M1: bytes;
   }
   export class SecureRequiredType extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nativeNames?: boolean;
     selfieRequired?: boolean;
     translationRequired?: boolean;
@@ -12982,7 +12465,6 @@ export namespace Api {
   classType: "constructor";
   className: "SecureRequiredType";
   static fromReader(reader: Reader): SecureRequiredType;
-    // flags: Api.Typeunknown;
     nativeNames?: boolean;
     selfieRequired?: boolean;
     translationRequired?: boolean;
@@ -13084,7 +12566,6 @@ export namespace Api {
     value: Api.TypeJSONObjectValue[];
   }
   export class PageTableCell extends VirtualClass<{
-    // flags: Api.Typeunknown;
     header?: boolean;
     alignCenter?: boolean;
     alignRight?: boolean;
@@ -13099,7 +12580,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageTableCell";
   static fromReader(reader: Reader): PageTableCell;
-    // flags: Api.Typeunknown;
     header?: boolean;
     alignCenter?: boolean;
     alignRight?: boolean;
@@ -13132,7 +12612,6 @@ export namespace Api {
     credit: Api.TypeRichText;
   }
   export class PageListItemText extends VirtualClass<{
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     text: Api.TypeRichText;
@@ -13142,13 +12621,11 @@ export namespace Api {
   classType: "constructor";
   className: "PageListItemText";
   static fromReader(reader: Reader): PageListItemText;
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     text: Api.TypeRichText;
   }
   export class PageListItemBlocks extends VirtualClass<{
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     blocks: Api.TypePageBlock[];
@@ -13158,13 +12635,11 @@ export namespace Api {
   classType: "constructor";
   className: "PageListItemBlocks";
   static fromReader(reader: Reader): PageListItemBlocks;
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     blocks: Api.TypePageBlock[];
   }
   export class PageListOrderedItemText extends VirtualClass<{
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     num?: string;
@@ -13177,7 +12652,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageListOrderedItemText";
   static fromReader(reader: Reader): PageListOrderedItemText;
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     num?: string;
@@ -13186,7 +12660,6 @@ export namespace Api {
     type?: string;
   }
   export class PageListOrderedItemBlocks extends VirtualClass<{
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     num?: string;
@@ -13199,7 +12672,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageListOrderedItemBlocks";
   static fromReader(reader: Reader): PageListOrderedItemBlocks;
-    // flags: Api.Typeunknown;
     checkbox?: boolean;
     checked?: boolean;
     num?: string;
@@ -13208,7 +12680,6 @@ export namespace Api {
     type?: string;
   }
   export class PageRelatedArticle extends VirtualClass<{
-    // flags: Api.Typeunknown;
     url: string;
     webpageId: long;
     title?: string;
@@ -13222,7 +12693,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageRelatedArticle";
   static fromReader(reader: Reader): PageRelatedArticle;
-    // flags: Api.Typeunknown;
     url: string;
     webpageId: long;
     title?: string;
@@ -13232,7 +12702,6 @@ export namespace Api {
     publishedDate?: int;
   }
   export class Page extends VirtualClass<{
-    // flags: Api.Typeunknown;
     part?: boolean;
     rtl?: boolean;
     v2?: boolean;
@@ -13247,7 +12716,6 @@ export namespace Api {
   classType: "constructor";
   className: "Page";
   static fromReader(reader: Reader): Page;
-    // flags: Api.Typeunknown;
     part?: boolean;
     rtl?: boolean;
     v2?: boolean;
@@ -13258,7 +12726,6 @@ export namespace Api {
     views?: int;
   }
   export class PollAnswer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     text: Api.TypeTextWithEntities;
     option: bytes;
     media?: Api.TypeMessageMedia;
@@ -13270,7 +12737,6 @@ export namespace Api {
   classType: "constructor";
   className: "PollAnswer";
   static fromReader(reader: Reader): PollAnswer;
-    // flags: Api.Typeunknown;
     text: Api.TypeTextWithEntities;
     option: bytes;
     media?: Api.TypeMessageMedia;
@@ -13278,7 +12744,6 @@ export namespace Api {
     date?: int;
   }
   export class InputPollAnswer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     text: Api.TypeTextWithEntities;
     media?: Api.TypeInputMedia;
   }> {
@@ -13287,13 +12752,11 @@ export namespace Api {
   classType: "constructor";
   className: "InputPollAnswer";
   static fromReader(reader: Reader): InputPollAnswer;
-    // flags: Api.Typeunknown;
     text: Api.TypeTextWithEntities;
     media?: Api.TypeInputMedia;
   }
   export class Poll extends VirtualClass<{
     id: long;
-    // flags: Api.Typeunknown;
     closed?: boolean;
     publicVoters?: boolean;
     multipleChoice?: boolean;
@@ -13317,7 +12780,6 @@ export namespace Api {
   className: "Poll";
   static fromReader(reader: Reader): Poll;
     id: long;
-    // flags: Api.Typeunknown;
     closed?: boolean;
     publicVoters?: boolean;
     multipleChoice?: boolean;
@@ -13336,7 +12798,6 @@ export namespace Api {
     hash: long;
   }
   export class PollAnswerVoters extends VirtualClass<{
-    // flags: Api.Typeunknown;
     chosen?: boolean;
     correct?: boolean;
     option: bytes;
@@ -13348,7 +12809,6 @@ export namespace Api {
   classType: "constructor";
   className: "PollAnswerVoters";
   static fromReader(reader: Reader): PollAnswerVoters;
-    // flags: Api.Typeunknown;
     chosen?: boolean;
     correct?: boolean;
     option: bytes;
@@ -13356,7 +12816,6 @@ export namespace Api {
     recentVoters?: Api.TypePeer[];
   }
   export class PollResults extends VirtualClass<{
-    // flags: Api.Typeunknown;
     min?: boolean;
     hasUnreadVotes?: boolean;
     canViewStats?: boolean;
@@ -13372,7 +12831,6 @@ export namespace Api {
   classType: "constructor";
   className: "PollResults";
   static fromReader(reader: Reader): PollResults;
-    // flags: Api.Typeunknown;
     min?: boolean;
     hasUnreadVotes?: boolean;
     canViewStats?: boolean;
@@ -13404,7 +12862,6 @@ export namespace Api {
     url: string;
   }
   export class ChatAdminRights extends VirtualClass<{
-    // flags: Api.Typeunknown;
     changeInfo?: boolean;
     postMessages?: boolean;
     editMessages?: boolean;
@@ -13430,7 +12887,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatAdminRights";
   static fromReader(reader: Reader): ChatAdminRights;
-    // flags: Api.Typeunknown;
     changeInfo?: boolean;
     postMessages?: boolean;
     editMessages?: boolean;
@@ -13452,7 +12908,6 @@ export namespace Api {
     manageWelcomeMessages?: boolean;
   }
   export class ChatBannedRights extends VirtualClass<{
-    // flags: Api.Typeunknown;
     viewMessages?: boolean;
     sendMessages?: boolean;
     sendMedia?: boolean;
@@ -13483,7 +12938,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatBannedRights";
   static fromReader(reader: Reader): ChatBannedRights;
-    // flags: Api.Typeunknown;
     viewMessages?: boolean;
     sendMessages?: boolean;
     sendMedia?: boolean;
@@ -13542,7 +12996,6 @@ export namespace Api {
     id: long;
   }
   export class CodeSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     allowFlashcall?: boolean;
     currentNumber?: boolean;
     allowAppHash?: boolean;
@@ -13558,7 +13011,6 @@ export namespace Api {
   classType: "constructor";
   className: "CodeSettings";
   static fromReader(reader: Reader): CodeSettings;
-    // flags: Api.Typeunknown;
     allowFlashcall?: boolean;
     currentNumber?: boolean;
     allowAppHash?: boolean;
@@ -13570,7 +13022,6 @@ export namespace Api {
     appSandbox?: Bool;
   }
   export class WallPaperSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     blur?: boolean;
     motion?: boolean;
     backgroundColor?: int;
@@ -13586,7 +13037,6 @@ export namespace Api {
   classType: "constructor";
   className: "WallPaperSettings";
   static fromReader(reader: Reader): WallPaperSettings;
-    // flags: Api.Typeunknown;
     blur?: boolean;
     motion?: boolean;
     backgroundColor?: int;
@@ -13598,7 +13048,6 @@ export namespace Api {
     emoticon?: string;
   }
   export class AutoDownloadSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     disabled?: boolean;
     videoPreloadLarge?: boolean;
     audioPreloadNext?: boolean;
@@ -13616,7 +13065,6 @@ export namespace Api {
   classType: "constructor";
   className: "AutoDownloadSettings";
   static fromReader(reader: Reader): AutoDownloadSettings;
-    // flags: Api.Typeunknown;
     disabled?: boolean;
     videoPreloadLarge?: boolean;
     audioPreloadNext?: boolean;
@@ -13690,7 +13138,6 @@ export namespace Api {
     langCode: string;
   }
   export class Folder extends VirtualClass<{
-    // flags: Api.Typeunknown;
     autofillNewBroadcasts?: boolean;
     autofillPublicGroups?: boolean;
     autofillNewCorrespondents?: boolean;
@@ -13703,7 +13150,6 @@ export namespace Api {
   classType: "constructor";
   className: "Folder";
   static fromReader(reader: Reader): Folder;
-    // flags: Api.Typeunknown;
     autofillNewBroadcasts?: boolean;
     autofillPublicGroups?: boolean;
     autofillNewCorrespondents?: boolean;
@@ -13736,7 +13182,6 @@ export namespace Api {
     folderId: int;
   }
   export class UrlAuthResultRequest extends VirtualClass<{
-    // flags: Api.Typeunknown;
     requestWriteAccess?: boolean;
     requestPhoneNumber?: boolean;
     matchCodesFirst?: boolean;
@@ -13759,7 +13204,6 @@ export namespace Api {
   classType: "constructor";
   className: "UrlAuthResultRequest";
   static fromReader(reader: Reader): UrlAuthResultRequest;
-    // flags: Api.Typeunknown;
     requestWriteAccess?: boolean;
     requestPhoneNumber?: boolean;
     matchCodesFirst?: boolean;
@@ -13778,7 +13222,6 @@ export namespace Api {
     tcClientId?: string;
   }
   export class UrlAuthResultAccepted extends VirtualClass<{
-    // flags: Api.Typeunknown;
     url?: string;
   }> {
   CONSTRUCTOR_ID: 1648005024;
@@ -13786,7 +13229,6 @@ export namespace Api {
   classType: "constructor";
   className: "UrlAuthResultAccepted";
   static fromReader(reader: Reader): UrlAuthResultAccepted;
-    // flags: Api.Typeunknown;
     url?: string;
   }
   export class UrlAuthResultDefault extends VirtualClass<void> {
@@ -13876,7 +13318,6 @@ export namespace Api {
     slug: string;
   }
   export class Theme extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     default?: boolean;
     forChat?: boolean;
@@ -13894,7 +13335,6 @@ export namespace Api {
   classType: "constructor";
   className: "Theme";
   static fromReader(reader: Reader): Theme;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     default?: boolean;
     forChat?: boolean;
@@ -13943,7 +13383,6 @@ export namespace Api {
   static fromReader(reader: Reader): BaseThemeArctic;
 }
   export class InputThemeSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     messageColorsAnimated?: boolean;
     baseTheme: Api.TypeBaseTheme;
     accentColor: int;
@@ -13957,7 +13396,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputThemeSettings";
   static fromReader(reader: Reader): InputThemeSettings;
-    // flags: Api.Typeunknown;
     messageColorsAnimated?: boolean;
     baseTheme: Api.TypeBaseTheme;
     accentColor: int;
@@ -13967,7 +13405,6 @@ export namespace Api {
     wallpaperSettings?: Api.TypeWallPaperSettings;
   }
   export class ThemeSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     messageColorsAnimated?: boolean;
     baseTheme: Api.TypeBaseTheme;
     accentColor: int;
@@ -13980,7 +13417,6 @@ export namespace Api {
   classType: "constructor";
   className: "ThemeSettings";
   static fromReader(reader: Reader): ThemeSettings;
-    // flags: Api.Typeunknown;
     messageColorsAnimated?: boolean;
     baseTheme: Api.TypeBaseTheme;
     accentColor: int;
@@ -13989,7 +13425,6 @@ export namespace Api {
     wallpaper?: Api.TypeWallPaper;
   }
   export class WebPageAttributeTheme extends VirtualClass<{
-    // flags: Api.Typeunknown;
     documents?: Api.TypeDocument[];
     settings?: Api.TypeThemeSettings;
   }> {
@@ -13998,12 +13433,10 @@ export namespace Api {
   classType: "constructor";
   className: "WebPageAttributeTheme";
   static fromReader(reader: Reader): WebPageAttributeTheme;
-    // flags: Api.Typeunknown;
     documents?: Api.TypeDocument[];
     settings?: Api.TypeThemeSettings;
   }
   export class WebPageAttributeStory extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     id: int;
     story?: Api.TypeStoryItem;
@@ -14013,13 +13446,11 @@ export namespace Api {
   classType: "constructor";
   className: "WebPageAttributeStory";
   static fromReader(reader: Reader): WebPageAttributeStory;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     id: int;
     story?: Api.TypeStoryItem;
   }
   export class WebPageAttributeStickerSet extends VirtualClass<{
-    // flags: Api.Typeunknown;
     emojis?: boolean;
     textColor?: boolean;
     stickers: Api.TypeDocument[];
@@ -14029,7 +13460,6 @@ export namespace Api {
   classType: "constructor";
   className: "WebPageAttributeStickerSet";
   static fromReader(reader: Reader): WebPageAttributeStickerSet;
-    // flags: Api.Typeunknown;
     emojis?: boolean;
     textColor?: boolean;
     stickers: Api.TypeDocument[];
@@ -14089,7 +13519,6 @@ export namespace Api {
     name: string;
   }
   export class DialogFilter extends VirtualClass<{
-    // flags: Api.Typeunknown;
     contacts?: boolean;
     nonContacts?: boolean;
     groups?: boolean;
@@ -14112,7 +13541,6 @@ export namespace Api {
   classType: "constructor";
   className: "DialogFilter";
   static fromReader(reader: Reader): DialogFilter;
-    // flags: Api.Typeunknown;
     contacts?: boolean;
     nonContacts?: boolean;
     groups?: boolean;
@@ -14138,7 +13566,6 @@ export namespace Api {
   static fromReader(reader: Reader): DialogFilterDefault;
 }
   export class DialogFilterChatlist extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasMyInvites?: boolean;
     titleNoanimate?: boolean;
     id: int;
@@ -14153,7 +13580,6 @@ export namespace Api {
   classType: "constructor";
   className: "DialogFilterChatlist";
   static fromReader(reader: Reader): DialogFilterChatlist;
-    // flags: Api.Typeunknown;
     hasMyInvites?: boolean;
     titleNoanimate?: boolean;
     id: int;
@@ -14232,7 +13658,6 @@ export namespace Api {
     error: string;
   }
   export class StatsGraph extends VirtualClass<{
-    // flags: Api.Typeunknown;
     json: Api.TypeDataJSON;
     zoomToken?: string;
   }> {
@@ -14241,12 +13666,10 @@ export namespace Api {
   classType: "constructor";
   className: "StatsGraph";
   static fromReader(reader: Reader): StatsGraph;
-    // flags: Api.Typeunknown;
     json: Api.TypeDataJSON;
     zoomToken?: string;
   }
   export class VideoSize extends VirtualClass<{
-    // flags: Api.Typeunknown;
     type: string;
     w: int;
     h: int;
@@ -14258,7 +13681,6 @@ export namespace Api {
   classType: "constructor";
   className: "VideoSize";
   static fromReader(reader: Reader): VideoSize;
-    // flags: Api.Typeunknown;
     type: string;
     w: int;
     h: int;
@@ -14334,7 +13756,6 @@ export namespace Api {
     invitations: int;
   }
   export class GlobalPrivacySettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     archiveAndMuteNewNoncontactPeers?: boolean;
     keepArchivedUnmuted?: boolean;
     keepArchivedFolders?: boolean;
@@ -14349,7 +13770,6 @@ export namespace Api {
   classType: "constructor";
   className: "GlobalPrivacySettings";
   static fromReader(reader: Reader): GlobalPrivacySettings;
-    // flags: Api.Typeunknown;
     archiveAndMuteNewNoncontactPeers?: boolean;
     keepArchivedUnmuted?: boolean;
     keepArchivedFolders?: boolean;
@@ -14360,7 +13780,6 @@ export namespace Api {
     disallowedGifts?: Api.TypeDisallowedGiftsSettings;
   }
   export class MessageViews extends VirtualClass<{
-    // flags: Api.Typeunknown;
     views?: int;
     forwards?: int;
     replies?: Api.TypeMessageReplies;
@@ -14370,13 +13789,11 @@ export namespace Api {
   classType: "constructor";
   className: "MessageViews";
   static fromReader(reader: Reader): MessageViews;
-    // flags: Api.Typeunknown;
     views?: int;
     forwards?: int;
     replies?: Api.TypeMessageReplies;
   }
   export class MessageReplyHeader extends VirtualClass<{
-    // flags: Api.Typeunknown;
     replyToScheduled?: boolean;
     forumTopic?: boolean;
     quote?: boolean;
@@ -14398,7 +13815,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageReplyHeader";
   static fromReader(reader: Reader): MessageReplyHeader;
-    // flags: Api.Typeunknown;
     replyToScheduled?: boolean;
     forumTopic?: boolean;
     quote?: boolean;
@@ -14428,7 +13844,6 @@ export namespace Api {
     storyId: int;
   }
   export class MessageReplies extends VirtualClass<{
-    // flags: Api.Typeunknown;
     comments?: boolean;
     replies: int;
     repliesPts: int;
@@ -14442,7 +13857,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageReplies";
   static fromReader(reader: Reader): MessageReplies;
-    // flags: Api.Typeunknown;
     comments?: boolean;
     replies: int;
     repliesPts: int;
@@ -14478,7 +13892,6 @@ export namespace Api {
     duration: int;
   }
   export class GroupCall extends VirtualClass<{
-    // flags: Api.Typeunknown;
     joinMuted?: boolean;
     canChangeJoinMuted?: boolean;
     joinDateAsc?: boolean;
@@ -14511,7 +13924,6 @@ export namespace Api {
   classType: "constructor";
   className: "GroupCall";
   static fromReader(reader: Reader): GroupCall;
-    // flags: Api.Typeunknown;
     joinMuted?: boolean;
     canChangeJoinMuted?: boolean;
     joinDateAsc?: boolean;
@@ -14572,7 +13984,6 @@ export namespace Api {
     msgId: int;
   }
   export class GroupCallParticipant extends VirtualClass<{
-    // flags: Api.Typeunknown;
     muted?: boolean;
     left?: boolean;
     canSelfUnmute?: boolean;
@@ -14599,7 +14010,6 @@ export namespace Api {
   classType: "constructor";
   className: "GroupCallParticipant";
   static fromReader(reader: Reader): GroupCallParticipant;
-    // flags: Api.Typeunknown;
     muted?: boolean;
     left?: boolean;
     canSelfUnmute?: boolean;
@@ -14664,7 +14074,6 @@ export namespace Api {
   static fromReader(reader: Reader): InlineQueryPeerTypeBotPM;
 }
   export class ChatInviteImporter extends VirtualClass<{
-    // flags: Api.Typeunknown;
     requested?: boolean;
     viaChatlist?: boolean;
     userId: long;
@@ -14677,7 +14086,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatInviteImporter";
   static fromReader(reader: Reader): ChatInviteImporter;
-    // flags: Api.Typeunknown;
     requested?: boolean;
     viaChatlist?: boolean;
     userId: long;
@@ -14712,7 +14120,6 @@ export namespace Api {
     sources: int[];
   }
   export class GroupCallParticipantVideo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     paused?: boolean;
     endpoint: string;
     sourceGroups: Api.TypeGroupCallParticipantVideoSourceGroup[];
@@ -14723,7 +14130,6 @@ export namespace Api {
   classType: "constructor";
   className: "GroupCallParticipantVideo";
   static fromReader(reader: Reader): GroupCallParticipantVideo;
-    // flags: Api.Typeunknown;
     paused?: boolean;
     endpoint: string;
     sourceGroups: Api.TypeGroupCallParticipantVideoSourceGroup[];
@@ -14812,7 +14218,6 @@ export namespace Api {
     themeSettings: Api.TypeThemeSettings[];
   }
   export class SponsoredMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     recommended?: boolean;
     canReport?: boolean;
     randomId: bytes;
@@ -14834,7 +14239,6 @@ export namespace Api {
   classType: "constructor";
   className: "SponsoredMessage";
   static fromReader(reader: Reader): SponsoredMessage;
-    // flags: Api.Typeunknown;
     recommended?: boolean;
     canReport?: boolean;
     randomId: bytes;
@@ -14882,7 +14286,6 @@ export namespace Api {
     offset: int;
   }
   export class ReactionCount extends VirtualClass<{
-    // flags: Api.Typeunknown;
     chosenOrder?: int;
     reaction: Api.TypeReaction;
     count: int;
@@ -14892,13 +14295,11 @@ export namespace Api {
   classType: "constructor";
   className: "ReactionCount";
   static fromReader(reader: Reader): ReactionCount;
-    // flags: Api.Typeunknown;
     chosenOrder?: int;
     reaction: Api.TypeReaction;
     count: int;
   }
   export class MessageReactions extends VirtualClass<{
-    // flags: Api.Typeunknown;
     min?: boolean;
     canSeeList?: boolean;
     reactionsAsTags?: boolean;
@@ -14911,7 +14312,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageReactions";
   static fromReader(reader: Reader): MessageReactions;
-    // flags: Api.Typeunknown;
     min?: boolean;
     canSeeList?: boolean;
     reactionsAsTags?: boolean;
@@ -14920,7 +14320,6 @@ export namespace Api {
     topReactors?: Api.TypeMessageReactor[];
   }
   export class AvailableReaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     inactive?: boolean;
     premium?: boolean;
     reaction: string;
@@ -14938,7 +14337,6 @@ export namespace Api {
   classType: "constructor";
   className: "AvailableReaction";
   static fromReader(reader: Reader): AvailableReaction;
-    // flags: Api.Typeunknown;
     inactive?: boolean;
     premium?: boolean;
     reaction: string;
@@ -14952,7 +14350,6 @@ export namespace Api {
     centerIcon?: Api.TypeDocument;
   }
   export class MessagePeerReaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     big?: boolean;
     unread?: boolean;
     my?: boolean;
@@ -14965,7 +14362,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessagePeerReaction";
   static fromReader(reader: Reader): MessagePeerReaction;
-    // flags: Api.Typeunknown;
     big?: boolean;
     unread?: boolean;
     my?: boolean;
@@ -15000,7 +14396,6 @@ export namespace Api {
     color: int;
   }
   export class AttachMenuBotIcon extends VirtualClass<{
-    // flags: Api.Typeunknown;
     name: string;
     icon: Api.TypeDocument;
     colors?: Api.TypeAttachMenuBotIconColor[];
@@ -15010,13 +14405,11 @@ export namespace Api {
   classType: "constructor";
   className: "AttachMenuBotIcon";
   static fromReader(reader: Reader): AttachMenuBotIcon;
-    // flags: Api.Typeunknown;
     name: string;
     icon: Api.TypeDocument;
     colors?: Api.TypeAttachMenuBotIconColor[];
   }
   export class AttachMenuBot extends VirtualClass<{
-    // flags: Api.Typeunknown;
     inactive?: boolean;
     hasSettings?: boolean;
     requestWriteAccess?: boolean;
@@ -15033,7 +14426,6 @@ export namespace Api {
   classType: "constructor";
   className: "AttachMenuBot";
   static fromReader(reader: Reader): AttachMenuBot;
-    // flags: Api.Typeunknown;
     inactive?: boolean;
     hasSettings?: boolean;
     requestWriteAccess?: boolean;
@@ -15079,7 +14471,6 @@ export namespace Api {
     users: Api.TypeUser[];
   }
   export class WebViewResultUrl extends VirtualClass<{
-    // flags: Api.Typeunknown;
     fullsize?: boolean;
     fullscreen?: boolean;
     sameOrigin?: boolean;
@@ -15091,7 +14482,6 @@ export namespace Api {
   classType: "constructor";
   className: "WebViewResultUrl";
   static fromReader(reader: Reader): WebViewResultUrl;
-    // flags: Api.Typeunknown;
     fullsize?: boolean;
     fullscreen?: boolean;
     sameOrigin?: boolean;
@@ -15099,7 +14489,6 @@ export namespace Api {
     url: string;
   }
   export class WebViewMessageSent extends VirtualClass<{
-    // flags: Api.Typeunknown;
     msgId?: Api.TypeInputBotInlineMessageID;
   }> {
   CONSTRUCTOR_ID: 211046684;
@@ -15107,7 +14496,6 @@ export namespace Api {
   classType: "constructor";
   className: "WebViewMessageSent";
   static fromReader(reader: Reader): WebViewMessageSent;
-    // flags: Api.Typeunknown;
     msgId?: Api.TypeInputBotInlineMessageID;
   }
   export class BotMenuButtonDefault extends VirtualClass<void> {
@@ -15262,7 +14650,6 @@ export namespace Api {
     hash: string;
   }
   export class InputInvoiceStarGift extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hideName?: boolean;
     includeUpgrade?: boolean;
     peer: Api.TypeInputPeer;
@@ -15274,7 +14661,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputInvoiceStarGift";
   static fromReader(reader: Reader): InputInvoiceStarGift;
-    // flags: Api.Typeunknown;
     hideName?: boolean;
     includeUpgrade?: boolean;
     peer: Api.TypeInputPeer;
@@ -15282,7 +14668,6 @@ export namespace Api {
     message?: Api.TypeTextWithEntities;
   }
   export class InputInvoiceStarGiftUpgrade extends VirtualClass<{
-    // flags: Api.Typeunknown;
     keepOriginalDetails?: boolean;
     stargift: Api.TypeInputSavedStarGift;
   }> {
@@ -15291,7 +14676,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputInvoiceStarGiftUpgrade";
   static fromReader(reader: Reader): InputInvoiceStarGiftUpgrade;
-    // flags: Api.Typeunknown;
     keepOriginalDetails?: boolean;
     stargift: Api.TypeInputSavedStarGift;
   }
@@ -15308,7 +14692,6 @@ export namespace Api {
     toId: Api.TypeInputPeer;
   }
   export class InputInvoicePremiumGiftStars extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: Api.TypeInputUser;
     months: int;
     message?: Api.TypeTextWithEntities;
@@ -15318,7 +14701,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputInvoicePremiumGiftStars";
   static fromReader(reader: Reader): InputInvoicePremiumGiftStars;
-    // flags: Api.Typeunknown;
     userId: Api.TypeInputUser;
     months: int;
     message?: Api.TypeTextWithEntities;
@@ -15336,7 +14718,6 @@ export namespace Api {
     stars: long;
   }
   export class InputInvoiceStarGiftResale extends VirtualClass<{
-    // flags: Api.Typeunknown;
     ton?: boolean;
     showName?: boolean;
     slug: string;
@@ -15348,7 +14729,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputInvoiceStarGiftResale";
   static fromReader(reader: Reader): InputInvoiceStarGiftResale;
-    // flags: Api.Typeunknown;
     ton?: boolean;
     showName?: boolean;
     slug: string;
@@ -15388,7 +14768,6 @@ export namespace Api {
     stargift: Api.TypeInputSavedStarGift;
   }
   export class InputInvoiceStarGiftAuctionBid extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hideName?: boolean;
     updateBid?: boolean;
     peer?: Api.TypeInputPeer;
@@ -15401,7 +14780,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputInvoiceStarGiftAuctionBid";
   static fromReader(reader: Reader): InputInvoiceStarGiftAuctionBid;
-    // flags: Api.Typeunknown;
     hideName?: boolean;
     updateBid?: boolean;
     peer?: Api.TypeInputPeer;
@@ -15410,7 +14788,6 @@ export namespace Api {
     message?: Api.TypeTextWithEntities;
   }
   export class InputStorePaymentPremiumSubscription extends VirtualClass<{
-    // flags: Api.Typeunknown;
     restore?: boolean;
     upgrade?: boolean;
   }> {
@@ -15419,7 +14796,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStorePaymentPremiumSubscription";
   static fromReader(reader: Reader): InputStorePaymentPremiumSubscription;
-    // flags: Api.Typeunknown;
     restore?: boolean;
     upgrade?: boolean;
   }
@@ -15438,7 +14814,6 @@ export namespace Api {
     amount: long;
   }
   export class InputStorePaymentPremiumGiftCode extends VirtualClass<{
-    // flags: Api.Typeunknown;
     users: Api.TypeInputUser[];
     boostPeer?: Api.TypeInputPeer;
     currency: string;
@@ -15450,7 +14825,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStorePaymentPremiumGiftCode";
   static fromReader(reader: Reader): InputStorePaymentPremiumGiftCode;
-    // flags: Api.Typeunknown;
     users: Api.TypeInputUser[];
     boostPeer?: Api.TypeInputPeer;
     currency: string;
@@ -15458,7 +14832,6 @@ export namespace Api {
     message?: Api.TypeTextWithEntities;
   }
   export class InputStorePaymentPremiumGiveaway extends VirtualClass<{
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     winnersAreVisible?: boolean;
     boostPeer: Api.TypeInputPeer;
@@ -15475,7 +14848,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStorePaymentPremiumGiveaway";
   static fromReader(reader: Reader): InputStorePaymentPremiumGiveaway;
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     winnersAreVisible?: boolean;
     boostPeer: Api.TypeInputPeer;
@@ -15488,7 +14860,6 @@ export namespace Api {
     amount: long;
   }
   export class InputStorePaymentStarsTopup extends VirtualClass<{
-    // flags: Api.Typeunknown;
     stars: long;
     currency: string;
     amount: long;
@@ -15499,7 +14870,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStorePaymentStarsTopup";
   static fromReader(reader: Reader): InputStorePaymentStarsTopup;
-    // flags: Api.Typeunknown;
     stars: long;
     currency: string;
     amount: long;
@@ -15522,7 +14892,6 @@ export namespace Api {
     amount: long;
   }
   export class InputStorePaymentStarsGiveaway extends VirtualClass<{
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     winnersAreVisible?: boolean;
     stars: long;
@@ -15541,7 +14910,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStorePaymentStarsGiveaway";
   static fromReader(reader: Reader): InputStorePaymentStarsGiveaway;
-    // flags: Api.Typeunknown;
     onlyNewSubscribers?: boolean;
     winnersAreVisible?: boolean;
     stars: long;
@@ -15556,7 +14924,6 @@ export namespace Api {
     users: int;
   }
   export class InputStorePaymentAuthCode extends VirtualClass<{
-    // flags: Api.Typeunknown;
     restore?: boolean;
     phoneNumber: string;
     phoneCodeHash: string;
@@ -15569,7 +14936,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputStorePaymentAuthCode";
   static fromReader(reader: Reader): InputStorePaymentAuthCode;
-    // flags: Api.Typeunknown;
     restore?: boolean;
     phoneNumber: string;
     phoneCodeHash: string;
@@ -15597,7 +14963,6 @@ export namespace Api {
   static fromReader(reader: Reader): EmojiStatusEmpty;
 }
   export class EmojiStatus extends VirtualClass<{
-    // flags: Api.Typeunknown;
     documentId: long;
     until?: int;
   }> {
@@ -15606,12 +14971,10 @@ export namespace Api {
   classType: "constructor";
   className: "EmojiStatus";
   static fromReader(reader: Reader): EmojiStatus;
-    // flags: Api.Typeunknown;
     documentId: long;
     until?: int;
   }
   export class EmojiStatusCollectible extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collectibleId: long;
     documentId: long;
     title: string;
@@ -15628,7 +14991,6 @@ export namespace Api {
   classType: "constructor";
   className: "EmojiStatusCollectible";
   static fromReader(reader: Reader): EmojiStatusCollectible;
-    // flags: Api.Typeunknown;
     collectibleId: long;
     documentId: long;
     title: string;
@@ -15641,7 +15003,6 @@ export namespace Api {
     until?: int;
   }
   export class InputEmojiStatusCollectible extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collectibleId: long;
     until?: int;
   }> {
@@ -15650,7 +15011,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputEmojiStatusCollectible";
   static fromReader(reader: Reader): InputEmojiStatusCollectible;
-    // flags: Api.Typeunknown;
     collectibleId: long;
     until?: int;
   }
@@ -15696,7 +15056,6 @@ export namespace Api {
   static fromReader(reader: Reader): ChatReactionsNone;
 }
   export class ChatReactionsAll extends VirtualClass<{
-    // flags: Api.Typeunknown;
     allowCustom?: boolean;
   }> {
   CONSTRUCTOR_ID: 1385335754;
@@ -15704,7 +15063,6 @@ export namespace Api {
   classType: "constructor";
   className: "ChatReactionsAll";
   static fromReader(reader: Reader): ChatReactionsAll;
-    // flags: Api.Typeunknown;
     allowCustom?: boolean;
   }
   export class ChatReactionsSome extends VirtualClass<{
@@ -15774,7 +15132,6 @@ export namespace Api {
     token: string;
   }
   export class PremiumSubscriptionOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     current?: boolean;
     canPurchaseUpgrade?: boolean;
     transaction?: string;
@@ -15789,7 +15146,6 @@ export namespace Api {
   classType: "constructor";
   className: "PremiumSubscriptionOption";
   static fromReader(reader: Reader): PremiumSubscriptionOption;
-    // flags: Api.Typeunknown;
     current?: boolean;
     canPurchaseUpgrade?: boolean;
     transaction?: string;
@@ -15800,7 +15156,6 @@ export namespace Api {
     storeProduct?: string;
   }
   export class SendAsPeer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     premiumRequired?: boolean;
     peer: Api.TypePeer;
   }> {
@@ -15809,12 +15164,10 @@ export namespace Api {
   classType: "constructor";
   className: "SendAsPeer";
   static fromReader(reader: Reader): SendAsPeer;
-    // flags: Api.Typeunknown;
     premiumRequired?: boolean;
     peer: Api.TypePeer;
   }
   export class MessageExtendedMediaPreview extends VirtualClass<{
-    // flags: Api.Typeunknown;
     w?: int;
     h?: int;
     thumb?: Api.TypePhotoSize;
@@ -15825,7 +15178,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageExtendedMediaPreview";
   static fromReader(reader: Reader): MessageExtendedMediaPreview;
-    // flags: Api.Typeunknown;
     w?: int;
     h?: int;
     thumb?: Api.TypePhotoSize;
@@ -15854,7 +15206,6 @@ export namespace Api {
     keyword: string[];
   }
   export class Username extends VirtualClass<{
-    // flags: Api.Typeunknown;
     editable?: boolean;
     active?: boolean;
     deletable?: boolean;
@@ -15866,7 +15217,6 @@ export namespace Api {
   classType: "constructor";
   className: "Username";
   static fromReader(reader: Reader): Username;
-    // flags: Api.Typeunknown;
     editable?: boolean;
     active?: boolean;
     deletable?: boolean;
@@ -15884,7 +15234,6 @@ export namespace Api {
     id: int;
   }
   export class ForumTopic extends VirtualClass<{
-    // flags: Api.Typeunknown;
     my?: boolean;
     closed?: boolean;
     pinned?: boolean;
@@ -15913,7 +15262,6 @@ export namespace Api {
   classType: "constructor";
   className: "ForumTopic";
   static fromReader(reader: Reader): ForumTopic;
-    // flags: Api.Typeunknown;
     my?: boolean;
     closed?: boolean;
     pinned?: boolean;
@@ -15960,7 +15308,6 @@ export namespace Api {
     expires: int;
   }
   export class RequestPeerTypeUser extends VirtualClass<{
-    // flags: Api.Typeunknown;
     bot?: Bool;
     premium?: Bool;
   }> {
@@ -15969,12 +15316,10 @@ export namespace Api {
   classType: "constructor";
   className: "RequestPeerTypeUser";
   static fromReader(reader: Reader): RequestPeerTypeUser;
-    // flags: Api.Typeunknown;
     bot?: Bool;
     premium?: Bool;
   }
   export class RequestPeerTypeChat extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     botParticipant?: boolean;
     hasUsername?: Bool;
@@ -15987,7 +15332,6 @@ export namespace Api {
   classType: "constructor";
   className: "RequestPeerTypeChat";
   static fromReader(reader: Reader): RequestPeerTypeChat;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     botParticipant?: boolean;
     hasUsername?: Bool;
@@ -15996,7 +15340,6 @@ export namespace Api {
     botAdminRights?: Api.TypeChatAdminRights;
   }
   export class RequestPeerTypeBroadcast extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     hasUsername?: Bool;
     userAdminRights?: Api.TypeChatAdminRights;
@@ -16007,14 +15350,12 @@ export namespace Api {
   classType: "constructor";
   className: "RequestPeerTypeBroadcast";
   static fromReader(reader: Reader): RequestPeerTypeBroadcast;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     hasUsername?: Bool;
     userAdminRights?: Api.TypeChatAdminRights;
     botAdminRights?: Api.TypeChatAdminRights;
   }
   export class RequestPeerTypeCreateBot extends VirtualClass<{
-    // flags: Api.Typeunknown;
     botManaged?: boolean;
     suggestedName?: string;
     suggestedUsername?: string;
@@ -16024,7 +15365,6 @@ export namespace Api {
   classType: "constructor";
   className: "RequestPeerTypeCreateBot";
   static fromReader(reader: Reader): RequestPeerTypeCreateBot;
-    // flags: Api.Typeunknown;
     botManaged?: boolean;
     suggestedName?: string;
     suggestedUsername?: string;
@@ -16101,7 +15441,6 @@ export namespace Api {
     entities: Api.TypeMessageEntity[];
   }
   export class AutoSaveSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     photos?: boolean;
     videos?: boolean;
     videoMaxSize?: long;
@@ -16111,7 +15450,6 @@ export namespace Api {
   classType: "constructor";
   className: "AutoSaveSettings";
   static fromReader(reader: Reader): AutoSaveSettings;
-    // flags: Api.Typeunknown;
     photos?: boolean;
     videos?: boolean;
     videoMaxSize?: long;
@@ -16160,7 +15498,6 @@ export namespace Api {
   static fromReader(reader: Reader): BotAppNotModified;
 }
   export class BotApp extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: long;
     accessHash: long;
     shortName: string;
@@ -16175,7 +15512,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotApp";
   static fromReader(reader: Reader): BotApp;
-    // flags: Api.Typeunknown;
     id: long;
     accessHash: long;
     shortName: string;
@@ -16220,7 +15556,6 @@ export namespace Api {
     filterId: int;
   }
   export class ExportedChatlistInvite extends VirtualClass<{
-    // flags: Api.Typeunknown;
     title: string;
     url: string;
     peers: Api.TypePeer[];
@@ -16230,7 +15565,6 @@ export namespace Api {
   classType: "constructor";
   className: "ExportedChatlistInvite";
   static fromReader(reader: Reader): ExportedChatlistInvite;
-    // flags: Api.Typeunknown;
     title: string;
     url: string;
     peers: Api.TypePeer[];
@@ -16276,7 +15610,6 @@ export namespace Api {
     date: int;
   }
   export class StoryViews extends VirtualClass<{
-    // flags: Api.Typeunknown;
     hasViewers?: boolean;
     viewsCount: int;
     forwardsCount?: int;
@@ -16289,7 +15622,6 @@ export namespace Api {
   classType: "constructor";
   className: "StoryViews";
   static fromReader(reader: Reader): StoryViews;
-    // flags: Api.Typeunknown;
     hasViewers?: boolean;
     viewsCount: int;
     forwardsCount?: int;
@@ -16308,7 +15640,6 @@ export namespace Api {
     id: int;
   }
   export class StoryItemSkipped extends VirtualClass<{
-    // flags: Api.Typeunknown;
     closeFriends?: boolean;
     live?: boolean;
     id: int;
@@ -16320,7 +15651,6 @@ export namespace Api {
   classType: "constructor";
   className: "StoryItemSkipped";
   static fromReader(reader: Reader): StoryItemSkipped;
-    // flags: Api.Typeunknown;
     closeFriends?: boolean;
     live?: boolean;
     id: int;
@@ -16328,7 +15658,6 @@ export namespace Api {
     expireDate: int;
   }
   export class StoryItem extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     public?: boolean;
     closeFriends?: boolean;
@@ -16358,7 +15687,6 @@ export namespace Api {
   classType: "constructor";
   className: "StoryItem";
   static fromReader(reader: Reader): StoryItem;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     public?: boolean;
     closeFriends?: boolean;
@@ -16384,7 +15712,6 @@ export namespace Api {
     music?: Api.TypeDocument;
   }
   export class StoryView extends VirtualClass<{
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     userId: long;
@@ -16396,7 +15723,6 @@ export namespace Api {
   classType: "constructor";
   className: "StoryView";
   static fromReader(reader: Reader): StoryView;
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     userId: long;
@@ -16404,7 +15730,6 @@ export namespace Api {
     reaction?: Api.TypeReaction;
   }
   export class StoryViewPublicForward extends VirtualClass<{
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     message: Api.TypeMessage;
@@ -16414,13 +15739,11 @@ export namespace Api {
   classType: "constructor";
   className: "StoryViewPublicForward";
   static fromReader(reader: Reader): StoryViewPublicForward;
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     message: Api.TypeMessage;
   }
   export class StoryViewPublicRepost extends VirtualClass<{
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     peerId: Api.TypePeer;
@@ -16431,14 +15754,12 @@ export namespace Api {
   classType: "constructor";
   className: "StoryViewPublicRepost";
   static fromReader(reader: Reader): StoryViewPublicRepost;
-    // flags: Api.Typeunknown;
     blocked?: boolean;
     blockedMyStoriesFrom?: boolean;
     peerId: Api.TypePeer;
     story: Api.TypeStoryItem;
   }
   export class InputReplyToMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     replyToMsgId: int;
     topMsgId?: int;
     replyToPeerId?: Api.TypeInputPeer;
@@ -16455,7 +15776,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputReplyToMessage";
   static fromReader(reader: Reader): InputReplyToMessage;
-    // flags: Api.Typeunknown;
     replyToMsgId: int;
     topMsgId?: int;
     replyToPeerId?: Api.TypeInputPeer;
@@ -16510,7 +15830,6 @@ export namespace Api {
     link: string;
   }
   export class StoriesStealthMode extends VirtualClass<{
-    // flags: Api.Typeunknown;
     activeUntilDate?: int;
     cooldownUntilDate?: int;
   }> {
@@ -16519,12 +15838,10 @@ export namespace Api {
   classType: "constructor";
   className: "StoriesStealthMode";
   static fromReader(reader: Reader): StoriesStealthMode;
-    // flags: Api.Typeunknown;
     activeUntilDate?: int;
     cooldownUntilDate?: int;
   }
   export class MediaAreaCoordinates extends VirtualClass<{
-    // flags: Api.Typeunknown;
     x: double;
     y: double;
     w: double;
@@ -16537,7 +15854,6 @@ export namespace Api {
   classType: "constructor";
   className: "MediaAreaCoordinates";
   static fromReader(reader: Reader): MediaAreaCoordinates;
-    // flags: Api.Typeunknown;
     x: double;
     y: double;
     w: double;
@@ -16582,7 +15898,6 @@ export namespace Api {
     resultId: string;
   }
   export class MediaAreaGeoPoint extends VirtualClass<{
-    // flags: Api.Typeunknown;
     coordinates: Api.TypeMediaAreaCoordinates;
     geo: Api.TypeGeoPoint;
     address?: Api.TypeGeoPointAddress;
@@ -16592,13 +15907,11 @@ export namespace Api {
   classType: "constructor";
   className: "MediaAreaGeoPoint";
   static fromReader(reader: Reader): MediaAreaGeoPoint;
-    // flags: Api.Typeunknown;
     coordinates: Api.TypeMediaAreaCoordinates;
     geo: Api.TypeGeoPoint;
     address?: Api.TypeGeoPointAddress;
   }
   export class MediaAreaSuggestedReaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     dark?: boolean;
     flipped?: boolean;
     coordinates: Api.TypeMediaAreaCoordinates;
@@ -16609,7 +15922,6 @@ export namespace Api {
   classType: "constructor";
   className: "MediaAreaSuggestedReaction";
   static fromReader(reader: Reader): MediaAreaSuggestedReaction;
-    // flags: Api.Typeunknown;
     dark?: boolean;
     flipped?: boolean;
     coordinates: Api.TypeMediaAreaCoordinates;
@@ -16684,7 +15996,6 @@ export namespace Api {
     slug: string;
   }
   export class PeerStories extends VirtualClass<{
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     maxReadId?: int;
     stories: Api.TypeStoryItem[];
@@ -16694,13 +16005,11 @@ export namespace Api {
   classType: "constructor";
   className: "PeerStories";
   static fromReader(reader: Reader): PeerStories;
-    // flags: Api.Typeunknown;
     peer: Api.TypePeer;
     maxReadId?: int;
     stories: Api.TypeStoryItem[];
   }
   export class PremiumGiftCodeOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     users: int;
     months: int;
     storeProduct?: string;
@@ -16713,7 +16022,6 @@ export namespace Api {
   classType: "constructor";
   className: "PremiumGiftCodeOption";
   static fromReader(reader: Reader): PremiumGiftCodeOption;
-    // flags: Api.Typeunknown;
     users: int;
     months: int;
     storeProduct?: string;
@@ -16756,7 +16064,6 @@ export namespace Api {
     date: int;
   }
   export class Boost extends VirtualClass<{
-    // flags: Api.Typeunknown;
     gift?: boolean;
     giveaway?: boolean;
     unclaimed?: boolean;
@@ -16774,7 +16081,6 @@ export namespace Api {
   classType: "constructor";
   className: "Boost";
   static fromReader(reader: Reader): Boost;
-    // flags: Api.Typeunknown;
     gift?: boolean;
     giveaway?: boolean;
     unclaimed?: boolean;
@@ -16788,7 +16094,6 @@ export namespace Api {
     stars?: long;
   }
   export class MyBoost extends VirtualClass<{
-    // flags: Api.Typeunknown;
     slot: int;
     peer?: Api.TypePeer;
     date: int;
@@ -16800,7 +16105,6 @@ export namespace Api {
   classType: "constructor";
   className: "MyBoost";
   static fromReader(reader: Reader): MyBoost;
-    // flags: Api.Typeunknown;
     slot: int;
     peer?: Api.TypePeer;
     date: int;
@@ -16808,7 +16112,6 @@ export namespace Api {
     cooldownUntilDate?: int;
   }
   export class StoryFwdHeader extends VirtualClass<{
-    // flags: Api.Typeunknown;
     modified?: boolean;
     from?: Api.TypePeer;
     fromName?: string;
@@ -16819,7 +16122,6 @@ export namespace Api {
   classType: "constructor";
   className: "StoryFwdHeader";
   static fromReader(reader: Reader): StoryFwdHeader;
-    // flags: Api.Typeunknown;
     modified?: boolean;
     from?: Api.TypePeer;
     fromName?: string;
@@ -16880,7 +16182,6 @@ export namespace Api {
     story: Api.TypeStoryItem;
   }
   export class PeerColor extends VirtualClass<{
-    // flags: Api.Typeunknown;
     color?: int;
     backgroundEmojiId?: long;
   }> {
@@ -16889,12 +16190,10 @@ export namespace Api {
   classType: "constructor";
   className: "PeerColor";
   static fromReader(reader: Reader): PeerColor;
-    // flags: Api.Typeunknown;
     color?: int;
     backgroundEmojiId?: long;
   }
   export class PeerColorCollectible extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collectibleId: long;
     giftEmojiId: long;
     backgroundEmojiId: long;
@@ -16908,7 +16207,6 @@ export namespace Api {
   classType: "constructor";
   className: "PeerColorCollectible";
   static fromReader(reader: Reader): PeerColorCollectible;
-    // flags: Api.Typeunknown;
     collectibleId: long;
     giftEmojiId: long;
     backgroundEmojiId: long;
@@ -16964,7 +16262,6 @@ export namespace Api {
     story: Api.TypeStoryItem;
   }
   export class SavedDialog extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypePeer;
     topMessage: int;
@@ -16974,13 +16271,11 @@ export namespace Api {
   classType: "constructor";
   className: "SavedDialog";
   static fromReader(reader: Reader): SavedDialog;
-    // flags: Api.Typeunknown;
     pinned?: boolean;
     peer: Api.TypePeer;
     topMessage: int;
   }
   export class MonoForumDialog extends VirtualClass<{
-    // flags: Api.Typeunknown;
     unreadMark?: boolean;
     nopaidMessagesException?: boolean;
     peer: Api.TypePeer;
@@ -16996,7 +16291,6 @@ export namespace Api {
   classType: "constructor";
   className: "MonoForumDialog";
   static fromReader(reader: Reader): MonoForumDialog;
-    // flags: Api.Typeunknown;
     unreadMark?: boolean;
     nopaidMessagesException?: boolean;
     peer: Api.TypePeer;
@@ -17008,7 +16302,6 @@ export namespace Api {
     draft?: Api.TypeDraftMessage;
   }
   export class SavedReactionTag extends VirtualClass<{
-    // flags: Api.Typeunknown;
     reaction: Api.TypeReaction;
     title?: string;
     count: int;
@@ -17018,7 +16311,6 @@ export namespace Api {
   classType: "constructor";
   className: "SavedReactionTag";
   static fromReader(reader: Reader): SavedReactionTag;
-    // flags: Api.Typeunknown;
     reaction: Api.TypeReaction;
     title?: string;
     count: int;
@@ -17060,7 +16352,6 @@ export namespace Api {
     endMinute: int;
   }
   export class BusinessWorkHours extends VirtualClass<{
-    // flags: Api.Typeunknown;
     openNow?: boolean;
     timezoneId: string;
     weeklyOpen: Api.TypeBusinessWeeklyOpen[];
@@ -17070,13 +16361,11 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessWorkHours";
   static fromReader(reader: Reader): BusinessWorkHours;
-    // flags: Api.Typeunknown;
     openNow?: boolean;
     timezoneId: string;
     weeklyOpen: Api.TypeBusinessWeeklyOpen[];
   }
   export class BusinessLocation extends VirtualClass<{
-    // flags: Api.Typeunknown;
     geoPoint?: Api.TypeGeoPoint;
     address: string;
   }> {
@@ -17085,12 +16374,10 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessLocation";
   static fromReader(reader: Reader): BusinessLocation;
-    // flags: Api.Typeunknown;
     geoPoint?: Api.TypeGeoPoint;
     address: string;
   }
   export class InputBusinessRecipients extends VirtualClass<{
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17103,7 +16390,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBusinessRecipients";
   static fromReader(reader: Reader): InputBusinessRecipients;
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17112,7 +16398,6 @@ export namespace Api {
     users?: Api.TypeInputUser[];
   }
   export class BusinessRecipients extends VirtualClass<{
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17125,7 +16410,6 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessRecipients";
   static fromReader(reader: Reader): BusinessRecipients;
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17188,7 +16472,6 @@ export namespace Api {
     noActivityDays: int;
   }
   export class InputBusinessAwayMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     offlineOnly?: boolean;
     shortcutId: int;
     schedule: Api.TypeBusinessAwayMessageSchedule;
@@ -17199,14 +16482,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputBusinessAwayMessage";
   static fromReader(reader: Reader): InputBusinessAwayMessage;
-    // flags: Api.Typeunknown;
     offlineOnly?: boolean;
     shortcutId: int;
     schedule: Api.TypeBusinessAwayMessageSchedule;
     recipients: Api.TypeInputBusinessRecipients;
   }
   export class BusinessAwayMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     offlineOnly?: boolean;
     shortcutId: int;
     schedule: Api.TypeBusinessAwayMessageSchedule;
@@ -17217,7 +16498,6 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessAwayMessage";
   static fromReader(reader: Reader): BusinessAwayMessage;
-    // flags: Api.Typeunknown;
     offlineOnly?: boolean;
     shortcutId: int;
     schedule: Api.TypeBusinessAwayMessageSchedule;
@@ -17274,7 +16554,6 @@ export namespace Api {
     shortcutId: int;
   }
   export class ConnectedBot extends VirtualClass<{
-    // flags: Api.Typeunknown;
     botId: long;
     recipients: Api.TypeBusinessBotRecipients;
     rights: Api.TypeBusinessBotRights;
@@ -17287,7 +16566,6 @@ export namespace Api {
   classType: "constructor";
   className: "ConnectedBot";
   static fromReader(reader: Reader): ConnectedBot;
-    // flags: Api.Typeunknown;
     botId: long;
     recipients: Api.TypeBusinessBotRecipients;
     rights: Api.TypeBusinessBotRights;
@@ -17296,7 +16574,6 @@ export namespace Api {
     location?: string;
   }
   export class Birthday extends VirtualClass<{
-    // flags: Api.Typeunknown;
     day: int;
     month: int;
     year?: int;
@@ -17306,13 +16583,11 @@ export namespace Api {
   classType: "constructor";
   className: "Birthday";
   static fromReader(reader: Reader): Birthday;
-    // flags: Api.Typeunknown;
     day: int;
     month: int;
     year?: int;
   }
   export class BotBusinessConnection extends VirtualClass<{
-    // flags: Api.Typeunknown;
     disabled?: boolean;
     connectionId: string;
     userId: long;
@@ -17325,7 +16600,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotBusinessConnection";
   static fromReader(reader: Reader): BotBusinessConnection;
-    // flags: Api.Typeunknown;
     disabled?: boolean;
     connectionId: string;
     userId: long;
@@ -17334,7 +16608,6 @@ export namespace Api {
     rights?: Api.TypeBusinessBotRights;
   }
   export class InputBusinessIntro extends VirtualClass<{
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     sticker?: Api.TypeInputDocument;
@@ -17344,13 +16617,11 @@ export namespace Api {
   classType: "constructor";
   className: "InputBusinessIntro";
   static fromReader(reader: Reader): InputBusinessIntro;
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     sticker?: Api.TypeInputDocument;
   }
   export class BusinessIntro extends VirtualClass<{
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     sticker?: Api.TypeDocument;
@@ -17360,7 +16631,6 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessIntro";
   static fromReader(reader: Reader): BusinessIntro;
-    // flags: Api.Typeunknown;
     title: string;
     description: string;
     sticker?: Api.TypeDocument;
@@ -17386,7 +16656,6 @@ export namespace Api {
     phone: string;
   }
   export class InputBusinessBotRecipients extends VirtualClass<{
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17400,7 +16669,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputBusinessBotRecipients";
   static fromReader(reader: Reader): InputBusinessBotRecipients;
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17410,7 +16678,6 @@ export namespace Api {
     excludeUsers?: Api.TypeInputUser[];
   }
   export class BusinessBotRecipients extends VirtualClass<{
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17424,7 +16691,6 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessBotRecipients";
   static fromReader(reader: Reader): BusinessBotRecipients;
-    // flags: Api.Typeunknown;
     existingChats?: boolean;
     newChats?: boolean;
     contacts?: boolean;
@@ -17446,7 +16712,6 @@ export namespace Api {
     birthday: Api.TypeBirthday;
   }
   export class MissingInvitee extends VirtualClass<{
-    // flags: Api.Typeunknown;
     premiumWouldAllowInvite?: boolean;
     premiumRequiredForPm?: boolean;
     userId: long;
@@ -17456,13 +16721,11 @@ export namespace Api {
   classType: "constructor";
   className: "MissingInvitee";
   static fromReader(reader: Reader): MissingInvitee;
-    // flags: Api.Typeunknown;
     premiumWouldAllowInvite?: boolean;
     premiumRequiredForPm?: boolean;
     userId: long;
   }
   export class InputBusinessChatLink extends VirtualClass<{
-    // flags: Api.Typeunknown;
     message: string;
     entities?: Api.TypeMessageEntity[];
     title?: string;
@@ -17472,13 +16735,11 @@ export namespace Api {
   classType: "constructor";
   className: "InputBusinessChatLink";
   static fromReader(reader: Reader): InputBusinessChatLink;
-    // flags: Api.Typeunknown;
     message: string;
     entities?: Api.TypeMessageEntity[];
     title?: string;
   }
   export class BusinessChatLink extends VirtualClass<{
-    // flags: Api.Typeunknown;
     link: string;
     message: string;
     entities?: Api.TypeMessageEntity[];
@@ -17490,7 +16751,6 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessChatLink";
   static fromReader(reader: Reader): BusinessChatLink;
-    // flags: Api.Typeunknown;
     link: string;
     message: string;
     entities?: Api.TypeMessageEntity[];
@@ -17498,7 +16758,6 @@ export namespace Api {
     views: int;
   }
   export class RequestedPeerUser extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     firstName?: string;
     lastName?: string;
@@ -17510,7 +16769,6 @@ export namespace Api {
   classType: "constructor";
   className: "RequestedPeerUser";
   static fromReader(reader: Reader): RequestedPeerUser;
-    // flags: Api.Typeunknown;
     userId: long;
     firstName?: string;
     lastName?: string;
@@ -17518,7 +16776,6 @@ export namespace Api {
     photo?: Api.TypePhoto;
   }
   export class RequestedPeerChat extends VirtualClass<{
-    // flags: Api.Typeunknown;
     chatId: long;
     title?: string;
     photo?: Api.TypePhoto;
@@ -17528,13 +16785,11 @@ export namespace Api {
   classType: "constructor";
   className: "RequestedPeerChat";
   static fromReader(reader: Reader): RequestedPeerChat;
-    // flags: Api.Typeunknown;
     chatId: long;
     title?: string;
     photo?: Api.TypePhoto;
   }
   export class RequestedPeerChannel extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channelId: long;
     title?: string;
     username?: string;
@@ -17545,7 +16800,6 @@ export namespace Api {
   classType: "constructor";
   className: "RequestedPeerChannel";
   static fromReader(reader: Reader): RequestedPeerChannel;
-    // flags: Api.Typeunknown;
     channelId: long;
     title?: string;
     username?: string;
@@ -17578,7 +16832,6 @@ export namespace Api {
   static fromReader(reader: Reader): ReactionNotificationsFromAll;
 }
   export class ReactionsNotifySettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     messagesNotifyFrom?: Api.TypeReactionNotificationsFrom;
     storiesNotifyFrom?: Api.TypeReactionNotificationsFrom;
     pollVotesNotifyFrom?: Api.TypeReactionNotificationsFrom;
@@ -17590,7 +16843,6 @@ export namespace Api {
   classType: "constructor";
   className: "ReactionsNotifySettings";
   static fromReader(reader: Reader): ReactionsNotifySettings;
-    // flags: Api.Typeunknown;
     messagesNotifyFrom?: Api.TypeReactionNotificationsFrom;
     storiesNotifyFrom?: Api.TypeReactionNotificationsFrom;
     pollVotesNotifyFrom?: Api.TypeReactionNotificationsFrom;
@@ -17598,7 +16850,6 @@ export namespace Api {
     showPreviews: Bool;
   }
   export class AvailableEffect extends VirtualClass<{
-    // flags: Api.Typeunknown;
     premiumRequired?: boolean;
     id: long;
     emoticon: string;
@@ -17611,7 +16862,6 @@ export namespace Api {
   classType: "constructor";
   className: "AvailableEffect";
   static fromReader(reader: Reader): AvailableEffect;
-    // flags: Api.Typeunknown;
     premiumRequired?: boolean;
     id: long;
     emoticon: string;
@@ -17620,7 +16870,6 @@ export namespace Api {
     effectAnimationId?: long;
   }
   export class FactCheck extends VirtualClass<{
-    // flags: Api.Typeunknown;
     needCheck?: boolean;
     country?: string;
     text?: Api.TypeTextWithEntities;
@@ -17631,7 +16880,6 @@ export namespace Api {
   classType: "constructor";
   className: "FactCheck";
   static fromReader(reader: Reader): FactCheck;
-    // flags: Api.Typeunknown;
     needCheck?: boolean;
     country?: string;
     text?: Api.TypeTextWithEntities;
@@ -17697,7 +16945,6 @@ export namespace Api {
   static fromReader(reader: Reader): StarsTransactionPeerAPI;
 }
   export class StarsTopupOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     extended?: boolean;
     stars: long;
     storeProduct?: string;
@@ -17709,7 +16956,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarsTopupOption";
   static fromReader(reader: Reader): StarsTopupOption;
-    // flags: Api.Typeunknown;
     extended?: boolean;
     stars: long;
     storeProduct?: string;
@@ -17717,7 +16963,6 @@ export namespace Api {
     amount: long;
   }
   export class StarsTransaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     refund?: boolean;
     pending?: boolean;
     failed?: boolean;
@@ -17761,7 +17006,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarsTransaction";
   static fromReader(reader: Reader): StarsTransaction;
-    // flags: Api.Typeunknown;
     refund?: boolean;
     pending?: boolean;
     failed?: boolean;
@@ -17813,7 +17057,6 @@ export namespace Api {
     story: Api.TypeStoryItem;
   }
   export class GeoPointAddress extends VirtualClass<{
-    // flags: Api.Typeunknown;
     countryIso2: string;
     state?: string;
     city?: string;
@@ -17824,14 +17067,12 @@ export namespace Api {
   classType: "constructor";
   className: "GeoPointAddress";
   static fromReader(reader: Reader): GeoPointAddress;
-    // flags: Api.Typeunknown;
     countryIso2: string;
     state?: string;
     city?: string;
     street?: string;
   }
   export class StarsRevenueStatus extends VirtualClass<{
-    // flags: Api.Typeunknown;
     withdrawalEnabled?: boolean;
     currentBalance: Api.TypeStarsAmount;
     availableBalance: Api.TypeStarsAmount;
@@ -17843,7 +17084,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarsRevenueStatus";
   static fromReader(reader: Reader): StarsRevenueStatus;
-    // flags: Api.Typeunknown;
     withdrawalEnabled?: boolean;
     currentBalance: Api.TypeStarsAmount;
     availableBalance: Api.TypeStarsAmount;
@@ -17851,7 +17091,6 @@ export namespace Api {
     nextWithdrawalAt?: int;
   }
   export class InputStarsTransaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     refund?: boolean;
     id: string;
   }> {
@@ -17860,12 +17099,10 @@ export namespace Api {
   classType: "constructor";
   className: "InputStarsTransaction";
   static fromReader(reader: Reader): InputStarsTransaction;
-    // flags: Api.Typeunknown;
     refund?: boolean;
     id: string;
   }
   export class StarsGiftOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     extended?: boolean;
     stars: long;
     storeProduct?: string;
@@ -17877,7 +17114,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarsGiftOption";
   static fromReader(reader: Reader): StarsGiftOption;
-    // flags: Api.Typeunknown;
     extended?: boolean;
     stars: long;
     storeProduct?: string;
@@ -17909,7 +17145,6 @@ export namespace Api {
     amount: long;
   }
   export class StarsSubscription extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canceled?: boolean;
     canRefulfill?: boolean;
     missingBalance?: boolean;
@@ -17928,7 +17163,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarsSubscription";
   static fromReader(reader: Reader): StarsSubscription;
-    // flags: Api.Typeunknown;
     canceled?: boolean;
     canRefulfill?: boolean;
     missingBalance?: boolean;
@@ -17943,7 +17177,6 @@ export namespace Api {
     invoiceSlug?: string;
   }
   export class MessageReactor extends VirtualClass<{
-    // flags: Api.Typeunknown;
     top?: boolean;
     my?: boolean;
     anonymous?: boolean;
@@ -17955,7 +17188,6 @@ export namespace Api {
   classType: "constructor";
   className: "MessageReactor";
   static fromReader(reader: Reader): MessageReactor;
-    // flags: Api.Typeunknown;
     top?: boolean;
     my?: boolean;
     anonymous?: boolean;
@@ -17963,7 +17195,6 @@ export namespace Api {
     count: int;
   }
   export class StarsGiveawayOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     extended?: boolean;
     default?: boolean;
     stars: long;
@@ -17978,7 +17209,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarsGiveawayOption";
   static fromReader(reader: Reader): StarsGiveawayOption;
-    // flags: Api.Typeunknown;
     extended?: boolean;
     default?: boolean;
     stars: long;
@@ -17989,7 +17219,6 @@ export namespace Api {
     winners: Api.TypeStarsGiveawayWinnersOption[];
   }
   export class StarsGiveawayWinnersOption extends VirtualClass<{
-    // flags: Api.Typeunknown;
     default?: boolean;
     users: int;
     perUserStars: long;
@@ -17999,13 +17228,11 @@ export namespace Api {
   classType: "constructor";
   className: "StarsGiveawayWinnersOption";
   static fromReader(reader: Reader): StarsGiveawayWinnersOption;
-    // flags: Api.Typeunknown;
     default?: boolean;
     users: int;
     perUserStars: long;
   }
   export class StarGift extends VirtualClass<{
-    // flags: Api.Typeunknown;
     limited?: boolean;
     soldOut?: boolean;
     birthday?: boolean;
@@ -18041,7 +17268,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGift";
   static fromReader(reader: Reader): StarGift;
-    // flags: Api.Typeunknown;
     limited?: boolean;
     soldOut?: boolean;
     birthday?: boolean;
@@ -18073,7 +17299,6 @@ export namespace Api {
     background?: Api.TypeStarGiftBackground;
   }
   export class StarGiftUnique extends VirtualClass<{
-    // flags: Api.Typeunknown;
     requirePremium?: boolean;
     resaleTonOnly?: boolean;
     themeAvailable?: boolean;
@@ -18112,7 +17337,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftUnique";
   static fromReader(reader: Reader): StarGiftUnique;
-    // flags: Api.Typeunknown;
     requirePremium?: boolean;
     resaleTonOnly?: boolean;
     themeAvailable?: boolean;
@@ -18171,7 +17395,6 @@ export namespace Api {
     options: Api.TypeMessageReportOption[];
   }
   export class ReportResultAddComment extends VirtualClass<{
-    // flags: Api.Typeunknown;
     optional?: boolean;
     option: bytes;
   }> {
@@ -18180,7 +17403,6 @@ export namespace Api {
   classType: "constructor";
   className: "ReportResultAddComment";
   static fromReader(reader: Reader): ReportResultAddComment;
-    // flags: Api.Typeunknown;
     optional?: boolean;
     option: bytes;
   }
@@ -18192,7 +17414,6 @@ export namespace Api {
   static fromReader(reader: Reader): ReportResultReported;
 }
   export class BotAppSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     placeholderPath?: bytes;
     backgroundColor?: int;
     backgroundDarkColor?: int;
@@ -18204,7 +17425,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotAppSettings";
   static fromReader(reader: Reader): BotAppSettings;
-    // flags: Api.Typeunknown;
     placeholderPath?: bytes;
     backgroundColor?: int;
     backgroundDarkColor?: int;
@@ -18212,7 +17432,6 @@ export namespace Api {
     headerDarkColor?: int;
   }
   export class StarRefProgram extends VirtualClass<{
-    // flags: Api.Typeunknown;
     botId: long;
     commissionPermille: int;
     durationMonths?: int;
@@ -18224,7 +17443,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarRefProgram";
   static fromReader(reader: Reader): StarRefProgram;
-    // flags: Api.Typeunknown;
     botId: long;
     commissionPermille: int;
     durationMonths?: int;
@@ -18232,7 +17450,6 @@ export namespace Api {
     dailyRevenuePerUser?: Api.TypeStarsAmount;
   }
   export class ConnectedBotStarRef extends VirtualClass<{
-    // flags: Api.Typeunknown;
     revoked?: boolean;
     url: string;
     date: int;
@@ -18247,7 +17464,6 @@ export namespace Api {
   classType: "constructor";
   className: "ConnectedBotStarRef";
   static fromReader(reader: Reader): ConnectedBotStarRef;
-    // flags: Api.Typeunknown;
     revoked?: boolean;
     url: string;
     date: int;
@@ -18280,7 +17496,6 @@ export namespace Api {
     amount: long;
   }
   export class BotVerifierSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canModifyCustomDescription?: boolean;
     icon: long;
     company: string;
@@ -18291,7 +17506,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotVerifierSettings";
   static fromReader(reader: Reader): BotVerifierSettings;
-    // flags: Api.Typeunknown;
     canModifyCustomDescription?: boolean;
     icon: long;
     company: string;
@@ -18312,7 +17526,6 @@ export namespace Api {
     description: Api.TypeTextWithEntities;
   }
   export class StarGiftAttributeModel extends VirtualClass<{
-    // flags: Api.Typeunknown;
     crafted?: boolean;
     name: string;
     document: Api.TypeDocument;
@@ -18323,7 +17536,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftAttributeModel";
   static fromReader(reader: Reader): StarGiftAttributeModel;
-    // flags: Api.Typeunknown;
     crafted?: boolean;
     name: string;
     document: Api.TypeDocument;
@@ -18366,7 +17578,6 @@ export namespace Api {
     rarity: Api.TypeStarGiftAttributeRarity;
   }
   export class StarGiftAttributeOriginalDetails extends VirtualClass<{
-    // flags: Api.Typeunknown;
     senderId?: Api.TypePeer;
     recipientId: Api.TypePeer;
     date: int;
@@ -18377,14 +17588,12 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftAttributeOriginalDetails";
   static fromReader(reader: Reader): StarGiftAttributeOriginalDetails;
-    // flags: Api.Typeunknown;
     senderId?: Api.TypePeer;
     recipientId: Api.TypePeer;
     date: int;
     message?: Api.TypeTextWithEntities;
   }
   export class SavedStarGift extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nameHidden?: boolean;
     unsaved?: boolean;
     refunded?: boolean;
@@ -18414,7 +17623,6 @@ export namespace Api {
   classType: "constructor";
   className: "SavedStarGift";
   static fromReader(reader: Reader): SavedStarGift;
-    // flags: Api.Typeunknown;
     nameHidden?: boolean;
     unsaved?: boolean;
     refunded?: boolean;
@@ -18520,7 +17728,6 @@ export namespace Api {
     starsAmount: long;
   }
   export class BusinessBotRights extends VirtualClass<{
-    // flags: Api.Typeunknown;
     reply?: boolean;
     readMessages?: boolean;
     deleteSentMessages?: boolean;
@@ -18541,7 +17748,6 @@ export namespace Api {
   classType: "constructor";
   className: "BusinessBotRights";
   static fromReader(reader: Reader): BusinessBotRights;
-    // flags: Api.Typeunknown;
     reply?: boolean;
     readMessages?: boolean;
     deleteSentMessages?: boolean;
@@ -18558,7 +17764,6 @@ export namespace Api {
     manageStories?: boolean;
   }
   export class DisallowedGiftsSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     disallowUnlimitedStargifts?: boolean;
     disallowLimitedStargifts?: boolean;
     disallowUniqueStargifts?: boolean;
@@ -18570,7 +17775,6 @@ export namespace Api {
   classType: "constructor";
   className: "DisallowedGiftsSettings";
   static fromReader(reader: Reader): DisallowedGiftsSettings;
-    // flags: Api.Typeunknown;
     disallowUnlimitedStargifts?: boolean;
     disallowLimitedStargifts?: boolean;
     disallowUniqueStargifts?: boolean;
@@ -18578,7 +17782,6 @@ export namespace Api {
     disallowStargiftsFromChannels?: boolean;
   }
   export class SponsoredPeer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     randomId: bytes;
     peer: Api.TypePeer;
     sponsorInfo?: string;
@@ -18589,7 +17792,6 @@ export namespace Api {
   classType: "constructor";
   className: "SponsoredPeer";
   static fromReader(reader: Reader): SponsoredPeer;
-    // flags: Api.Typeunknown;
     randomId: bytes;
     peer: Api.TypePeer;
     sponsorInfo?: string;
@@ -18666,7 +17868,6 @@ export namespace Api {
     title: Api.TypeTextWithEntities;
   }
   export class TodoList extends VirtualClass<{
-    // flags: Api.Typeunknown;
     othersCanAppend?: boolean;
     othersCanComplete?: boolean;
     title: Api.TypeTextWithEntities;
@@ -18677,7 +17878,6 @@ export namespace Api {
   classType: "constructor";
   className: "TodoList";
   static fromReader(reader: Reader): TodoList;
-    // flags: Api.Typeunknown;
     othersCanAppend?: boolean;
     othersCanComplete?: boolean;
     title: Api.TypeTextWithEntities;
@@ -18698,7 +17898,6 @@ export namespace Api {
     date: int;
   }
   export class SuggestedPost extends VirtualClass<{
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     rejected?: boolean;
     price?: Api.TypeStarsAmount;
@@ -18709,14 +17908,12 @@ export namespace Api {
   classType: "constructor";
   className: "SuggestedPost";
   static fromReader(reader: Reader): SuggestedPost;
-    // flags: Api.Typeunknown;
     accepted?: boolean;
     rejected?: boolean;
     price?: Api.TypeStarsAmount;
     scheduleDate?: int;
   }
   export class StarsRating extends VirtualClass<{
-    // flags: Api.Typeunknown;
     level: int;
     currentLevelStars: long;
     stars: long;
@@ -18727,14 +17924,12 @@ export namespace Api {
   classType: "constructor";
   className: "StarsRating";
   static fromReader(reader: Reader): StarsRating;
-    // flags: Api.Typeunknown;
     level: int;
     currentLevelStars: long;
     stars: long;
     nextLevelStars?: long;
   }
   export class StarGiftCollection extends VirtualClass<{
-    // flags: Api.Typeunknown;
     collectionId: int;
     title: string;
     icon?: Api.TypeDocument;
@@ -18746,7 +17941,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftCollection";
   static fromReader(reader: Reader): StarGiftCollection;
-    // flags: Api.Typeunknown;
     collectionId: int;
     title: string;
     icon?: Api.TypeDocument;
@@ -18754,7 +17948,6 @@ export namespace Api {
     hash: long;
   }
   export class StoryAlbum extends VirtualClass<{
-    // flags: Api.Typeunknown;
     albumId: int;
     title: string;
     iconPhoto?: Api.TypePhoto;
@@ -18765,14 +17958,12 @@ export namespace Api {
   classType: "constructor";
   className: "StoryAlbum";
   static fromReader(reader: Reader): StoryAlbum;
-    // flags: Api.Typeunknown;
     albumId: int;
     title: string;
     iconPhoto?: Api.TypePhoto;
     iconVideo?: Api.TypeDocument;
   }
   export class SearchPostsFlood extends VirtualClass<{
-    // flags: Api.Typeunknown;
     queryIsFree?: boolean;
     totalDaily: int;
     remains: int;
@@ -18784,7 +17975,6 @@ export namespace Api {
   classType: "constructor";
   className: "SearchPostsFlood";
   static fromReader(reader: Reader): SearchPostsFlood;
-    // flags: Api.Typeunknown;
     queryIsFree?: boolean;
     totalDaily: int;
     remains: int;
@@ -18887,7 +18077,6 @@ export namespace Api {
     upgradeStars: long;
   }
   export class GroupCallMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     fromAdmin?: boolean;
     id: int;
     fromId: Api.TypePeer;
@@ -18900,7 +18089,6 @@ export namespace Api {
   classType: "constructor";
   className: "GroupCallMessage";
   static fromReader(reader: Reader): GroupCallMessage;
-    // flags: Api.Typeunknown;
     fromAdmin?: boolean;
     id: int;
     fromId: Api.TypePeer;
@@ -18909,7 +18097,6 @@ export namespace Api {
     paidMessageStars?: long;
   }
   export class GroupCallDonor extends VirtualClass<{
-    // flags: Api.Typeunknown;
     top?: boolean;
     my?: boolean;
     peerId?: Api.TypePeer;
@@ -18920,14 +18107,12 @@ export namespace Api {
   classType: "constructor";
   className: "GroupCallDonor";
   static fromReader(reader: Reader): GroupCallDonor;
-    // flags: Api.Typeunknown;
     top?: boolean;
     my?: boolean;
     peerId?: Api.TypePeer;
     stars: long;
   }
   export class RecentStory extends VirtualClass<{
-    // flags: Api.Typeunknown;
     live?: boolean;
     maxId?: int;
   }> {
@@ -18936,7 +18121,6 @@ export namespace Api {
   classType: "constructor";
   className: "RecentStory";
   static fromReader(reader: Reader): RecentStory;
-    // flags: Api.Typeunknown;
     live?: boolean;
     maxId?: int;
   }
@@ -18994,7 +18178,6 @@ export namespace Api {
     rounds: Api.TypeStarGiftAuctionRound[];
   }
   export class StarGiftAuctionStateFinished extends VirtualClass<{
-    // flags: Api.Typeunknown;
     startDate: int;
     endDate: int;
     averagePrice: long;
@@ -19007,7 +18190,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftAuctionStateFinished";
   static fromReader(reader: Reader): StarGiftAuctionStateFinished;
-    // flags: Api.Typeunknown;
     startDate: int;
     endDate: int;
     averagePrice: long;
@@ -19016,7 +18198,6 @@ export namespace Api {
     fragmentListedUrl?: string;
   }
   export class StarGiftAuctionUserState extends VirtualClass<{
-    // flags: Api.Typeunknown;
     returned?: boolean;
     bidAmount?: long;
     bidDate?: int;
@@ -19029,7 +18210,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftAuctionUserState";
   static fromReader(reader: Reader): StarGiftAuctionUserState;
-    // flags: Api.Typeunknown;
     returned?: boolean;
     bidAmount?: long;
     bidDate?: int;
@@ -19038,7 +18218,6 @@ export namespace Api {
     acquiredCount: int;
   }
   export class StarGiftAuctionAcquiredGift extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nameHidden?: boolean;
     peer: Api.TypePeer;
     date: int;
@@ -19053,7 +18232,6 @@ export namespace Api {
   classType: "constructor";
   className: "StarGiftAuctionAcquiredGift";
   static fromReader(reader: Reader): StarGiftAuctionAcquiredGift;
-    // flags: Api.Typeunknown;
     nameHidden?: boolean;
     peer: Api.TypePeer;
     date: int;
@@ -19098,7 +18276,6 @@ export namespace Api {
     slug: string;
   }
   export class Passkey extends VirtualClass<{
-    // flags: Api.Typeunknown;
     id: string;
     name: string;
     date: int;
@@ -19110,7 +18287,6 @@ export namespace Api {
   classType: "constructor";
   className: "Passkey";
   static fromReader(reader: Reader): Passkey;
-    // flags: Api.Typeunknown;
     id: string;
     name: string;
     date: int;
@@ -19240,7 +18416,6 @@ export namespace Api {
   static fromReader(reader: Reader): StarGiftAttributeRarityLegendary;
 }
   export class KeyboardButtonStyle extends VirtualClass<{
-    // flags: Api.Typeunknown;
     bgPrimary?: boolean;
     bgDanger?: boolean;
     bgSuccess?: boolean;
@@ -19251,7 +18426,6 @@ export namespace Api {
   classType: "constructor";
   className: "KeyboardButtonStyle";
   static fromReader(reader: Reader): KeyboardButtonStyle;
-    // flags: Api.Typeunknown;
     bgPrimary?: boolean;
     bgDanger?: boolean;
     bgSuccess?: boolean;
@@ -19264,7 +18438,6 @@ export namespace Api {
     activeTimeInViewMs: int;
     heightToViewportRatioPermille: int;
     seenRangeRatioPermille: int;
-    // flags: Api.Typeunknown;
     recommendationId?: long;
     recommendationRank?: int;
     recommendationRole?: string;
@@ -19282,7 +18455,6 @@ export namespace Api {
     activeTimeInViewMs: int;
     heightToViewportRatioPermille: int;
     seenRangeRatioPermille: int;
-    // flags: Api.Typeunknown;
     recommendationId?: long;
     recommendationRank?: int;
     recommendationRole?: string;
@@ -19332,7 +18504,6 @@ export namespace Api {
     customPrompt: string;
   }
   export class AiComposeTone extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creator?: boolean;
     id: long;
     accessHash: long;
@@ -19349,7 +18520,6 @@ export namespace Api {
   classType: "constructor";
   className: "AiComposeTone";
   static fromReader(reader: Reader): AiComposeTone;
-    // flags: Api.Typeunknown;
     creator?: boolean;
     id: long;
     accessHash: long;
@@ -19419,7 +18589,6 @@ export namespace Api {
     url: string;
   }
   export class WebDomainException extends VirtualClass<{
-    // flags: Api.Typeunknown;
     domain: string;
     url: string;
     title: string;
@@ -19430,7 +18599,6 @@ export namespace Api {
   classType: "constructor";
   className: "WebDomainException";
   static fromReader(reader: Reader): WebDomainException;
-    // flags: Api.Typeunknown;
     domain: string;
     url: string;
     title: string;
@@ -19461,7 +18629,6 @@ export namespace Api {
     document: Api.TypeInputDocument;
   }
   export class InputRichMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     noautolink?: boolean;
     blocks: Api.TypePageBlock[];
@@ -19474,7 +18641,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputRichMessage";
   static fromReader(reader: Reader): InputRichMessage;
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     noautolink?: boolean;
     blocks: Api.TypePageBlock[];
@@ -19483,7 +18649,6 @@ export namespace Api {
     users?: Api.TypeInputUser[];
   }
   export class InputRichMessageHTML extends VirtualClass<{
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     noautolink?: boolean;
     html: string;
@@ -19494,14 +18659,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputRichMessageHTML";
   static fromReader(reader: Reader): InputRichMessageHTML;
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     noautolink?: boolean;
     html: string;
     files?: Api.TypeInputRichFile[];
   }
   export class InputRichMessageMarkdown extends VirtualClass<{
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     noautolink?: boolean;
     markdown: string;
@@ -19512,14 +18675,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputRichMessageMarkdown";
   static fromReader(reader: Reader): InputRichMessageMarkdown;
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     noautolink?: boolean;
     markdown: string;
     files?: Api.TypeInputRichFile[];
   }
   export class RichMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     part?: boolean;
     blocks: Api.TypePageBlock[];
@@ -19531,7 +18692,6 @@ export namespace Api {
   classType: "constructor";
   className: "RichMessage";
   static fromReader(reader: Reader): RichMessage;
-    // flags: Api.Typeunknown;
     rtl?: boolean;
     part?: boolean;
     blocks: Api.TypePageBlock[];
@@ -19539,7 +18699,6 @@ export namespace Api {
     documents: Api.TypeDocument[];
   }
   export class CommunityPeer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canViewHistory?: boolean;
     visible?: Bool;
     peer: Api.TypePeer;
@@ -19549,13 +18708,11 @@ export namespace Api {
   classType: "constructor";
   className: "CommunityPeer";
   static fromReader(reader: Reader): CommunityPeer;
-    // flags: Api.Typeunknown;
     canViewHistory?: boolean;
     visible?: Bool;
     peer: Api.TypePeer;
   }
   export class CommunityPeerRequest extends VirtualClass<{
-    // flags: Api.Typeunknown;
     visible?: boolean;
     peer: Api.TypePeer;
     requestedBy: long;
@@ -19566,14 +18723,12 @@ export namespace Api {
   classType: "constructor";
   className: "CommunityPeerRequest";
   static fromReader(reader: Reader): CommunityPeerRequest;
-    // flags: Api.Typeunknown;
     visible?: boolean;
     peer: Api.TypePeer;
     requestedBy: long;
     date: int;
   }
   export class EphemeralMessage extends VirtualClass<{
-    // flags: Api.Typeunknown;
     out?: boolean;
     welcomeTemplate?: boolean;
     invertMedia?: boolean;
@@ -19598,7 +18753,6 @@ export namespace Api {
   classType: "constructor";
   className: "EphemeralMessage";
   static fromReader(reader: Reader): EphemeralMessage;
-    // flags: Api.Typeunknown;
     out?: boolean;
     welcomeTemplate?: boolean;
     invertMedia?: boolean;
@@ -19640,7 +18794,6 @@ export namespace Api {
   static fromReader(reader: Reader): ButtonTypeRequestGeoLocation;
 }
   export class ButtonTypeRequestPoll extends VirtualClass<{
-    // flags: Api.Typeunknown;
     quiz?: Bool;
   }> {
   CONSTRUCTOR_ID: 2865758084;
@@ -19648,11 +18801,9 @@ export namespace Api {
   classType: "constructor";
   className: "ButtonTypeRequestPoll";
   static fromReader(reader: Reader): ButtonTypeRequestPoll;
-    // flags: Api.Typeunknown;
     quiz?: Bool;
   }
   export class ButtonTypeRequestPeer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     buttonId: int;
     peerType: Api.TypeRequestPeerType;
     maxQuantity: int;
@@ -19662,13 +18813,11 @@ export namespace Api {
   classType: "constructor";
   className: "ButtonTypeRequestPeer";
   static fromReader(reader: Reader): ButtonTypeRequestPeer;
-    // flags: Api.Typeunknown;
     buttonId: int;
     peerType: Api.TypeRequestPeerType;
     maxQuantity: int;
   }
   export class InputButtonTypeRequestPeer extends VirtualClass<{
-    // flags: Api.Typeunknown;
     nameRequested?: boolean;
     usernameRequested?: boolean;
     photoRequested?: boolean;
@@ -19681,7 +18830,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputButtonTypeRequestPeer";
   static fromReader(reader: Reader): InputButtonTypeRequestPeer;
-    // flags: Api.Typeunknown;
     nameRequested?: boolean;
     usernameRequested?: boolean;
     photoRequested?: boolean;
@@ -19710,7 +18858,6 @@ export namespace Api {
     url: string;
   }
   export class InlineButtonTypeUrlAuth extends VirtualClass<{
-    // flags: Api.Typeunknown;
     fwdText?: string;
     url: string;
     buttonId: int;
@@ -19720,13 +18867,11 @@ export namespace Api {
   classType: "constructor";
   className: "InlineButtonTypeUrlAuth";
   static fromReader(reader: Reader): InlineButtonTypeUrlAuth;
-    // flags: Api.Typeunknown;
     fwdText?: string;
     url: string;
     buttonId: int;
   }
   export class InputInlineButtonTypeUrlAuth extends VirtualClass<{
-    // flags: Api.Typeunknown;
     requestWriteAccess?: boolean;
     fwdText?: string;
     url: string;
@@ -19737,7 +18882,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputInlineButtonTypeUrlAuth";
   static fromReader(reader: Reader): InputInlineButtonTypeUrlAuth;
-    // flags: Api.Typeunknown;
     requestWriteAccess?: boolean;
     fwdText?: string;
     url: string;
@@ -19754,7 +18898,6 @@ export namespace Api {
     url: string;
   }
   export class InlineButtonTypeCallback extends VirtualClass<{
-    // flags: Api.Typeunknown;
     requiresPassword?: boolean;
     data: bytes;
   }> {
@@ -19763,7 +18906,6 @@ export namespace Api {
   classType: "constructor";
   className: "InlineButtonTypeCallback";
   static fromReader(reader: Reader): InlineButtonTypeCallback;
-    // flags: Api.Typeunknown;
     requiresPassword?: boolean;
     data: bytes;
   }
@@ -19782,7 +18924,6 @@ export namespace Api {
   static fromReader(reader: Reader): InlineButtonTypeBuy;
 }
   export class InlineButtonTypeSwitchInline extends VirtualClass<{
-    // flags: Api.Typeunknown;
     samePeer?: boolean;
     query: string;
     peerTypes?: Api.TypeInlineQueryPeerType[];
@@ -19792,7 +18933,6 @@ export namespace Api {
   classType: "constructor";
   className: "InlineButtonTypeSwitchInline";
   static fromReader(reader: Reader): InlineButtonTypeSwitchInline;
-    // flags: Api.Typeunknown;
     samePeer?: boolean;
     query: string;
     peerTypes?: Api.TypeInlineQueryPeerType[];
@@ -19835,7 +18975,6 @@ export namespace Api {
   static fromReader(reader: Reader): InlineButtonTypeDisabled;
 }
   export class KeyboardInlineButton extends VirtualClass<{
-    // flags: Api.Typeunknown;
     style?: Api.TypeKeyboardButtonStyle;
     text: string;
     type: Api.TypeInlineButtonType;
@@ -19845,7 +18984,6 @@ export namespace Api {
   classType: "constructor";
   className: "KeyboardInlineButton";
   static fromReader(reader: Reader): KeyboardInlineButton;
-    // flags: Api.Typeunknown;
     style?: Api.TypeKeyboardButtonStyle;
     text: string;
     type: Api.TypeInlineButtonType;
@@ -19861,7 +18999,6 @@ export namespace Api {
     buttons: Api.TypeKeyboardInlineButton[];
   }
   export class RichButtonStyle extends VirtualClass<{
-    // flags: Api.Typeunknown;
     bgPrimary?: boolean;
     bgDanger?: boolean;
     bgSuccess?: boolean;
@@ -19872,14 +19009,12 @@ export namespace Api {
   classType: "constructor";
   className: "RichButtonStyle";
   static fromReader(reader: Reader): RichButtonStyle;
-    // flags: Api.Typeunknown;
     bgPrimary?: boolean;
     bgDanger?: boolean;
     bgSuccess?: boolean;
     link?: boolean;
   }
   export class PageButton extends VirtualClass<{
-    // flags: Api.Typeunknown;
     text: Api.TypeRichText;
     type: Api.TypeInlineButtonType;
     style?: Api.TypeRichButtonStyle;
@@ -19889,7 +19024,6 @@ export namespace Api {
   classType: "constructor";
   className: "PageButton";
   static fromReader(reader: Reader): PageButton;
-    // flags: Api.Typeunknown;
     text: Api.TypeRichText;
     type: Api.TypeInlineButtonType;
     style?: Api.TypeRichButtonStyle;
@@ -19907,7 +19041,6 @@ export namespace Api {
     rate: double;
   }
   export class OnrampMethodAvailability extends VirtualClass<{
-    // flags: Api.Typeunknown;
     available?: boolean;
     paymentMethod: string;
   }> {
@@ -19916,12 +19049,10 @@ export namespace Api {
   classType: "constructor";
   className: "OnrampMethodAvailability";
   static fromReader(reader: Reader): OnrampMethodAvailability;
-    // flags: Api.Typeunknown;
     available?: boolean;
     paymentMethod: string;
   }
   export class OnrampProviderInfo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     supportsBaseCurrencies?: boolean;
     supportsLimits?: boolean;
     supportsQuote?: boolean;
@@ -19934,7 +19065,6 @@ export namespace Api {
   classType: "constructor";
   className: "OnrampProviderInfo";
   static fromReader(reader: Reader): OnrampProviderInfo;
-    // flags: Api.Typeunknown;
     supportsBaseCurrencies?: boolean;
     supportsLimits?: boolean;
     supportsQuote?: boolean;
@@ -19943,7 +19073,6 @@ export namespace Api {
     cryptoCurrencies: string[];
   }
   export class OnrampAvailability extends VirtualClass<{
-    // flags: Api.Typeunknown;
     allowed?: boolean;
     buyAllowed?: boolean;
     countryCode: string;
@@ -19955,7 +19084,6 @@ export namespace Api {
   classType: "constructor";
   className: "OnrampAvailability";
   static fromReader(reader: Reader): OnrampAvailability;
-    // flags: Api.Typeunknown;
     allowed?: boolean;
     buyAllowed?: boolean;
     countryCode: string;
@@ -20029,7 +19157,6 @@ export namespace Api {
     expiresDate: int;
   }
   export class WalletStateEmpty extends VirtualClass<{
-    // flags: Api.Typeunknown;
     creating?: boolean;
   }> {
   CONSTRUCTOR_ID: 2629415660;
@@ -20037,11 +19164,9 @@ export namespace Api {
   classType: "constructor";
   className: "WalletStateEmpty";
   static fromReader(reader: Reader): WalletStateEmpty;
-    // flags: Api.Typeunknown;
     creating?: boolean;
   }
   export class WalletState extends VirtualClass<{
-    // flags: Api.Typeunknown;
     backupEnabled?: boolean;
     canExportPhrase?: boolean;
     canEnableBackup?: boolean;
@@ -20054,7 +19179,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletState";
   static fromReader(reader: Reader): WalletState;
-    // flags: Api.Typeunknown;
     backupEnabled?: boolean;
     canExportPhrase?: boolean;
     canEnableBackup?: boolean;
@@ -20063,7 +19187,6 @@ export namespace Api {
     balance: long;
   }
   export class WalletUserAddress extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId?: long;
     address: string;
     publicKey: bytes;
@@ -20073,13 +19196,11 @@ export namespace Api {
   classType: "constructor";
   className: "WalletUserAddress";
   static fromReader(reader: Reader): WalletUserAddress;
-    // flags: Api.Typeunknown;
     userId?: long;
     address: string;
     publicKey: bytes;
   }
   export class WalletTransactionPeerUser extends VirtualClass<{
-    // flags: Api.Typeunknown;
     userId: long;
     address: string;
     domain?: string;
@@ -20089,13 +19210,11 @@ export namespace Api {
   classType: "constructor";
   className: "WalletTransactionPeerUser";
   static fromReader(reader: Reader): WalletTransactionPeerUser;
-    // flags: Api.Typeunknown;
     userId: long;
     address: string;
     domain?: string;
   }
   export class WalletTransactionPeerAddress extends VirtualClass<{
-    // flags: Api.Typeunknown;
     address: string;
     domain?: string;
   }> {
@@ -20104,12 +19223,10 @@ export namespace Api {
   classType: "constructor";
   className: "WalletTransactionPeerAddress";
   static fromReader(reader: Reader): WalletTransactionPeerAddress;
-    // flags: Api.Typeunknown;
     address: string;
     domain?: string;
   }
   export class WalletTransactionPeerOnramp extends VirtualClass<{
-    // flags: Api.Typeunknown;
     address: string;
     domain?: string;
     providerName: string;
@@ -20119,7 +19236,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletTransactionPeerOnramp";
   static fromReader(reader: Reader): WalletTransactionPeerOnramp;
-    // flags: Api.Typeunknown;
     address: string;
     domain?: string;
     providerName: string;
@@ -20132,7 +19248,6 @@ export namespace Api {
   static fromReader(reader: Reader): WalletTransactionPeerUnsupported;
 }
   export class WalletTransactionPeerChannel extends VirtualClass<{
-    // flags: Api.Typeunknown;
     channelId: long;
     address: string;
     domain?: string;
@@ -20142,13 +19257,11 @@ export namespace Api {
   classType: "constructor";
   className: "WalletTransactionPeerChannel";
   static fromReader(reader: Reader): WalletTransactionPeerChannel;
-    // flags: Api.Typeunknown;
     channelId: long;
     address: string;
     domain?: string;
   }
   export class WalletTransactionPeerTelegramGift extends VirtualClass<{
-    // flags: Api.Typeunknown;
     ownProfile?: boolean;
   }> {
   CONSTRUCTOR_ID: 4101149849;
@@ -20156,7 +19269,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletTransactionPeerTelegramGift";
   static fromReader(reader: Reader): WalletTransactionPeerTelegramGift;
-    // flags: Api.Typeunknown;
     ownProfile?: boolean;
   }
   export class WalletTransactionPeerOnchainGift extends VirtualClass<{
@@ -20180,7 +19292,6 @@ export namespace Api {
     action: Api.TypeWalletStakingAction;
   }
   export class WalletTransaction extends VirtualClass<{
-    // flags: Api.Typeunknown;
     incoming?: boolean;
     gasless?: boolean;
     failed?: boolean;
@@ -20201,7 +19312,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletTransaction";
   static fromReader(reader: Reader): WalletTransaction;
-    // flags: Api.Typeunknown;
     incoming?: boolean;
     gasless?: boolean;
     failed?: boolean;
@@ -20237,7 +19347,6 @@ export namespace Api {
   static fromReader(reader: Reader): InputWalletNew;
 }
   export class InputWalletImported extends VirtualClass<{
-    // flags: Api.Typeunknown;
     publicKey: bytes;
     anchorPublicKey?: bytes;
     proof: Api.TypeWalletOwnershipProof;
@@ -20247,13 +19356,11 @@ export namespace Api {
   classType: "constructor";
   className: "InputWalletImported";
   static fromReader(reader: Reader): InputWalletImported;
-    // flags: Api.Typeunknown;
     publicKey: bytes;
     anchorPublicKey?: bytes;
     proof: Api.TypeWalletOwnershipProof;
   }
   export class TonConnectManifest extends VirtualClass<{
-    // flags: Api.Typeunknown;
     url: string;
     name: string;
     icon?: Api.TypeWebDocument;
@@ -20263,13 +19370,11 @@ export namespace Api {
   classType: "constructor";
   className: "TonConnectManifest";
   static fromReader(reader: Reader): TonConnectManifest;
-    // flags: Api.Typeunknown;
     url: string;
     name: string;
     icon?: Api.TypeWebDocument;
   }
   export class TonConnectSession extends VirtualClass<{
-    // flags: Api.Typeunknown;
     pending?: boolean;
     closing?: boolean;
     closed?: boolean;
@@ -20286,7 +19391,6 @@ export namespace Api {
   classType: "constructor";
   className: "TonConnectSession";
   static fromReader(reader: Reader): TonConnectSession;
-    // flags: Api.Typeunknown;
     pending?: boolean;
     closing?: boolean;
     closed?: boolean;
@@ -20309,7 +19413,6 @@ export namespace Api {
     eventId: long;
   }
   export class TonConnectRequest extends VirtualClass<{
-    // flags: Api.Typeunknown;
     sessionId: long;
     msgId: int;
     body: bytes;
@@ -20322,7 +19425,6 @@ export namespace Api {
   classType: "constructor";
   className: "TonConnectRequest";
   static fromReader(reader: Reader): TonConnectRequest;
-    // flags: Api.Typeunknown;
     sessionId: long;
     msgId: int;
     body: bytes;
@@ -20347,7 +19449,6 @@ export namespace Api {
     proof: Api.TypeWalletOwnershipProof;
   }
   export class ExportedNoPaidMessagesToken extends VirtualClass<{
-    // flags: Api.Typeunknown;
     token: string;
     url: string;
     expires?: int;
@@ -20357,7 +19458,6 @@ export namespace Api {
   classType: "constructor";
   className: "ExportedNoPaidMessagesToken";
   static fromReader(reader: Reader): ExportedNoPaidMessagesToken;
-    // flags: Api.Typeunknown;
     token: string;
     url: string;
     expires?: int;
@@ -20370,7 +19470,6 @@ export namespace Api {
   static fromReader(reader: Reader): ShareThemeDefault;
 }
   export class ShareThemeEmojiBackdrop extends VirtualClass<{
-    // flags: Api.Typeunknown;
     backdropId?: int;
     emojis?: Api.TypeReaction[];
   }> {
@@ -20379,7 +19478,6 @@ export namespace Api {
   classType: "constructor";
   className: "ShareThemeEmojiBackdrop";
   static fromReader(reader: Reader): ShareThemeEmojiBackdrop;
-    // flags: Api.Typeunknown;
     backdropId?: int;
     emojis?: Api.TypeReaction[];
   }
@@ -20455,7 +19553,6 @@ export namespace Api {
     nftAddress: string;
   }
   export class UserWallet extends VirtualClass<{
-    // flags: Api.Typeunknown;
     address: string;
     balance: long;
     publicKey?: bytes;
@@ -20466,14 +19563,12 @@ export namespace Api {
   classType: "constructor";
   className: "UserWallet";
   static fromReader(reader: Reader): UserWallet;
-    // flags: Api.Typeunknown;
     address: string;
     balance: long;
     publicKey?: bytes;
     stateInit?: bytes;
   }
   export class WidgetQueryTypeData extends VirtualClass<{
-    // flags: Api.Typeunknown;
     withWallet?: boolean;
   }> {
   CONSTRUCTOR_ID: 383307531;
@@ -20481,7 +19576,6 @@ export namespace Api {
   classType: "constructor";
   className: "WidgetQueryTypeData";
   static fromReader(reader: Reader): WidgetQueryTypeData;
-    // flags: Api.Typeunknown;
     withWallet?: boolean;
   }
   export class WidgetQueryTypeSignData extends VirtualClass<{
@@ -20523,7 +19617,6 @@ export namespace Api {
   static fromReader(reader: Reader): WalletOnchainGiftActionDelist;
 }
   export class WalletOnchainGiftActionChangePrice extends VirtualClass<{
-    // flags: Api.Typeunknown;
     oldPrice?: long;
     newPrice: long;
   }> {
@@ -20532,12 +19625,10 @@ export namespace Api {
   classType: "constructor";
   className: "WalletOnchainGiftActionChangePrice";
   static fromReader(reader: Reader): WalletOnchainGiftActionChangePrice;
-    // flags: Api.Typeunknown;
     oldPrice?: long;
     newPrice: long;
   }
   export class WalletOnchainGiftActionOfferCreate extends VirtualClass<{
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price: long;
@@ -20550,7 +19641,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletOnchainGiftActionOfferCreate";
   static fromReader(reader: Reader): WalletOnchainGiftActionOfferCreate;
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price: long;
@@ -20559,7 +19649,6 @@ export namespace Api {
     expiresAt?: int;
   }
   export class WalletOnchainGiftActionOfferAccept extends VirtualClass<{
-    // flags: Api.Typeunknown;
     buyer?: boolean;
     offerAddress: string;
     counterpartyAddress: string;
@@ -20571,7 +19660,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletOnchainGiftActionOfferAccept";
   static fromReader(reader: Reader): WalletOnchainGiftActionOfferAccept;
-    // flags: Api.Typeunknown;
     buyer?: boolean;
     offerAddress: string;
     counterpartyAddress: string;
@@ -20579,7 +19667,6 @@ export namespace Api {
     serviceFee: long;
   }
   export class WalletOnchainGiftActionOfferCancel extends VirtualClass<{
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price?: long;
@@ -20591,7 +19678,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletOnchainGiftActionOfferCancel";
   static fromReader(reader: Reader): WalletOnchainGiftActionOfferCancel;
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price?: long;
@@ -20599,7 +19685,6 @@ export namespace Api {
     fine?: long;
   }
   export class WalletOnchainGiftActionOfferDecline extends VirtualClass<{
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price?: long;
@@ -20610,14 +19695,12 @@ export namespace Api {
   classType: "constructor";
   className: "WalletOnchainGiftActionOfferDecline";
   static fromReader(reader: Reader): WalletOnchainGiftActionOfferDecline;
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price?: long;
     refundAmount: long;
   }
   export class WalletOnchainGiftActionOfferExpire extends VirtualClass<{
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price?: long;
@@ -20628,14 +19711,12 @@ export namespace Api {
   classType: "constructor";
   className: "WalletOnchainGiftActionOfferExpire";
   static fromReader(reader: Reader): WalletOnchainGiftActionOfferExpire;
-    // flags: Api.Typeunknown;
     offerAddress: string;
     counterpartyAddress?: string;
     price?: long;
     refundAmount: long;
   }
   export class InputAiComposeStyle extends VirtualClass<{
-    // flags: Api.Typeunknown;
     emojify?: boolean;
     proofread?: boolean;
     tone?: Api.TypeInputAiComposeTone;
@@ -20646,7 +19727,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputAiComposeStyle";
   static fromReader(reader: Reader): InputAiComposeStyle;
-    // flags: Api.Typeunknown;
     emojify?: boolean;
     proofread?: boolean;
     tone?: Api.TypeInputAiComposeTone;
@@ -20667,7 +19747,6 @@ export namespace Api {
     version: int;
   }
   export class BotProfileWidget extends VirtualClass<{
-    // flags: Api.Typeunknown;
     canQuery?: boolean;
     backgroundQuery?: boolean;
     payload: bytes;
@@ -20680,7 +19759,6 @@ export namespace Api {
   classType: "constructor";
   className: "BotProfileWidget";
   static fromReader(reader: Reader): BotProfileWidget;
-    // flags: Api.Typeunknown;
     canQuery?: boolean;
     backgroundQuery?: boolean;
     payload: bytes;
@@ -20734,7 +19812,6 @@ export namespace Api {
     msgId: int;
     action: string;
     surface: string;
-    // flags: Api.Typeunknown;
     recommendationId?: long;
     recommendationRank?: int;
     recommendationRole?: string;
@@ -20752,7 +19829,6 @@ export namespace Api {
     msgId: int;
     action: string;
     surface: string;
-    // flags: Api.Typeunknown;
     recommendationId?: long;
     recommendationRank?: int;
     recommendationRole?: string;
@@ -20774,7 +19850,6 @@ export namespace Api {
     version: int;
   }
   export class WalletStakingInfo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     halted?: boolean;
     depositsClosed?: boolean;
     apr: double;
@@ -20791,7 +19866,6 @@ export namespace Api {
   classType: "constructor";
   className: "WalletStakingInfo";
   static fromReader(reader: Reader): WalletStakingInfo;
-    // flags: Api.Typeunknown;
     halted?: boolean;
     depositsClosed?: boolean;
     apr: double;
@@ -20839,7 +19913,6 @@ export namespace Api {
   static fromReader(reader: Reader): WalletStakingActionWithdrawPending;
 }
   export class InputSimInfo extends VirtualClass<{
-    // flags: Api.Typeunknown;
     ambiguous?: boolean;
     subscriptionId?: int;
     carrier?: string;
@@ -20850,14 +19923,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputSimInfo";
   static fromReader(reader: Reader): InputSimInfo;
-    // flags: Api.Typeunknown;
     ambiguous?: boolean;
     subscriptionId?: int;
     carrier?: string;
     iosToken?: string;
   }
   export class InputSimBindDiagnosticSubscription extends VirtualClass<{
-    // flags: Api.Typeunknown;
     subscriptionId: int;
     slotIndex?: int;
     simState?: int;
@@ -20868,14 +19939,12 @@ export namespace Api {
   classType: "constructor";
   className: "InputSimBindDiagnosticSubscription";
   static fromReader(reader: Reader): InputSimBindDiagnosticSubscription;
-    // flags: Api.Typeunknown;
     subscriptionId: int;
     slotIndex?: int;
     simState?: int;
     homeMccMnc?: string;
   }
   export class InputSimBindDiagnosticEvent extends VirtualClass<{
-    // flags: Api.Typeunknown;
     simPresent?: boolean;
     simChanged?: boolean;
     eventId: string;
@@ -20902,7 +19971,6 @@ export namespace Api {
   classType: "constructor";
   className: "InputSimBindDiagnosticEvent";
   static fromReader(reader: Reader): InputSimBindDiagnosticEvent;
-    // flags: Api.Typeunknown;
     simPresent?: boolean;
     simChanged?: boolean;
     eventId: string;
@@ -20925,7 +19993,6 @@ export namespace Api {
     sim?: Api.TypeInputSimInfo;
   }
   export class FeedSourcesSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     excludeArchive?: boolean;
     filterIds?: int[];
   }> {
@@ -20934,12 +20001,10 @@ export namespace Api {
   classType: "constructor";
   className: "FeedSourcesSettings";
   static fromReader(reader: Reader): FeedSourcesSettings;
-    // flags: Api.Typeunknown;
     excludeArchive?: boolean;
     filterIds?: int[];
   }
   export class FeedSettings extends VirtualClass<{
-    // flags: Api.Typeunknown;
     excludeArchive?: boolean;
     openAdded?: boolean;
     expandedView?: boolean;
@@ -20952,7 +20017,6 @@ export namespace Api {
   classType: "constructor";
   className: "FeedSettings";
   static fromReader(reader: Reader): FeedSettings;
-    // flags: Api.Typeunknown;
     excludeArchive?: boolean;
     openAdded?: boolean;
     expandedView?: boolean;
@@ -21643,7 +20707,6 @@ export namespace Api {
     query: X;
   }
   export class InitConnection extends Request<Partial<{
-    // flags: Api.Typeunknown;
     apiId: int;
     deviceModel: string;
     systemVersion: string;
@@ -21660,7 +20723,6 @@ export namespace Api {
   classType: "request";
   className: "InitConnection";
   static fromReader(reader: Reader): InitConnection;
-    // flags: Api.Typeunknown;
     apiId: int;
     deviceModel: string;
     systemVersion: string;
@@ -21960,7 +21022,6 @@ export namespace Api {
 
   export namespace auth {
     export class SentCode extends VirtualClass<{
-      // flags: Api.Typeunknown;
       type: auth.TypeSentCodeType;
       phoneCodeHash: string;
       nextType?: auth.TypeCodeType;
@@ -21971,7 +21032,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.SentCode";
     static fromReader(reader: Reader): SentCode;
-      // flags: Api.Typeunknown;
       type: auth.TypeSentCodeType;
       phoneCodeHash: string;
       nextType?: auth.TypeCodeType;
@@ -22010,7 +21070,6 @@ export namespace Api {
       amount: long;
     }
     export class Authorization extends VirtualClass<{
-      // flags: Api.Typeunknown;
       setupPasswordRequired?: boolean;
       otherwiseReloginDays?: int;
       tmpSessions?: int;
@@ -22022,7 +21081,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.Authorization";
     static fromReader(reader: Reader): Authorization;
-      // flags: Api.Typeunknown;
       setupPasswordRequired?: boolean;
       otherwiseReloginDays?: int;
       tmpSessions?: int;
@@ -22030,7 +21088,6 @@ export namespace Api {
       user: Api.TypeUser;
     }
     export class AuthorizationSignUpRequired extends VirtualClass<{
-      // flags: Api.Typeunknown;
       termsOfService?: help.TypeTermsOfService;
     }> {
     CONSTRUCTOR_ID: 1148485274;
@@ -22038,7 +21095,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.AuthorizationSignUpRequired";
     static fromReader(reader: Reader): AuthorizationSignUpRequired;
-      // flags: Api.Typeunknown;
       termsOfService?: help.TypeTermsOfService;
     }
     export class ExportedAuthorization extends VirtualClass<{
@@ -22151,7 +21207,6 @@ export namespace Api {
       length: int;
     }
     export class SentCodeTypeEmailCode extends VirtualClass<{
-      // flags: Api.Typeunknown;
       appleSigninAllowed?: boolean;
       googleSigninAllowed?: boolean;
       emailPattern: string;
@@ -22164,7 +21219,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.SentCodeTypeEmailCode";
     static fromReader(reader: Reader): SentCodeTypeEmailCode;
-      // flags: Api.Typeunknown;
       appleSigninAllowed?: boolean;
       googleSigninAllowed?: boolean;
       emailPattern: string;
@@ -22173,7 +21227,6 @@ export namespace Api {
       resetPendingDate?: int;
     }
     export class SentCodeTypeSetUpEmailRequired extends VirtualClass<{
-      // flags: Api.Typeunknown;
       appleSigninAllowed?: boolean;
       googleSigninAllowed?: boolean;
     }> {
@@ -22182,7 +21235,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.SentCodeTypeSetUpEmailRequired";
     static fromReader(reader: Reader): SentCodeTypeSetUpEmailRequired;
-      // flags: Api.Typeunknown;
       appleSigninAllowed?: boolean;
       googleSigninAllowed?: boolean;
     }
@@ -22199,7 +21251,6 @@ export namespace Api {
       length: int;
     }
     export class SentCodeTypeFirebaseSms extends VirtualClass<{
-      // flags: Api.Typeunknown;
       nonce?: bytes;
       playIntegrityProjectId?: long;
       playIntegrityNonce?: bytes;
@@ -22212,7 +21263,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.SentCodeTypeFirebaseSms";
     static fromReader(reader: Reader): SentCodeTypeFirebaseSms;
-      // flags: Api.Typeunknown;
       nonce?: bytes;
       playIntegrityProjectId?: long;
       playIntegrityNonce?: bytes;
@@ -22221,7 +21271,6 @@ export namespace Api {
       length: int;
     }
     export class SentCodeTypeSmsWord extends VirtualClass<{
-      // flags: Api.Typeunknown;
       beginning?: string;
     }> {
     CONSTRUCTOR_ID: 2752949377;
@@ -22229,11 +21278,9 @@ export namespace Api {
     classType: "constructor";
     className: "auth.SentCodeTypeSmsWord";
     static fromReader(reader: Reader): SentCodeTypeSmsWord;
-      // flags: Api.Typeunknown;
       beginning?: string;
     }
     export class SentCodeTypeSmsPhrase extends VirtualClass<{
-      // flags: Api.Typeunknown;
       beginning?: string;
     }> {
     CONSTRUCTOR_ID: 3010958511;
@@ -22241,7 +21288,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.SentCodeTypeSmsPhrase";
     static fromReader(reader: Reader): SentCodeTypeSmsPhrase;
-      // flags: Api.Typeunknown;
       beginning?: string;
     }
     export class LoginToken extends VirtualClass<{
@@ -22279,7 +21325,6 @@ export namespace Api {
       authorization: auth.TypeAuthorization;
     }
     export class LoggedOut extends VirtualClass<{
-      // flags: Api.Typeunknown;
       futureAuthToken?: bytes;
     }> {
     CONSTRUCTOR_ID: 3282207583;
@@ -22287,7 +21332,6 @@ export namespace Api {
     classType: "constructor";
     className: "auth.LoggedOut";
     static fromReader(reader: Reader): LoggedOut;
-      // flags: Api.Typeunknown;
       futureAuthToken?: bytes;
     }
     export class PasskeyLoginOptions extends VirtualClass<{
@@ -22477,7 +21521,6 @@ export namespace Api {
 
   export namespace messages {
     export class Dialogs extends VirtualClass<{
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       dialogs: Api.TypeDialog[];
       messages: Api.TypeMessage[];
@@ -22489,7 +21532,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.Dialogs";
     static fromReader(reader: Reader): Dialogs;
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       dialogs: Api.TypeDialog[];
       messages: Api.TypeMessage[];
@@ -22497,7 +21539,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class DialogsSlice extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       topics?: Api.TypeForumTopic[];
       dialogs: Api.TypeDialog[];
@@ -22510,7 +21551,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.DialogsSlice";
     static fromReader(reader: Reader): DialogsSlice;
-      // flags: Api.Typeunknown;
       count: int;
       topics?: Api.TypeForumTopic[];
       dialogs: Api.TypeDialog[];
@@ -22545,7 +21585,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class MessagesSlice extends VirtualClass<{
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       count: int;
       nextRate?: int;
@@ -22561,7 +21600,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.MessagesSlice";
     static fromReader(reader: Reader): MessagesSlice;
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       count: int;
       nextRate?: int;
@@ -22573,7 +21611,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class ChannelMessages extends VirtualClass<{
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       pts: int;
       count: int;
@@ -22588,7 +21625,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.ChannelMessages";
     static fromReader(reader: Reader): ChannelMessages;
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       pts: int;
       count: int;
@@ -22799,7 +21835,6 @@ export namespace Api {
       gifs: Api.TypeDocument[];
     }
     export class BotResults extends VirtualClass<{
-      // flags: Api.Typeunknown;
       gallery?: boolean;
       queryId: long;
       nextOffset?: string;
@@ -22814,7 +21849,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.BotResults";
     static fromReader(reader: Reader): BotResults;
-      // flags: Api.Typeunknown;
       gallery?: boolean;
       queryId: long;
       nextOffset?: string;
@@ -22825,7 +21859,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class BotCallbackAnswer extends VirtualClass<{
-      // flags: Api.Typeunknown;
       alert?: boolean;
       hasUrl?: boolean;
       nativeUi?: boolean;
@@ -22838,7 +21871,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.BotCallbackAnswer";
     static fromReader(reader: Reader): BotCallbackAnswer;
-      // flags: Api.Typeunknown;
       alert?: boolean;
       hasUrl?: boolean;
       nativeUi?: boolean;
@@ -22847,7 +21879,6 @@ export namespace Api {
       cacheTime: int;
     }
     export class MessageEditData extends VirtualClass<{
-      // flags: Api.Typeunknown;
       caption?: boolean;
     }> {
     CONSTRUCTOR_ID: 649453030;
@@ -22855,11 +21886,9 @@ export namespace Api {
     classType: "constructor";
     className: "messages.MessageEditData";
     static fromReader(reader: Reader): MessageEditData;
-      // flags: Api.Typeunknown;
       caption?: boolean;
     }
     export class PeerDialogs extends VirtualClass<{
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       dialogs: Api.TypeDialog[];
       messages: Api.TypeMessage[];
@@ -22872,7 +21901,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.PeerDialogs";
     static fromReader(reader: Reader): PeerDialogs;
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       dialogs: Api.TypeDialog[];
       messages: Api.TypeMessage[];
@@ -22891,7 +21919,6 @@ export namespace Api {
       count: int;
     }
     export class FeaturedStickers extends VirtualClass<{
-      // flags: Api.Typeunknown;
       premium?: boolean;
       hash: long;
       count: int;
@@ -22903,7 +21930,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.FeaturedStickers";
     static fromReader(reader: Reader): FeaturedStickers;
-      // flags: Api.Typeunknown;
       premium?: boolean;
       hash: long;
       count: int;
@@ -23015,7 +22041,6 @@ export namespace Api {
       sets: Api.TypeStickerSetCovered[];
     }
     export class SearchCounter extends VirtualClass<{
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       filter: Api.TypeMessagesFilter;
       count: int;
@@ -23025,7 +22050,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.SearchCounter";
     static fromReader(reader: Reader): SearchCounter;
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       filter: Api.TypeMessagesFilter;
       count: int;
@@ -23045,7 +22069,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class VotesList extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       votes: Api.TypeMessagePeerVote[];
       chats: Api.TypeChat[];
@@ -23057,7 +22080,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.VotesList";
     static fromReader(reader: Reader): VotesList;
-      // flags: Api.Typeunknown;
       count: int;
       votes: Api.TypeMessagePeerVote[];
       chats: Api.TypeChat[];
@@ -23079,7 +22101,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class DiscussionMessage extends VirtualClass<{
-      // flags: Api.Typeunknown;
       messages: Api.TypeMessage[];
       maxId?: int;
       readInboxMaxId?: int;
@@ -23093,7 +22114,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.DiscussionMessage";
     static fromReader(reader: Reader): DiscussionMessage;
-      // flags: Api.Typeunknown;
       messages: Api.TypeMessage[];
       maxId?: int;
       readInboxMaxId?: int;
@@ -23113,7 +22133,6 @@ export namespace Api {
       id: long;
     }
     export class HistoryImportParsed extends VirtualClass<{
-      // flags: Api.Typeunknown;
       pm?: boolean;
       group?: boolean;
       title?: string;
@@ -23123,7 +22142,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.HistoryImportParsed";
     static fromReader(reader: Reader): HistoryImportParsed;
-      // flags: Api.Typeunknown;
       pm?: boolean;
       group?: boolean;
       title?: string;
@@ -23221,7 +22239,6 @@ export namespace Api {
       confirmText: string;
     }
     export class SponsoredMessages extends VirtualClass<{
-      // flags: Api.Typeunknown;
       postsBetween?: int;
       startDelay?: int;
       betweenDelay?: int;
@@ -23235,7 +22252,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.SponsoredMessages";
     static fromReader(reader: Reader): SponsoredMessages;
-      // flags: Api.Typeunknown;
       postsBetween?: int;
       startDelay?: int;
       betweenDelay?: int;
@@ -23252,7 +22268,6 @@ export namespace Api {
     static fromReader(reader: Reader): SponsoredMessagesEmpty;
 }
     export class SearchResultsCalendar extends VirtualClass<{
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       count: int;
       minDate: int;
@@ -23268,7 +22283,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.SearchResultsCalendar";
     static fromReader(reader: Reader): SearchResultsCalendar;
-      // flags: Api.Typeunknown;
       inexact?: boolean;
       count: int;
       minDate: int;
@@ -23306,7 +22320,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class MessageReactionsList extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       reactions: Api.TypeMessagePeerReaction[];
       chats: Api.TypeChat[];
@@ -23318,7 +22331,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.MessageReactionsList";
     static fromReader(reader: Reader): MessageReactionsList;
-      // flags: Api.Typeunknown;
       count: int;
       reactions: Api.TypeMessagePeerReaction[];
       chats: Api.TypeChat[];
@@ -23345,7 +22357,6 @@ export namespace Api {
       reactions: Api.TypeAvailableReaction[];
     }
     export class TranscribedAudio extends VirtualClass<{
-      // flags: Api.Typeunknown;
       pending?: boolean;
       transcriptionId: long;
       text: string;
@@ -23357,7 +22368,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.TranscribedAudio";
     static fromReader(reader: Reader): TranscribedAudio;
-      // flags: Api.Typeunknown;
       pending?: boolean;
       transcriptionId: long;
       text: string;
@@ -23384,7 +22394,6 @@ export namespace Api {
       reactions: Api.TypeReaction[];
     }
     export class ForumTopics extends VirtualClass<{
-      // flags: Api.Typeunknown;
       orderByCreateDate?: boolean;
       topIcons?: long[];
       count: int;
@@ -23399,7 +22408,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.ForumTopics";
     static fromReader(reader: Reader): ForumTopics;
-      // flags: Api.Typeunknown;
       orderByCreateDate?: boolean;
       topIcons?: long[];
       count: int;
@@ -23439,7 +22447,6 @@ export namespace Api {
       result: Api.TypeTextWithEntities[];
     }
     export class BotApp extends VirtualClass<{
-      // flags: Api.Typeunknown;
       inactive?: boolean;
       requestWriteAccess?: boolean;
       hasSettings?: boolean;
@@ -23450,7 +22457,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.BotApp";
     static fromReader(reader: Reader): BotApp;
-      // flags: Api.Typeunknown;
       inactive?: boolean;
       requestWriteAccess?: boolean;
       hasSettings?: boolean;
@@ -23557,7 +22563,6 @@ export namespace Api {
     static fromReader(reader: Reader): QuickRepliesNotModified;
 }
     export class DialogFilters extends VirtualClass<{
-      // flags: Api.Typeunknown;
       tagsEnabled?: boolean;
       filters: Api.TypeDialogFilter[];
     }> {
@@ -23566,7 +22571,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.DialogFilters";
     static fromReader(reader: Reader): DialogFilters;
-      // flags: Api.Typeunknown;
       tagsEnabled?: boolean;
       filters: Api.TypeDialogFilter[];
     }
@@ -23646,7 +22650,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class FoundStickersNotModified extends VirtualClass<{
-      // flags: Api.Typeunknown;
       nextOffset?: int;
     }> {
     CONSTRUCTOR_ID: 1611711796;
@@ -23654,11 +22657,9 @@ export namespace Api {
     classType: "constructor";
     className: "messages.FoundStickersNotModified";
     static fromReader(reader: Reader): FoundStickersNotModified;
-      // flags: Api.Typeunknown;
       nextOffset?: int;
     }
     export class FoundStickers extends VirtualClass<{
-      // flags: Api.Typeunknown;
       nextOffset?: int;
       hash: long;
       stickers: Api.TypeDocument[];
@@ -23668,7 +22669,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.FoundStickers";
     static fromReader(reader: Reader): FoundStickers;
-      // flags: Api.Typeunknown;
       nextOffset?: int;
       hash: long;
       stickers: Api.TypeDocument[];
@@ -23709,7 +22709,6 @@ export namespace Api {
     static fromReader(reader: Reader): EmojiGameUnavailable;
 }
     export class EmojiGameDiceInfo extends VirtualClass<{
-      // flags: Api.Typeunknown;
       gameHash: string;
       prevStake: long;
       currentStreak: int;
@@ -23721,7 +22720,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.EmojiGameDiceInfo";
     static fromReader(reader: Reader): EmojiGameDiceInfo;
-      // flags: Api.Typeunknown;
       gameHash: string;
       prevStake: long;
       currentStreak: int;
@@ -23729,7 +22727,6 @@ export namespace Api {
       playsLeft?: int;
     }
     export class ComposedMessageWithAI extends VirtualClass<{
-      // flags: Api.Typeunknown;
       resultText: Api.TypeTextWithEntities;
       diffText?: Api.TypeTextWithEntities;
     }> {
@@ -23738,7 +22735,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.ComposedMessageWithAI";
     static fromReader(reader: Reader): ComposedMessageWithAI;
-      // flags: Api.Typeunknown;
       resultText: Api.TypeTextWithEntities;
       diffText?: Api.TypeTextWithEntities;
     }
@@ -23787,7 +22783,6 @@ export namespace Api {
       result: Api.TypeRichMessage;
     }
     export class BotWidgetQueryAnswer extends VirtualClass<{
-      // flags: Api.Typeunknown;
       result?: string;
     }> {
     CONSTRUCTOR_ID: 2511810595;
@@ -23795,7 +22790,6 @@ export namespace Api {
     classType: "constructor";
     className: "messages.BotWidgetQueryAnswer";
     static fromReader(reader: Reader): BotWidgetQueryAnswer;
-      // flags: Api.Typeunknown;
       result?: string;
     }
     export class WidgetPublicDataNotModified extends VirtualClass<{
@@ -23856,7 +22850,6 @@ export namespace Api {
       seq: int;
     }
     export class Difference extends VirtualClass<{
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       newMessages: Api.TypeMessage[];
       newEncryptedMessages: Api.TypeEncryptedMessage[];
@@ -23870,7 +22863,6 @@ export namespace Api {
     classType: "constructor";
     className: "updates.Difference";
     static fromReader(reader: Reader): Difference;
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       newMessages: Api.TypeMessage[];
       newEncryptedMessages: Api.TypeEncryptedMessage[];
@@ -23880,7 +22872,6 @@ export namespace Api {
       state: updates.TypeState;
     }
     export class DifferenceSlice extends VirtualClass<{
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       newMessages: Api.TypeMessage[];
       newEncryptedMessages: Api.TypeEncryptedMessage[];
@@ -23894,7 +22885,6 @@ export namespace Api {
     classType: "constructor";
     className: "updates.DifferenceSlice";
     static fromReader(reader: Reader): DifferenceSlice;
-      // flags: Api.Typeunknown;
       topics?: Api.TypeForumTopic[];
       newMessages: Api.TypeMessage[];
       newEncryptedMessages: Api.TypeEncryptedMessage[];
@@ -23914,7 +22904,6 @@ export namespace Api {
       pts: int;
     }
     export class ChannelDifferenceEmpty extends VirtualClass<{
-      // flags: Api.Typeunknown;
       final?: boolean;
       pts: int;
       timeout?: int;
@@ -23924,13 +22913,11 @@ export namespace Api {
     classType: "constructor";
     className: "updates.ChannelDifferenceEmpty";
     static fromReader(reader: Reader): ChannelDifferenceEmpty;
-      // flags: Api.Typeunknown;
       final?: boolean;
       pts: int;
       timeout?: int;
     }
     export class ChannelDifferenceTooLong extends VirtualClass<{
-      // flags: Api.Typeunknown;
       final?: boolean;
       timeout?: int;
       topics?: Api.TypeForumTopic[];
@@ -23944,7 +22931,6 @@ export namespace Api {
     classType: "constructor";
     className: "updates.ChannelDifferenceTooLong";
     static fromReader(reader: Reader): ChannelDifferenceTooLong;
-      // flags: Api.Typeunknown;
       final?: boolean;
       timeout?: int;
       topics?: Api.TypeForumTopic[];
@@ -23954,7 +22940,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class ChannelDifference extends VirtualClass<{
-      // flags: Api.Typeunknown;
       final?: boolean;
       pts: int;
       timeout?: int;
@@ -23969,7 +22954,6 @@ export namespace Api {
     classType: "constructor";
     className: "updates.ChannelDifference";
     static fromReader(reader: Reader): ChannelDifference;
-      // flags: Api.Typeunknown;
       final?: boolean;
       pts: int;
       timeout?: int;
@@ -24097,7 +23081,6 @@ export namespace Api {
 
   export namespace help {
     export class AppUpdate extends VirtualClass<{
-      // flags: Api.Typeunknown;
       canNotSkip?: boolean;
       id: int;
       version: string;
@@ -24112,7 +23095,6 @@ export namespace Api {
     classType: "constructor";
     className: "help.AppUpdate";
     static fromReader(reader: Reader): AppUpdate;
-      // flags: Api.Typeunknown;
       canNotSkip?: boolean;
       id: int;
       version: string;
@@ -24152,7 +23134,6 @@ export namespace Api {
       user: Api.TypeUser;
     }
     export class TermsOfService extends VirtualClass<{
-      // flags: Api.Typeunknown;
       popup?: boolean;
       id: Api.TypeDataJSON;
       text: string;
@@ -24164,7 +23145,6 @@ export namespace Api {
     classType: "constructor";
     className: "help.TermsOfService";
     static fromReader(reader: Reader): TermsOfService;
-      // flags: Api.Typeunknown;
       popup?: boolean;
       id: Api.TypeDataJSON;
       text: string;
@@ -24215,7 +23195,6 @@ export namespace Api {
     static fromReader(reader: Reader): DeepLinkInfoEmpty;
 }
     export class DeepLinkInfo extends VirtualClass<{
-      // flags: Api.Typeunknown;
       updateApp?: boolean;
       message: string;
       entities?: Api.TypeMessageEntity[];
@@ -24225,7 +23204,6 @@ export namespace Api {
     classType: "constructor";
     className: "help.DeepLinkInfo";
     static fromReader(reader: Reader): DeepLinkInfo;
-      // flags: Api.Typeunknown;
       updateApp?: boolean;
       message: string;
       entities?: Api.TypeMessageEntity[];
@@ -24293,7 +23271,6 @@ export namespace Api {
       expires: int;
     }
     export class PromoData extends VirtualClass<{
-      // flags: Api.Typeunknown;
       proxy?: boolean;
       expires: int;
       peer?: Api.TypePeer;
@@ -24310,7 +23287,6 @@ export namespace Api {
     classType: "constructor";
     className: "help.PromoData";
     static fromReader(reader: Reader): PromoData;
-      // flags: Api.Typeunknown;
       proxy?: boolean;
       expires: int;
       peer?: Api.TypePeer;
@@ -24323,7 +23299,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class CountryCode extends VirtualClass<{
-      // flags: Api.Typeunknown;
       countryCode: string;
       prefixes?: string[];
       patterns?: string[];
@@ -24333,13 +23308,11 @@ export namespace Api {
     classType: "constructor";
     className: "help.CountryCode";
     static fromReader(reader: Reader): CountryCode;
-      // flags: Api.Typeunknown;
       countryCode: string;
       prefixes?: string[];
       patterns?: string[];
     }
     export class Country extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hidden?: boolean;
       iso2: string;
       defaultName: string;
@@ -24351,7 +23324,6 @@ export namespace Api {
     classType: "constructor";
     className: "help.Country";
     static fromReader(reader: Reader): Country;
-      // flags: Api.Typeunknown;
       hidden?: boolean;
       iso2: string;
       defaultName: string;
@@ -24441,7 +23413,6 @@ export namespace Api {
       storyColors: int[];
     }
     export class PeerColorOption extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hidden?: boolean;
       colorId: int;
       colors?: help.TypePeerColorSet;
@@ -24454,7 +23425,6 @@ export namespace Api {
     classType: "constructor";
     className: "help.PeerColorOption";
     static fromReader(reader: Reader): PeerColorOption;
-      // flags: Api.Typeunknown;
       hidden?: boolean;
       colorId: int;
       colors?: help.TypePeerColorSet;
@@ -24544,7 +23514,6 @@ export namespace Api {
       authorizations: Api.TypeAuthorization[];
     }
     export class Password extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hasRecovery?: boolean;
       hasSecureValues?: boolean;
       hasPassword?: boolean;
@@ -24564,7 +23533,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.Password";
     static fromReader(reader: Reader): Password;
-      // flags: Api.Typeunknown;
       hasRecovery?: boolean;
       hasSecureValues?: boolean;
       hasPassword?: boolean;
@@ -24580,7 +23548,6 @@ export namespace Api {
       loginEmailPattern?: string;
     }
     export class PasswordSettings extends VirtualClass<{
-      // flags: Api.Typeunknown;
       email?: string;
       secureSettings?: Api.TypeSecureSecretSettings;
     }> {
@@ -24589,12 +23556,10 @@ export namespace Api {
     classType: "constructor";
     className: "account.PasswordSettings";
     static fromReader(reader: Reader): PasswordSettings;
-      // flags: Api.Typeunknown;
       email?: string;
       secureSettings?: Api.TypeSecureSecretSettings;
     }
     export class PasswordInputSettings extends VirtualClass<{
-      // flags: Api.Typeunknown;
       newAlgo?: Api.TypePasswordKdfAlgo;
       newPasswordHash?: bytes;
       hint?: string;
@@ -24606,7 +23571,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.PasswordInputSettings";
     static fromReader(reader: Reader): PasswordInputSettings;
-      // flags: Api.Typeunknown;
       newAlgo?: Api.TypePasswordKdfAlgo;
       newPasswordHash?: bytes;
       hint?: string;
@@ -24638,7 +23602,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class AuthorizationForm extends VirtualClass<{
-      // flags: Api.Typeunknown;
       requiredTypes: Api.TypeSecureRequiredType[];
       values: Api.TypeSecureValue[];
       errors: Api.TypeSecureValueError[];
@@ -24650,7 +23613,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.AuthorizationForm";
     static fromReader(reader: Reader): AuthorizationForm;
-      // flags: Api.Typeunknown;
       requiredTypes: Api.TypeSecureRequiredType[];
       values: Api.TypeSecureValue[];
       errors: Api.TypeSecureValueError[];
@@ -24732,7 +23694,6 @@ export namespace Api {
       themes: Api.TypeTheme[];
     }
     export class ContentSettings extends VirtualClass<{
-      // flags: Api.Typeunknown;
       sensitiveEnabled?: boolean;
       sensitiveCanChange?: boolean;
     }> {
@@ -24741,7 +23702,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.ContentSettings";
     static fromReader(reader: Reader): ContentSettings;
-      // flags: Api.Typeunknown;
       sensitiveEnabled?: boolean;
       sensitiveCanChange?: boolean;
     }
@@ -24780,7 +23740,6 @@ export namespace Api {
     static fromReader(reader: Reader): ChatThemesNotModified;
 }
     export class ChatThemes extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hash: long;
       themes: Api.TypeChatTheme[];
       chats: Api.TypeChat[];
@@ -24792,7 +23751,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.ChatThemes";
     static fromReader(reader: Reader): ChatThemes;
-      // flags: Api.Typeunknown;
       hash: long;
       themes: Api.TypeChatTheme[];
       chats: Api.TypeChat[];
@@ -24923,7 +23881,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class ResolvedBusinessChatLinks extends VirtualClass<{
-      // flags: Api.Typeunknown;
       peer: Api.TypePeer;
       message: string;
       entities?: Api.TypeMessageEntity[];
@@ -24935,7 +23892,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.ResolvedBusinessChatLinks";
     static fromReader(reader: Reader): ResolvedBusinessChatLinks;
-      // flags: Api.Typeunknown;
       peer: Api.TypePeer;
       message: string;
       entities?: Api.TypeMessageEntity[];
@@ -24997,7 +23953,6 @@ export namespace Api {
     static fromReader(reader: Reader): WebBrowserSettingsNotModified;
 }
     export class WebBrowserSettings extends VirtualClass<{
-      // flags: Api.Typeunknown;
       openExternalBrowser?: boolean;
       displayCloseButton?: boolean;
       externalExceptions: Api.TypeWebDomainException[];
@@ -25009,7 +23964,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.WebBrowserSettings";
     static fromReader(reader: Reader): WebBrowserSettings;
-      // flags: Api.Typeunknown;
       openExternalBrowser?: boolean;
       displayCloseButton?: boolean;
       externalExceptions: Api.TypeWebDomainException[];
@@ -25017,7 +23971,6 @@ export namespace Api {
       hash: long;
     }
     export class SimBindState extends VirtualClass<{
-      // flags: Api.Typeunknown;
       bound?: boolean;
       primary?: boolean;
       weak?: boolean;
@@ -25030,7 +23983,6 @@ export namespace Api {
     classType: "constructor";
     className: "account.SimBindState";
     static fromReader(reader: Reader): SimBindState;
-      // flags: Api.Typeunknown;
       bound?: boolean;
       primary?: boolean;
       weak?: boolean;
@@ -25150,7 +24102,6 @@ export namespace Api {
 
   export namespace payments {
     export class PaymentForm extends VirtualClass<{
-      // flags: Api.Typeunknown;
       canSaveCredentials?: boolean;
       passwordMissing?: boolean;
       formId: long;
@@ -25173,7 +24124,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.PaymentForm";
     static fromReader(reader: Reader): PaymentForm;
-      // flags: Api.Typeunknown;
       canSaveCredentials?: boolean;
       passwordMissing?: boolean;
       formId: long;
@@ -25192,7 +24142,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class PaymentFormStars extends VirtualClass<{
-      // flags: Api.Typeunknown;
       formId: long;
       botId: long;
       title: string;
@@ -25206,7 +24155,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.PaymentFormStars";
     static fromReader(reader: Reader): PaymentFormStars;
-      // flags: Api.Typeunknown;
       formId: long;
       botId: long;
       title: string;
@@ -25228,7 +24176,6 @@ export namespace Api {
       invoice: Api.TypeInvoice;
     }
     export class ValidatedRequestedInfo extends VirtualClass<{
-      // flags: Api.Typeunknown;
       id?: string;
       shippingOptions?: Api.TypeShippingOption[];
     }> {
@@ -25237,7 +24184,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.ValidatedRequestedInfo";
     static fromReader(reader: Reader): ValidatedRequestedInfo;
-      // flags: Api.Typeunknown;
       id?: string;
       shippingOptions?: Api.TypeShippingOption[];
     }
@@ -25262,7 +24208,6 @@ export namespace Api {
       url: string;
     }
     export class PaymentReceipt extends VirtualClass<{
-      // flags: Api.Typeunknown;
       date: int;
       botId: long;
       providerId: long;
@@ -25283,7 +24228,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.PaymentReceipt";
     static fromReader(reader: Reader): PaymentReceipt;
-      // flags: Api.Typeunknown;
       date: int;
       botId: long;
       providerId: long;
@@ -25300,7 +24244,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class PaymentReceiptStars extends VirtualClass<{
-      // flags: Api.Typeunknown;
       date: int;
       botId: long;
       title: string;
@@ -25317,7 +24260,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.PaymentReceiptStars";
     static fromReader(reader: Reader): PaymentReceiptStars;
-      // flags: Api.Typeunknown;
       date: int;
       botId: long;
       title: string;
@@ -25330,7 +24272,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class SavedInfo extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hasSavedCredentials?: boolean;
       savedInfo?: Api.TypePaymentRequestedInfo;
     }> {
@@ -25339,7 +24280,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.SavedInfo";
     static fromReader(reader: Reader): SavedInfo;
-      // flags: Api.Typeunknown;
       hasSavedCredentials?: boolean;
       savedInfo?: Api.TypePaymentRequestedInfo;
     }
@@ -25366,7 +24306,6 @@ export namespace Api {
       url: string;
     }
     export class CheckedGiftCode extends VirtualClass<{
-      // flags: Api.Typeunknown;
       viaGiveaway?: boolean;
       fromId?: Api.TypePeer;
       giveawayMsgId?: int;
@@ -25382,7 +24321,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.CheckedGiftCode";
     static fromReader(reader: Reader): CheckedGiftCode;
-      // flags: Api.Typeunknown;
       viaGiveaway?: boolean;
       fromId?: Api.TypePeer;
       giveawayMsgId?: int;
@@ -25394,7 +24332,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class GiveawayInfo extends VirtualClass<{
-      // flags: Api.Typeunknown;
       participating?: boolean;
       preparingResults?: boolean;
       startDate: int;
@@ -25407,7 +24344,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.GiveawayInfo";
     static fromReader(reader: Reader): GiveawayInfo;
-      // flags: Api.Typeunknown;
       participating?: boolean;
       preparingResults?: boolean;
       startDate: int;
@@ -25416,7 +24352,6 @@ export namespace Api {
       disallowedCountry?: string;
     }
     export class GiveawayInfoResults extends VirtualClass<{
-      // flags: Api.Typeunknown;
       winner?: boolean;
       refunded?: boolean;
       startDate: int;
@@ -25431,7 +24366,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.GiveawayInfoResults";
     static fromReader(reader: Reader): GiveawayInfoResults;
-      // flags: Api.Typeunknown;
       winner?: boolean;
       refunded?: boolean;
       startDate: int;
@@ -25442,7 +24376,6 @@ export namespace Api {
       activatedCount?: int;
     }
     export class StarsStatus extends VirtualClass<{
-      // flags: Api.Typeunknown;
       balance: Api.TypeStarsAmount;
       subscriptions?: Api.TypeStarsSubscription[];
       subscriptionsNextOffset?: string;
@@ -25457,7 +24390,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.StarsStatus";
     static fromReader(reader: Reader): StarsStatus;
-      // flags: Api.Typeunknown;
       balance: Api.TypeStarsAmount;
       subscriptions?: Api.TypeStarsSubscription[];
       subscriptionsNextOffset?: string;
@@ -25468,7 +24400,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class StarsRevenueStats extends VirtualClass<{
-      // flags: Api.Typeunknown;
       topHoursGraph?: Api.TypeStatsGraph;
       revenueGraph: Api.TypeStatsGraph;
       status: Api.TypeStarsRevenueStatus;
@@ -25479,7 +24410,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.StarsRevenueStats";
     static fromReader(reader: Reader): StarsRevenueStats;
-      // flags: Api.Typeunknown;
       topHoursGraph?: Api.TypeStatsGraph;
       revenueGraph: Api.TypeStatsGraph;
       status: Api.TypeStarsRevenueStatus;
@@ -25543,7 +24473,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class SuggestedStarRefBots extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       suggestedBots: Api.TypeStarRefProgram[];
       users: Api.TypeUser[];
@@ -25554,7 +24483,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.SuggestedStarRefBots";
     static fromReader(reader: Reader): SuggestedStarRefBots;
-      // flags: Api.Typeunknown;
       count: int;
       suggestedBots: Api.TypeStarRefProgram[];
       users: Api.TypeUser[];
@@ -25589,7 +24517,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class SavedStarGifts extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       chatNotificationsEnabled?: Bool;
       gifts: Api.TypeSavedStarGift[];
@@ -25602,7 +24529,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.SavedStarGifts";
     static fromReader(reader: Reader): SavedStarGifts;
-      // flags: Api.Typeunknown;
       count: int;
       chatNotificationsEnabled?: Bool;
       gifts: Api.TypeSavedStarGift[];
@@ -25621,7 +24547,6 @@ export namespace Api {
       url: string;
     }
     export class ResaleStarGifts extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       gifts: Api.TypeStarGift[];
       nextOffset?: string;
@@ -25636,7 +24561,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.ResaleStarGifts";
     static fromReader(reader: Reader): ResaleStarGifts;
-      // flags: Api.Typeunknown;
       count: int;
       gifts: Api.TypeStarGift[];
       nextOffset?: string;
@@ -25664,7 +24588,6 @@ export namespace Api {
       collections: Api.TypeStarGiftCollection[];
     }
     export class UniqueStarGiftValueInfo extends VirtualClass<{
-      // flags: Api.Typeunknown;
       lastSaleOnFragment?: boolean;
       valueIsAverage?: boolean;
       currency: string;
@@ -25685,7 +24608,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.UniqueStarGiftValueInfo";
     static fromReader(reader: Reader): UniqueStarGiftValueInfo;
-      // flags: Api.Typeunknown;
       lastSaleOnFragment?: boolean;
       valueIsAverage?: boolean;
       currency: string;
@@ -25808,7 +24730,6 @@ export namespace Api {
       amount: long;
     }
     export class StarGiftOnchainSalePayload extends VirtualClass<{
-      // flags: Api.Typeunknown;
       gaslessAvailable?: boolean;
       nftAddress: string;
       amount: long;
@@ -25819,14 +24740,12 @@ export namespace Api {
     classType: "constructor";
     className: "payments.StarGiftOnchainSalePayload";
     static fromReader(reader: Reader): StarGiftOnchainSalePayload;
-      // flags: Api.Typeunknown;
       gaslessAvailable?: boolean;
       nftAddress: string;
       amount: long;
       payload: bytes;
     }
     export class StarGiftOnchainFixedSalePayload extends VirtualClass<{
-      // flags: Api.Typeunknown;
       saleAddress: string;
       messages: payments.TypeStarGiftOnchainOfferTxMessage[];
       gaslessMessages?: payments.TypeStarGiftOnchainOfferTxMessage[];
@@ -25836,7 +24755,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.StarGiftOnchainFixedSalePayload";
     static fromReader(reader: Reader): StarGiftOnchainFixedSalePayload;
-      // flags: Api.Typeunknown;
       saleAddress: string;
       messages: payments.TypeStarGiftOnchainOfferTxMessage[];
       gaslessMessages?: payments.TypeStarGiftOnchainOfferTxMessage[];
@@ -25854,7 +24772,6 @@ export namespace Api {
       data: bytes;
     }
     export class StarGiftOnchainOfferTxMessage extends VirtualClass<{
-      // flags: Api.Typeunknown;
       destination: string;
       value: long;
       mode: int;
@@ -25866,7 +24783,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.StarGiftOnchainOfferTxMessage";
     static fromReader(reader: Reader): StarGiftOnchainOfferTxMessage;
-      // flags: Api.Typeunknown;
       destination: string;
       value: long;
       mode: int;
@@ -25874,7 +24790,6 @@ export namespace Api {
       initState?: payments.TypeStarGiftOnchainOfferTxInitState;
     }
     export class StarGiftOnchainOfferTx extends VirtualClass<{
-      // flags: Api.Typeunknown;
       offerId: long;
       offerAddress: string;
       expiresAt: int;
@@ -25890,7 +24805,6 @@ export namespace Api {
     classType: "constructor";
     className: "payments.StarGiftOnchainOfferTx";
     static fromReader(reader: Reader): StarGiftOnchainOfferTx;
-      // flags: Api.Typeunknown;
       offerId: long;
       offerAddress: string;
       expiresAt: int;
@@ -26138,7 +25052,6 @@ export namespace Api {
       reactionsByEmotionGraph: Api.TypeStatsGraph;
     }
     export class PublicForwards extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       forwards: Api.TypePublicForward[];
       nextOffset?: string;
@@ -26150,7 +25063,6 @@ export namespace Api {
     classType: "constructor";
     className: "stats.PublicForwards";
     static fromReader(reader: Reader): PublicForwards;
-      // flags: Api.Typeunknown;
       count: int;
       forwards: Api.TypePublicForward[];
       nextOffset?: string;
@@ -26289,7 +25201,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class ChatlistInvite extends VirtualClass<{
-      // flags: Api.Typeunknown;
       titleNoanimate?: boolean;
       title: Api.TypeTextWithEntities;
       emoticon?: string;
@@ -26302,7 +25213,6 @@ export namespace Api {
     classType: "constructor";
     className: "chatlists.ChatlistInvite";
     static fromReader(reader: Reader): ChatlistInvite;
-      // flags: Api.Typeunknown;
       titleNoanimate?: boolean;
       title: Api.TypeTextWithEntities;
       emoticon?: string;
@@ -26342,7 +25252,6 @@ export namespace Api {
       description: string;
     }
     export class PopularAppBots extends VirtualClass<{
-      // flags: Api.Typeunknown;
       nextOffset?: string;
       users: Api.TypeUser[];
     }> {
@@ -26351,7 +25260,6 @@ export namespace Api {
     classType: "constructor";
     className: "bots.PopularAppBots";
     static fromReader(reader: Reader): PopularAppBots;
-      // flags: Api.Typeunknown;
       nextOffset?: string;
       users: Api.TypeUser[];
     }
@@ -26388,7 +25296,6 @@ export namespace Api {
       webappReqId: string;
     }
     export class AccessSettings extends VirtualClass<{
-      // flags: Api.Typeunknown;
       restricted?: boolean;
       addUsers?: Api.TypeUser[];
     }> {
@@ -26397,7 +25304,6 @@ export namespace Api {
     classType: "constructor";
     className: "bots.AccessSettings";
     static fromReader(reader: Reader): AccessSettings;
-      // flags: Api.Typeunknown;
       restricted?: boolean;
       addUsers?: Api.TypeUser[];
     }
@@ -26405,7 +25311,6 @@ export namespace Api {
 
   export namespace stories {
     export class AllStoriesNotModified extends VirtualClass<{
-      // flags: Api.Typeunknown;
       state: string;
       stealthMode: Api.TypeStoriesStealthMode;
     }> {
@@ -26414,12 +25319,10 @@ export namespace Api {
     classType: "constructor";
     className: "stories.AllStoriesNotModified";
     static fromReader(reader: Reader): AllStoriesNotModified;
-      // flags: Api.Typeunknown;
       state: string;
       stealthMode: Api.TypeStoriesStealthMode;
     }
     export class AllStories extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hasMore?: boolean;
       count: int;
       state: string;
@@ -26433,7 +25336,6 @@ export namespace Api {
     classType: "constructor";
     className: "stories.AllStories";
     static fromReader(reader: Reader): AllStories;
-      // flags: Api.Typeunknown;
       hasMore?: boolean;
       count: int;
       state: string;
@@ -26443,7 +25345,6 @@ export namespace Api {
       stealthMode: Api.TypeStoriesStealthMode;
     }
     export class Stories extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       stories: Api.TypeStoryItem[];
       pinnedToTop?: int[];
@@ -26455,7 +25356,6 @@ export namespace Api {
     classType: "constructor";
     className: "stories.Stories";
     static fromReader(reader: Reader): Stories;
-      // flags: Api.Typeunknown;
       count: int;
       stories: Api.TypeStoryItem[];
       pinnedToTop?: int[];
@@ -26463,7 +25363,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class StoryViewsList extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       viewsCount: int;
       forwardsCount: int;
@@ -26478,7 +25377,6 @@ export namespace Api {
     classType: "constructor";
     className: "stories.StoryViewsList";
     static fromReader(reader: Reader): StoryViewsList;
-      // flags: Api.Typeunknown;
       count: int;
       viewsCount: int;
       forwardsCount: int;
@@ -26515,7 +25413,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class StoryReactionsList extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       reactions: Api.TypeStoryReaction[];
       chats: Api.TypeChat[];
@@ -26527,7 +25424,6 @@ export namespace Api {
     classType: "constructor";
     className: "stories.StoryReactionsList";
     static fromReader(reader: Reader): StoryReactionsList;
-      // flags: Api.Typeunknown;
       count: int;
       reactions: Api.TypeStoryReaction[];
       chats: Api.TypeChat[];
@@ -26535,7 +25431,6 @@ export namespace Api {
       nextOffset?: string;
     }
     export class FoundStories extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       stories: Api.TypeFoundStory[];
       nextOffset?: string;
@@ -26547,7 +25442,6 @@ export namespace Api {
     classType: "constructor";
     className: "stories.FoundStories";
     static fromReader(reader: Reader): FoundStories;
-      // flags: Api.Typeunknown;
       count: int;
       stories: Api.TypeFoundStory[];
       nextOffset?: string;
@@ -26587,7 +25481,6 @@ export namespace Api {
 
   export namespace premium {
     export class BoostsList extends VirtualClass<{
-      // flags: Api.Typeunknown;
       count: int;
       boosts: Api.TypeBoost[];
       nextOffset?: string;
@@ -26598,7 +25491,6 @@ export namespace Api {
     classType: "constructor";
     className: "premium.BoostsList";
     static fromReader(reader: Reader): BoostsList;
-      // flags: Api.Typeunknown;
       count: int;
       boosts: Api.TypeBoost[];
       nextOffset?: string;
@@ -26619,7 +25511,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class BoostsStatus extends VirtualClass<{
-      // flags: Api.Typeunknown;
       myBoost?: boolean;
       level: int;
       currentLevelBoosts: int;
@@ -26636,7 +25527,6 @@ export namespace Api {
     classType: "constructor";
     className: "premium.BoostsStatus";
     static fromReader(reader: Reader): BoostsStatus;
-      // flags: Api.Typeunknown;
       myBoost?: boolean;
       level: int;
       currentLevelBoosts: int;
@@ -26664,7 +25554,6 @@ export namespace Api {
       monthlySentSms: int;
     }
     export class Status extends VirtualClass<{
-      // flags: Api.Typeunknown;
       allowInternational?: boolean;
       recentSent: int;
       recentSince: int;
@@ -26679,7 +25568,6 @@ export namespace Api {
     classType: "constructor";
     className: "smsjobs.Status";
     static fromReader(reader: Reader): Status;
-      // flags: Api.Typeunknown;
       allowInternational?: boolean;
       recentSent: int;
       recentSince: int;
@@ -26740,7 +25628,6 @@ export namespace Api {
 
   export namespace communities {
     export class PeerLinkRequests extends VirtualClass<{
-      // flags: Api.Typeunknown;
       totalCount: int;
       requests: Api.TypeCommunityPeerRequest[];
       nextOffset?: string;
@@ -26752,7 +25639,6 @@ export namespace Api {
     classType: "constructor";
     className: "communities.PeerLinkRequests";
     static fromReader(reader: Reader): PeerLinkRequests;
-      // flags: Api.Typeunknown;
       totalCount: int;
       requests: Api.TypeCommunityPeerRequest[];
       nextOffset?: string;
@@ -26838,7 +25724,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class Transactions extends VirtualClass<{
-      // flags: Api.Typeunknown;
       balance: long;
       transactions: Api.TypeWalletTransaction[];
       nextOffset?: string;
@@ -26850,7 +25735,6 @@ export namespace Api {
     classType: "constructor";
     className: "wallet.Transactions";
     static fromReader(reader: Reader): Transactions;
-      // flags: Api.Typeunknown;
       balance: long;
       transactions: Api.TypeWalletTransaction[];
       nextOffset?: string;
@@ -26940,7 +25824,6 @@ export namespace Api {
       sessions: Api.TypeTonConnectSession[];
     }
     export class ExistingBalance extends VirtualClass<{
-      // flags: Api.Typeunknown;
       hasBalance?: boolean;
       url: string;
     }> {
@@ -26949,7 +25832,6 @@ export namespace Api {
     classType: "constructor";
     className: "wallet.ExistingBalance";
     static fromReader(reader: Reader): ExistingBalance;
-      // flags: Api.Typeunknown;
       hasBalance?: boolean;
       url: string;
     }
@@ -26966,7 +25848,6 @@ export namespace Api {
       value: string;
     }
     export class NftItem extends VirtualClass<{
-      // flags: Api.Typeunknown;
       collectionAddress?: string;
       address: string;
       ownerAddress: string;
@@ -26986,7 +25867,6 @@ export namespace Api {
     classType: "constructor";
     className: "wallet.NftItem";
     static fromReader(reader: Reader): NftItem;
-      // flags: Api.Typeunknown;
       collectionAddress?: string;
       address: string;
       ownerAddress: string;
@@ -27002,7 +25882,6 @@ export namespace Api {
       gift?: Api.TypeStarGift;
     }
     export class NftItems extends VirtualClass<{
-      // flags: Api.Typeunknown;
       items: wallet.TypeNftItem[];
       nextOffset?: string;
     }> {
@@ -27011,7 +25890,6 @@ export namespace Api {
     classType: "constructor";
     className: "wallet.NftItems";
     static fromReader(reader: Reader): NftItems;
-      // flags: Api.Typeunknown;
       items: wallet.TypeNftItem[];
       nextOffset?: string;
     }
@@ -27028,7 +25906,6 @@ export namespace Api {
       nft: wallet.TypeNftItem;
     }
     export class Card extends VirtualClass<{
-      // flags: Api.Typeunknown;
       stickers?: wallet.TypeCardSticker[];
       bgNftItem?: wallet.TypeNftItem;
       address: string;
@@ -27039,7 +25916,6 @@ export namespace Api {
     classType: "constructor";
     className: "wallet.Card";
     static fromReader(reader: Reader): Card;
-      // flags: Api.Typeunknown;
       stickers?: wallet.TypeCardSticker[];
       bgNftItem?: wallet.TypeNftItem;
       address: string;
@@ -27059,7 +25935,6 @@ export namespace Api {
       settings: Api.TypeFeedSettings;
     }
     export class FeedMessages extends VirtualClass<{
-      // flags: Api.Typeunknown;
       settings: Api.TypeFeedSettings;
       maxPosition?: Api.TypeFeedPosition;
       minPosition?: Api.TypeFeedPosition;
@@ -27073,7 +25948,6 @@ export namespace Api {
     classType: "constructor";
     className: "feed.FeedMessages";
     static fromReader(reader: Reader): FeedMessages;
-      // flags: Api.Typeunknown;
       settings: Api.TypeFeedSettings;
       maxPosition?: Api.TypeFeedPosition;
       minPosition?: Api.TypeFeedPosition;
@@ -27083,7 +25957,6 @@ export namespace Api {
       users: Api.TypeUser[];
     }
     export class ForYouFeed extends VirtualClass<{
-      // flags: Api.Typeunknown;
       items: Api.TypeFeedItem[];
       chats: Api.TypeChat[];
       users: Api.TypeUser[];
@@ -27094,14 +25967,12 @@ export namespace Api {
     classType: "constructor";
     className: "feed.ForYouFeed";
     static fromReader(reader: Reader): ForYouFeed;
-      // flags: Api.Typeunknown;
       items: Api.TypeFeedItem[];
       chats: Api.TypeChat[];
       users: Api.TypeUser[];
       recommendationId?: long;
     }
     export class InterestCategory extends VirtualClass<{
-      // flags: Api.Typeunknown;
       id: int;
       title: string;
       emoji?: string;
@@ -27112,7 +25983,6 @@ export namespace Api {
     classType: "constructor";
     className: "feed.InterestCategory";
     static fromReader(reader: Reader): InterestCategory;
-      // flags: Api.Typeunknown;
       id: int;
       title: string;
       emoji?: string;
@@ -27528,7 +26398,6 @@ export namespace Api {
       settings: Api.TypeCodeSettings;
     }
     export class SignUp extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noJoinedNotifications?: boolean;
       phoneNumber: string;
       phoneCodeHash: string;
@@ -27540,7 +26409,6 @@ export namespace Api {
     classType: "request";
     className: "auth.SignUp";
     static fromReader(reader: Reader): SignUp;
-      // flags: Api.Typeunknown;
       noJoinedNotifications?: boolean;
       phoneNumber: string;
       phoneCodeHash: string;
@@ -27548,7 +26416,6 @@ export namespace Api {
       lastName: string;
     }
     export class SignIn extends Request<Partial<{
-      // flags: Api.Typeunknown;
       phoneNumber: string;
       phoneCodeHash: string;
       phoneCode?: string;
@@ -27559,7 +26426,6 @@ export namespace Api {
     classType: "request";
     className: "auth.SignIn";
     static fromReader(reader: Reader): SignIn;
-      // flags: Api.Typeunknown;
       phoneNumber: string;
       phoneCodeHash: string;
       phoneCode?: string;
@@ -27651,7 +26517,6 @@ export namespace Api {
     static fromReader(reader: Reader): RequestPasswordRecovery;
 }
     export class RecoverPassword extends Request<Partial<{
-      // flags: Api.Typeunknown;
       code: string;
       newSettings?: account.TypePasswordInputSettings;
     }>, auth.TypeAuthorization> {
@@ -27660,12 +26525,10 @@ export namespace Api {
     classType: "request";
     className: "auth.RecoverPassword";
     static fromReader(reader: Reader): RecoverPassword;
-      // flags: Api.Typeunknown;
       code: string;
       newSettings?: account.TypePasswordInputSettings;
     }
     export class ResendCode extends Request<Partial<{
-      // flags: Api.Typeunknown;
       phoneNumber: string;
       phoneCodeHash: string;
       reason?: string;
@@ -27675,7 +26538,6 @@ export namespace Api {
     classType: "request";
     className: "auth.ResendCode";
     static fromReader(reader: Reader): ResendCode;
-      // flags: Api.Typeunknown;
       phoneNumber: string;
       phoneCodeHash: string;
       reason?: string;
@@ -27761,7 +26623,6 @@ export namespace Api {
       webAuthToken: string;
     }
     export class RequestFirebaseSms extends Request<Partial<{
-      // flags: Api.Typeunknown;
       phoneNumber: string;
       phoneCodeHash: string;
       safetyNetToken?: string;
@@ -27773,7 +26634,6 @@ export namespace Api {
     classType: "request";
     className: "auth.RequestFirebaseSms";
     static fromReader(reader: Reader): RequestFirebaseSms;
-      // flags: Api.Typeunknown;
       phoneNumber: string;
       phoneCodeHash: string;
       safetyNetToken?: string;
@@ -27833,7 +26693,6 @@ export namespace Api {
       apiHash: string;
     }
     export class FinishPasskeyLogin extends Request<Partial<{
-      // flags: Api.Typeunknown;
       credential: Api.TypeInputPasskeyCredential;
       fromDcId?: int;
       fromAuthKeyId?: long;
@@ -27843,7 +26702,6 @@ export namespace Api {
     classType: "request";
     className: "auth.FinishPasskeyLogin";
     static fromReader(reader: Reader): FinishPasskeyLogin;
-      // flags: Api.Typeunknown;
       credential: Api.TypeInputPasskeyCredential;
       fromDcId?: int;
       fromAuthKeyId?: long;
@@ -27859,7 +26717,6 @@ export namespace Api {
       webAuthToken: string;
     }
     export class InitFirebasePnvLogin extends Request<Partial<{
-      // flags: Api.Typeunknown;
       exceptIds?: long[];
       apiId: int;
       apiHash: string;
@@ -27869,7 +26726,6 @@ export namespace Api {
     classType: "request";
     className: "auth.InitFirebasePnvLogin";
     static fromReader(reader: Reader): InitFirebasePnvLogin;
-      // flags: Api.Typeunknown;
       exceptIds?: long[];
       apiId: int;
       apiHash: string;
@@ -27885,7 +26741,6 @@ export namespace Api {
       googleToken: string;
     }
     export class FirebasePnvSignUp extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noJoinedNotifications?: boolean;
       firstName: string;
       lastName: string;
@@ -27895,7 +26750,6 @@ export namespace Api {
     classType: "request";
     className: "auth.FirebasePnvSignUp";
     static fromReader(reader: Reader): FirebasePnvSignUp;
-      // flags: Api.Typeunknown;
       noJoinedNotifications?: boolean;
       firstName: string;
       lastName: string;
@@ -27904,7 +26758,6 @@ export namespace Api {
 
   export namespace account {
     export class RegisterDevice extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noMuted?: boolean;
       tokenType: int;
       token: string;
@@ -27917,7 +26770,6 @@ export namespace Api {
     classType: "request";
     className: "account.RegisterDevice";
     static fromReader(reader: Reader): RegisterDevice;
-      // flags: Api.Typeunknown;
       noMuted?: boolean;
       tokenType: int;
       token: string;
@@ -27969,7 +26821,6 @@ export namespace Api {
     static fromReader(reader: Reader): ResetNotifySettings;
 }
     export class UpdateProfile extends Request<Partial<{
-      // flags: Api.Typeunknown;
       firstName?: string;
       lastName?: string;
       about?: string;
@@ -27979,7 +26830,6 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateProfile";
     static fromReader(reader: Reader): UpdateProfile;
-      // flags: Api.Typeunknown;
       firstName?: string;
       lastName?: string;
       about?: string;
@@ -28061,7 +26911,6 @@ export namespace Api {
       rules: Api.TypeInputPrivacyRule[];
     }
     export class DeleteAccount extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reason: string;
       password?: Api.TypeInputCheckPasswordSRP;
     }>, Bool> {
@@ -28070,7 +26919,6 @@ export namespace Api {
     classType: "request";
     className: "account.DeleteAccount";
     static fromReader(reader: Reader): DeleteAccount;
-      // flags: Api.Typeunknown;
       reason: string;
       password?: Api.TypeInputCheckPasswordSRP;
     }
@@ -28355,7 +27203,6 @@ export namespace Api {
       verification: Api.TypeEmailVerification;
     }
     export class InitTakeoutSession extends Request<Partial<{
-      // flags: Api.Typeunknown;
       contacts?: boolean;
       messageUsers?: boolean;
       messageChats?: boolean;
@@ -28369,7 +27216,6 @@ export namespace Api {
     classType: "request";
     className: "account.InitTakeoutSession";
     static fromReader(reader: Reader): InitTakeoutSession;
-      // flags: Api.Typeunknown;
       contacts?: boolean;
       messageUsers?: boolean;
       messageChats?: boolean;
@@ -28379,7 +27225,6 @@ export namespace Api {
       fileMaxSize?: long;
     }
     export class FinishTakeoutSession extends Request<Partial<{
-      // flags: Api.Typeunknown;
       success?: boolean;
     }>, Bool> {
     CONSTRUCTOR_ID: 489050862;
@@ -28387,7 +27232,6 @@ export namespace Api {
     classType: "request";
     className: "account.FinishTakeoutSession";
     static fromReader(reader: Reader): FinishTakeoutSession;
-      // flags: Api.Typeunknown;
       success?: boolean;
     }
     export class ConfirmPasswordEmail extends Request<Partial<{
@@ -28432,7 +27276,6 @@ export namespace Api {
       silent: Bool;
     }
     export class GetNotifyExceptions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       compareSound?: boolean;
       compareStories?: boolean;
       peer?: Api.TypeEntityLike;
@@ -28442,7 +27285,6 @@ export namespace Api {
     classType: "request";
     className: "account.GetNotifyExceptions";
     static fromReader(reader: Reader): GetNotifyExceptions;
-      // flags: Api.Typeunknown;
       compareSound?: boolean;
       compareStories?: boolean;
       peer?: Api.TypeEntityLike;
@@ -28458,7 +27300,6 @@ export namespace Api {
       wallpaper: Api.TypeInputWallPaper;
     }
     export class UploadWallPaper extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forChat?: boolean;
       file: Api.TypeInputFile;
       mimeType: string;
@@ -28469,7 +27310,6 @@ export namespace Api {
     classType: "request";
     className: "account.UploadWallPaper";
     static fromReader(reader: Reader): UploadWallPaper;
-      // flags: Api.Typeunknown;
       forChat?: boolean;
       file: Api.TypeInputFile;
       mimeType: string;
@@ -28516,7 +27356,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetAutoDownloadSettings;
 }
     export class SaveAutoDownloadSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       low?: boolean;
       high?: boolean;
       settings: Api.TypeAutoDownloadSettings;
@@ -28526,13 +27365,11 @@ export namespace Api {
     classType: "request";
     className: "account.SaveAutoDownloadSettings";
     static fromReader(reader: Reader): SaveAutoDownloadSettings;
-      // flags: Api.Typeunknown;
       low?: boolean;
       high?: boolean;
       settings: Api.TypeAutoDownloadSettings;
     }
     export class UploadTheme extends Request<Partial<{
-      // flags: Api.Typeunknown;
       file: Api.TypeInputFile;
       thumb?: Api.TypeInputFile;
       fileName: string;
@@ -28543,14 +27380,12 @@ export namespace Api {
     classType: "request";
     className: "account.UploadTheme";
     static fromReader(reader: Reader): UploadTheme;
-      // flags: Api.Typeunknown;
       file: Api.TypeInputFile;
       thumb?: Api.TypeInputFile;
       fileName: string;
       mimeType: string;
     }
     export class CreateTheme extends Request<Partial<{
-      // flags: Api.Typeunknown;
       slug: string;
       title: string;
       document?: Api.TypeInputDocument;
@@ -28561,14 +27396,12 @@ export namespace Api {
     classType: "request";
     className: "account.CreateTheme";
     static fromReader(reader: Reader): CreateTheme;
-      // flags: Api.Typeunknown;
       slug: string;
       title: string;
       document?: Api.TypeInputDocument;
       settings?: Api.TypeInputThemeSettings[];
     }
     export class UpdateTheme extends Request<Partial<{
-      // flags: Api.Typeunknown;
       format: string;
       theme: Api.TypeInputTheme;
       slug?: string;
@@ -28581,7 +27414,6 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateTheme";
     static fromReader(reader: Reader): UpdateTheme;
-      // flags: Api.Typeunknown;
       format: string;
       theme: Api.TypeInputTheme;
       slug?: string;
@@ -28602,7 +27434,6 @@ export namespace Api {
       unsave: Bool;
     }
     export class InstallTheme extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       theme?: Api.TypeInputTheme;
       format?: string;
@@ -28613,7 +27444,6 @@ export namespace Api {
     classType: "request";
     className: "account.InstallTheme";
     static fromReader(reader: Reader): InstallTheme;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       theme?: Api.TypeInputTheme;
       format?: string;
@@ -28644,7 +27474,6 @@ export namespace Api {
       hash: long;
     }
     export class SetContentSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       sensitiveEnabled?: boolean;
     }>, Bool> {
     CONSTRUCTOR_ID: 3044323691;
@@ -28652,7 +27481,6 @@ export namespace Api {
     classType: "request";
     className: "account.SetContentSettings";
     static fromReader(reader: Reader): SetContentSettings;
-      // flags: Api.Typeunknown;
       sensitiveEnabled?: boolean;
     }
     export class GetContentSettings extends Request<void, account.TypeContentSettings> {
@@ -28740,7 +27568,6 @@ export namespace Api {
       authorizationTtlDays: int;
     }
     export class ChangeAuthorizationSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       confirmed?: boolean;
       hash: long;
       encryptedRequestsDisabled?: Bool;
@@ -28751,7 +27578,6 @@ export namespace Api {
     classType: "request";
     className: "account.ChangeAuthorizationSettings";
     static fromReader(reader: Reader): ChangeAuthorizationSettings;
-      // flags: Api.Typeunknown;
       confirmed?: boolean;
       hash: long;
       encryptedRequestsDisabled?: Bool;
@@ -28880,7 +27706,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetAutoSaveSettings;
 }
     export class SaveAutoSaveSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       users?: boolean;
       chats?: boolean;
       broadcasts?: boolean;
@@ -28892,7 +27717,6 @@ export namespace Api {
     classType: "request";
     className: "account.SaveAutoSaveSettings";
     static fromReader(reader: Reader): SaveAutoSaveSettings;
-      // flags: Api.Typeunknown;
       users?: boolean;
       chats?: boolean;
       broadcasts?: boolean;
@@ -28917,7 +27741,6 @@ export namespace Api {
       codes: string[];
     }
     export class UpdateColor extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forProfile?: boolean;
       color?: Api.TypePeerColor;
     }>, Bool> {
@@ -28926,7 +27749,6 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateColor";
     static fromReader(reader: Reader): UpdateColor;
-      // flags: Api.Typeunknown;
       forProfile?: boolean;
       color?: Api.TypePeerColor;
     }
@@ -28961,7 +27783,6 @@ export namespace Api {
       hash: long;
     }
     export class UpdateBusinessWorkHours extends Request<Partial<{
-      // flags: Api.Typeunknown;
       businessWorkHours?: Api.TypeBusinessWorkHours;
     }>, Bool> {
     CONSTRUCTOR_ID: 1258348646;
@@ -28969,11 +27790,9 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateBusinessWorkHours";
     static fromReader(reader: Reader): UpdateBusinessWorkHours;
-      // flags: Api.Typeunknown;
       businessWorkHours?: Api.TypeBusinessWorkHours;
     }
     export class UpdateBusinessLocation extends Request<Partial<{
-      // flags: Api.Typeunknown;
       geoPoint?: Api.TypeInputGeoPoint;
       address?: string;
     }>, Bool> {
@@ -28982,12 +27801,10 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateBusinessLocation";
     static fromReader(reader: Reader): UpdateBusinessLocation;
-      // flags: Api.Typeunknown;
       geoPoint?: Api.TypeInputGeoPoint;
       address?: string;
     }
     export class UpdateBusinessGreetingMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       message?: Api.TypeInputBusinessGreetingMessage;
     }>, Bool> {
     CONSTRUCTOR_ID: 1724755908;
@@ -28995,11 +27812,9 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateBusinessGreetingMessage";
     static fromReader(reader: Reader): UpdateBusinessGreetingMessage;
-      // flags: Api.Typeunknown;
       message?: Api.TypeInputBusinessGreetingMessage;
     }
     export class UpdateBusinessAwayMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       message?: Api.TypeInputBusinessAwayMessage;
     }>, Bool> {
     CONSTRUCTOR_ID: 2724888485;
@@ -29007,11 +27822,9 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateBusinessAwayMessage";
     static fromReader(reader: Reader): UpdateBusinessAwayMessage;
-      // flags: Api.Typeunknown;
       message?: Api.TypeInputBusinessAwayMessage;
     }
     export class UpdateConnectedBot extends Request<Partial<{
-      // flags: Api.Typeunknown;
       deleted?: boolean;
       rights?: Api.TypeBusinessBotRights;
       bot: Api.TypeEntityLike;
@@ -29022,7 +27835,6 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateConnectedBot";
     static fromReader(reader: Reader): UpdateConnectedBot;
-      // flags: Api.Typeunknown;
       deleted?: boolean;
       rights?: Api.TypeBusinessBotRights;
       bot: Api.TypeEntityLike;
@@ -29046,7 +27858,6 @@ export namespace Api {
       connectionId: string;
     }
     export class UpdateBusinessIntro extends Request<Partial<{
-      // flags: Api.Typeunknown;
       intro?: Api.TypeInputBusinessIntro;
     }>, Bool> {
     CONSTRUCTOR_ID: 2786381876;
@@ -29054,7 +27865,6 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateBusinessIntro";
     static fromReader(reader: Reader): UpdateBusinessIntro;
-      // flags: Api.Typeunknown;
       intro?: Api.TypeInputBusinessIntro;
     }
     export class ToggleConnectedBotPaused extends Request<Partial<{
@@ -29080,7 +27890,6 @@ export namespace Api {
       peer: Api.TypeEntityLike;
     }
     export class UpdateBirthday extends Request<Partial<{
-      // flags: Api.Typeunknown;
       birthday?: Api.TypeBirthday;
     }>, Bool> {
     CONSTRUCTOR_ID: 3429764113;
@@ -29088,7 +27897,6 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateBirthday";
     static fromReader(reader: Reader): UpdateBirthday;
-      // flags: Api.Typeunknown;
       birthday?: Api.TypeBirthday;
     }
     export class CreateBusinessChatLink extends Request<Partial<{
@@ -29188,7 +27996,6 @@ export namespace Api {
       hash: long;
     }
     export class GetPaidMessagesRevenue extends Request<Partial<{
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       userId: Api.TypeEntityLike;
     }>, account.TypePaidMessagesRevenue> {
@@ -29197,12 +28004,10 @@ export namespace Api {
     classType: "request";
     className: "account.GetPaidMessagesRevenue";
     static fromReader(reader: Reader): GetPaidMessagesRevenue;
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       userId: Api.TypeEntityLike;
     }
     export class ToggleNoPaidMessagesException extends Request<Partial<{
-      // flags: Api.Typeunknown;
       refundCharged?: boolean;
       requirePayment?: boolean;
       parentPeer?: Api.TypeEntityLike;
@@ -29213,7 +28018,6 @@ export namespace Api {
     classType: "request";
     className: "account.ToggleNoPaidMessagesException";
     static fromReader(reader: Reader): ToggleNoPaidMessagesException;
-      // flags: Api.Typeunknown;
       refundCharged?: boolean;
       requirePayment?: boolean;
       parentPeer?: Api.TypeEntityLike;
@@ -29230,7 +28034,6 @@ export namespace Api {
       tab: Api.TypeProfileTab;
     }
     export class SaveMusic extends Request<Partial<{
-      // flags: Api.Typeunknown;
       unsave?: boolean;
       id: Api.TypeInputDocument;
       afterId?: Api.TypeInputDocument;
@@ -29240,7 +28043,6 @@ export namespace Api {
     classType: "request";
     className: "account.SaveMusic";
     static fromReader(reader: Reader): SaveMusic;
-      // flags: Api.Typeunknown;
       unsave?: boolean;
       id: Api.TypeInputDocument;
       afterId?: Api.TypeInputDocument;
@@ -29324,7 +28126,6 @@ export namespace Api {
       hash: long;
     }
     export class UpdateWebBrowserSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       openExternalBrowser?: boolean;
       displayCloseButton?: boolean;
     }>, account.TypeWebBrowserSettings> {
@@ -29333,12 +28134,10 @@ export namespace Api {
     classType: "request";
     className: "account.UpdateWebBrowserSettings";
     static fromReader(reader: Reader): UpdateWebBrowserSettings;
-      // flags: Api.Typeunknown;
       openExternalBrowser?: boolean;
       displayCloseButton?: boolean;
     }
     export class ToggleWebBrowserSettingsException extends Request<Partial<{
-      // flags: Api.Typeunknown;
       delete?: boolean;
       openExternalBrowser?: Bool;
       url: string;
@@ -29348,7 +28147,6 @@ export namespace Api {
     classType: "request";
     className: "account.ToggleWebBrowserSettingsException";
     static fromReader(reader: Reader): ToggleWebBrowserSettingsException;
-      // flags: Api.Typeunknown;
       delete?: boolean;
       openExternalBrowser?: Bool;
       url: string;
@@ -29371,7 +28169,6 @@ export namespace Api {
       settings: Api.TypeCodeSettings;
     }
     export class ConfirmSimBind extends Request<Partial<{
-      // flags: Api.Typeunknown;
       phoneCodeHash: string;
       phoneCode: string;
       sim?: Api.TypeInputSimInfo;
@@ -29381,7 +28178,6 @@ export namespace Api {
     classType: "request";
     className: "account.ConfirmSimBind";
     static fromReader(reader: Reader): ConfirmSimBind;
-      // flags: Api.Typeunknown;
       phoneCodeHash: string;
       phoneCode: string;
       sim?: Api.TypeInputSimInfo;
@@ -29411,7 +28207,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetSimBindState;
 }
     export class ReportSimState extends Request<Partial<{
-      // flags: Api.Typeunknown;
       simPresent?: boolean;
       simChanged?: boolean;
       sim?: Api.TypeInputSimInfo;
@@ -29421,7 +28216,6 @@ export namespace Api {
     classType: "request";
     className: "account.ReportSimState";
     static fromReader(reader: Reader): ReportSimState;
-      // flags: Api.Typeunknown;
       simPresent?: boolean;
       simChanged?: boolean;
       sim?: Api.TypeInputSimInfo;
@@ -29582,7 +28376,6 @@ export namespace Api {
       phones: string[];
     }
     export class Block extends Request<Partial<{
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       id: Api.TypeEntityLike;
     }>, Bool> {
@@ -29591,12 +28384,10 @@ export namespace Api {
     classType: "request";
     className: "contacts.Block";
     static fromReader(reader: Reader): Block;
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       id: Api.TypeEntityLike;
     }
     export class Unblock extends Request<Partial<{
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       id: Api.TypeEntityLike;
     }>, Bool> {
@@ -29605,12 +28396,10 @@ export namespace Api {
     classType: "request";
     className: "contacts.Unblock";
     static fromReader(reader: Reader): Unblock;
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       id: Api.TypeEntityLike;
     }
     export class GetBlocked extends Request<Partial<{
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       offset: int;
       limit: int;
@@ -29620,13 +28409,11 @@ export namespace Api {
     classType: "request";
     className: "contacts.GetBlocked";
     static fromReader(reader: Reader): GetBlocked;
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       offset: int;
       limit: int;
     }
     export class Search extends Request<Partial<{
-      // flags: Api.Typeunknown;
       broadcasts?: boolean;
       bots?: boolean;
       q: string;
@@ -29637,14 +28424,12 @@ export namespace Api {
     classType: "request";
     className: "contacts.Search";
     static fromReader(reader: Reader): Search;
-      // flags: Api.Typeunknown;
       broadcasts?: boolean;
       bots?: boolean;
       q: string;
       limit: int;
     }
     export class ResolveUsername extends Request<Partial<{
-      // flags: Api.Typeunknown;
       username: string;
       referer?: string;
     }>, contacts.TypeResolvedPeer> {
@@ -29653,12 +28438,10 @@ export namespace Api {
     classType: "request";
     className: "contacts.ResolveUsername";
     static fromReader(reader: Reader): ResolveUsername;
-      // flags: Api.Typeunknown;
       username: string;
       referer?: string;
     }
     export class GetTopPeers extends Request<Partial<{
-      // flags: Api.Typeunknown;
       correspondents?: boolean;
       botsPm?: boolean;
       botsInline?: boolean;
@@ -29678,7 +28461,6 @@ export namespace Api {
     classType: "request";
     className: "contacts.GetTopPeers";
     static fromReader(reader: Reader): GetTopPeers;
-      // flags: Api.Typeunknown;
       correspondents?: boolean;
       botsPm?: boolean;
       botsInline?: boolean;
@@ -29730,7 +28512,6 @@ export namespace Api {
       enabled: Bool;
     }
     export class AddContact extends Request<Partial<{
-      // flags: Api.Typeunknown;
       addPhonePrivacyException?: boolean;
       id: Api.TypeEntityLike;
       firstName: string;
@@ -29743,7 +28524,6 @@ export namespace Api {
     classType: "request";
     className: "contacts.AddContact";
     static fromReader(reader: Reader): AddContact;
-      // flags: Api.Typeunknown;
       addPhonePrivacyException?: boolean;
       id: Api.TypeEntityLike;
       firstName: string;
@@ -29762,7 +28542,6 @@ export namespace Api {
       id: Api.TypeEntityLike;
     }
     export class GetLocated extends Request<Partial<{
-      // flags: Api.Typeunknown;
       background?: boolean;
       geoPoint: Api.TypeInputGeoPoint;
       selfExpires?: int;
@@ -29772,13 +28551,11 @@ export namespace Api {
     classType: "request";
     className: "contacts.GetLocated";
     static fromReader(reader: Reader): GetLocated;
-      // flags: Api.Typeunknown;
       background?: boolean;
       geoPoint: Api.TypeInputGeoPoint;
       selfExpires?: int;
     }
     export class BlockFromReplies extends Request<Partial<{
-      // flags: Api.Typeunknown;
       deleteMessage?: boolean;
       deleteHistory?: boolean;
       reportSpam?: boolean;
@@ -29789,7 +28566,6 @@ export namespace Api {
     classType: "request";
     className: "contacts.BlockFromReplies";
     static fromReader(reader: Reader): BlockFromReplies;
-      // flags: Api.Typeunknown;
       deleteMessage?: boolean;
       deleteHistory?: boolean;
       reportSpam?: boolean;
@@ -29833,7 +28609,6 @@ export namespace Api {
       id: long[];
     }
     export class SetBlocked extends Request<Partial<{
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       id: Api.TypeEntityLike[];
       limit: int;
@@ -29843,7 +28618,6 @@ export namespace Api {
     classType: "request";
     className: "contacts.SetBlocked";
     static fromReader(reader: Reader): SetBlocked;
-      // flags: Api.Typeunknown;
       myStoriesFrom?: boolean;
       id: Api.TypeEntityLike[];
       limit: int;
@@ -29878,7 +28652,6 @@ export namespace Api {
       note: Api.TypeTextWithEntities;
     }
     export class ExportNoPaidMessagesToken extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revoke?: boolean;
       temporary?: boolean;
     }>, Api.TypeExportedNoPaidMessagesToken> {
@@ -29887,7 +28660,6 @@ export namespace Api {
     classType: "request";
     className: "contacts.ExportNoPaidMessagesToken";
     static fromReader(reader: Reader): ExportNoPaidMessagesToken;
-      // flags: Api.Typeunknown;
       revoke?: boolean;
       temporary?: boolean;
     }
@@ -29917,7 +28689,6 @@ export namespace Api {
       id: Api.TypeInputMessage[];
     }
     export class GetDialogs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       excludePinned?: boolean;
       folderId?: int;
       offsetDate: int;
@@ -29931,7 +28702,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetDialogs";
     static fromReader(reader: Reader): GetDialogs;
-      // flags: Api.Typeunknown;
       excludePinned?: boolean;
       folderId?: int;
       offsetDate: int;
@@ -29965,7 +28735,6 @@ export namespace Api {
       hash: long;
     }
     export class Search extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       q: string;
       fromId?: Api.TypeEntityLike;
@@ -29987,7 +28756,6 @@ export namespace Api {
     classType: "request";
     className: "messages.Search";
     static fromReader(reader: Reader): Search;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       q: string;
       fromId?: Api.TypeEntityLike;
@@ -30017,7 +28785,6 @@ export namespace Api {
       maxId: int;
     }
     export class DeleteHistory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       justClear?: boolean;
       revoke?: boolean;
       peer: Api.TypeEntityLike;
@@ -30030,7 +28797,6 @@ export namespace Api {
     classType: "request";
     className: "messages.DeleteHistory";
     static fromReader(reader: Reader): DeleteHistory;
-      // flags: Api.Typeunknown;
       justClear?: boolean;
       revoke?: boolean;
       peer: Api.TypeEntityLike;
@@ -30039,7 +28805,6 @@ export namespace Api {
       maxDate?: int;
     }
     export class DeleteMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revoke?: boolean;
       id: int[];
     }>, messages.TypeAffectedMessages> {
@@ -30048,7 +28813,6 @@ export namespace Api {
     classType: "request";
     className: "messages.DeleteMessages";
     static fromReader(reader: Reader): DeleteMessages;
-      // flags: Api.Typeunknown;
       revoke?: boolean;
       id: int[];
     }
@@ -30063,7 +28827,6 @@ export namespace Api {
       maxId: int;
     }
     export class SetTyping extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       action: Api.TypeSendMessageAction;
@@ -30073,13 +28836,11 @@ export namespace Api {
     classType: "request";
     className: "messages.SetTyping";
     static fromReader(reader: Reader): SetTyping;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       action: Api.TypeSendMessageAction;
     }
     export class SendMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       silent?: boolean;
       background?: boolean;
@@ -30108,7 +28869,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendMessage";
     static fromReader(reader: Reader): SendMessage;
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       silent?: boolean;
       background?: boolean;
@@ -30133,7 +28893,6 @@ export namespace Api {
       richMessage?: Api.TypeInputRichMessage;
     }
     export class SendMedia extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       clearDraft?: boolean;
@@ -30161,7 +28920,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendMedia";
     static fromReader(reader: Reader): SendMedia;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       clearDraft?: boolean;
@@ -30185,7 +28943,6 @@ export namespace Api {
       suggestedPost?: Api.TypeSuggestedPost;
     }
     export class ForwardMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       withMyScore?: boolean;
@@ -30214,7 +28971,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ForwardMessages";
     static fromReader(reader: Reader): ForwardMessages;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       withMyScore?: boolean;
@@ -30333,7 +29089,6 @@ export namespace Api {
       fwdLimit: int;
     }
     export class DeleteChatUser extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revokeHistory?: boolean;
       chatId: long;
       userId: Api.TypeEntityLike;
@@ -30343,13 +29098,11 @@ export namespace Api {
     classType: "request";
     className: "messages.DeleteChatUser";
     static fromReader(reader: Reader): DeleteChatUser;
-      // flags: Api.Typeunknown;
       revokeHistory?: boolean;
       chatId: long;
       userId: Api.TypeEntityLike;
     }
     export class CreateChat extends Request<Partial<{
-      // flags: Api.Typeunknown;
       users: Api.TypeEntityLike[];
       title: string;
       ttlPeriod?: int;
@@ -30359,7 +29112,6 @@ export namespace Api {
     classType: "request";
     className: "messages.CreateChat";
     static fromReader(reader: Reader): CreateChat;
-      // flags: Api.Typeunknown;
       users: Api.TypeEntityLike[];
       title: string;
       ttlPeriod?: int;
@@ -30405,7 +29157,6 @@ export namespace Api {
       keyFingerprint: long;
     }
     export class DiscardEncryption extends Request<Partial<{
-      // flags: Api.Typeunknown;
       deleteHistory?: boolean;
       chatId: int;
     }>, Bool> {
@@ -30414,7 +29165,6 @@ export namespace Api {
     classType: "request";
     className: "messages.DiscardEncryption";
     static fromReader(reader: Reader): DiscardEncryption;
-      // flags: Api.Typeunknown;
       deleteHistory?: boolean;
       chatId: int;
     }
@@ -30443,7 +29193,6 @@ export namespace Api {
       maxDate: int;
     }
     export class SendEncrypted extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       peer: Api.TypeInputEncryptedChat;
       randomId?: long;
@@ -30454,14 +29203,12 @@ export namespace Api {
     classType: "request";
     className: "messages.SendEncrypted";
     static fromReader(reader: Reader): SendEncrypted;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       peer: Api.TypeInputEncryptedChat;
       randomId?: long;
       data: bytes;
     }
     export class SendEncryptedFile extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       peer: Api.TypeInputEncryptedChat;
       randomId?: long;
@@ -30473,7 +29220,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendEncryptedFile";
     static fromReader(reader: Reader): SendEncryptedFile;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       peer: Api.TypeInputEncryptedChat;
       randomId?: long;
@@ -30547,7 +29293,6 @@ export namespace Api {
       hash: long;
     }
     export class GetWebPagePreview extends Request<Partial<{
-      // flags: Api.Typeunknown;
       message: string;
       entities?: Api.TypeMessageEntity[];
     }>, messages.TypeWebPagePreview> {
@@ -30556,12 +29301,10 @@ export namespace Api {
     classType: "request";
     className: "messages.GetWebPagePreview";
     static fromReader(reader: Reader): GetWebPagePreview;
-      // flags: Api.Typeunknown;
       message: string;
       entities?: Api.TypeMessageEntity[];
     }
     export class ExportChatInvite extends Request<Partial<{
-      // flags: Api.Typeunknown;
       legacyRevokePermanent?: boolean;
       requestNeeded?: boolean;
       peer: Api.TypeEntityLike;
@@ -30575,7 +29318,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ExportChatInvite";
     static fromReader(reader: Reader): ExportChatInvite;
-      // flags: Api.Typeunknown;
       legacyRevokePermanent?: boolean;
       requestNeeded?: boolean;
       peer: Api.TypeEntityLike;
@@ -30693,7 +29435,6 @@ export namespace Api {
       chatId: long;
     }
     export class SearchGlobal extends Request<Partial<{
-      // flags: Api.Typeunknown;
       broadcastsOnly?: boolean;
       groupsOnly?: boolean;
       usersOnly?: boolean;
@@ -30713,7 +29454,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SearchGlobal";
     static fromReader(reader: Reader): SearchGlobal;
-      // flags: Api.Typeunknown;
       broadcastsOnly?: boolean;
       groupsOnly?: boolean;
       usersOnly?: boolean;
@@ -30729,7 +29469,6 @@ export namespace Api {
       limit: int;
     }
     export class ReorderStickerSets extends Request<Partial<{
-      // flags: Api.Typeunknown;
       masks?: boolean;
       emojis?: boolean;
       order: long[];
@@ -30739,7 +29478,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ReorderStickerSets";
     static fromReader(reader: Reader): ReorderStickerSets;
-      // flags: Api.Typeunknown;
       masks?: boolean;
       emojis?: boolean;
       order: long[];
@@ -30781,7 +29519,6 @@ export namespace Api {
       unsave: Bool;
     }
     export class GetInlineBotResults extends Request<Partial<{
-      // flags: Api.Typeunknown;
       bot: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
       geoPoint?: Api.TypeInputGeoPoint;
@@ -30793,7 +29530,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetInlineBotResults";
     static fromReader(reader: Reader): GetInlineBotResults;
-      // flags: Api.Typeunknown;
       bot: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
       geoPoint?: Api.TypeInputGeoPoint;
@@ -30801,7 +29537,6 @@ export namespace Api {
       offset: string;
     }
     export class SetInlineBotResults extends Request<Partial<{
-      // flags: Api.Typeunknown;
       gallery?: boolean;
       private?: boolean;
       queryId: long;
@@ -30816,7 +29551,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SetInlineBotResults";
     static fromReader(reader: Reader): SetInlineBotResults;
-      // flags: Api.Typeunknown;
       gallery?: boolean;
       private?: boolean;
       queryId: long;
@@ -30827,7 +29561,6 @@ export namespace Api {
       switchWebview?: Api.TypeInlineBotWebView;
     }
     export class SendInlineBotResult extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       clearDraft?: boolean;
@@ -30847,7 +29580,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendInlineBotResult";
     static fromReader(reader: Reader): SendInlineBotResult;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       clearDraft?: boolean;
@@ -30875,7 +29607,6 @@ export namespace Api {
       id: int;
     }
     export class EditMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       invertMedia?: boolean;
       peer: Api.TypeEntityLike;
@@ -30894,7 +29625,6 @@ export namespace Api {
     classType: "request";
     className: "messages.EditMessage";
     static fromReader(reader: Reader): EditMessage;
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       invertMedia?: boolean;
       peer: Api.TypeEntityLike;
@@ -30909,7 +29639,6 @@ export namespace Api {
       richMessage?: Api.TypeInputRichMessage;
     }
     export class EditInlineBotMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       invertMedia?: boolean;
       id: Api.TypeInputBotInlineMessageID;
@@ -30924,7 +29653,6 @@ export namespace Api {
     classType: "request";
     className: "messages.EditInlineBotMessage";
     static fromReader(reader: Reader): EditInlineBotMessage;
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       invertMedia?: boolean;
       id: Api.TypeInputBotInlineMessageID;
@@ -30935,7 +29663,6 @@ export namespace Api {
       richMessage?: Api.TypeInputRichMessage;
     }
     export class GetBotCallbackAnswer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       game?: boolean;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -30947,7 +29674,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetBotCallbackAnswer";
     static fromReader(reader: Reader): GetBotCallbackAnswer;
-      // flags: Api.Typeunknown;
       game?: boolean;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -30955,7 +29681,6 @@ export namespace Api {
       password?: Api.TypeInputCheckPasswordSRP;
     }
     export class SetBotCallbackAnswer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       alert?: boolean;
       queryId: long;
       message?: string;
@@ -30967,7 +29692,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SetBotCallbackAnswer";
     static fromReader(reader: Reader): SetBotCallbackAnswer;
-      // flags: Api.Typeunknown;
       alert?: boolean;
       queryId: long;
       message?: string;
@@ -30985,7 +29709,6 @@ export namespace Api {
       peers: Api.TypeEntityLike[];
     }
     export class SaveDraft extends Request<Partial<{
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       invertMedia?: boolean;
       replyTo?: Api.TypeInputReplyTo;
@@ -31002,7 +29725,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SaveDraft";
     static fromReader(reader: Reader): SaveDraft;
-      // flags: Api.Typeunknown;
       noWebpage?: boolean;
       invertMedia?: boolean;
       replyTo?: Api.TypeInputReplyTo;
@@ -31042,7 +29764,6 @@ export namespace Api {
       id: long[];
     }
     export class GetRecentStickers extends Request<Partial<{
-      // flags: Api.Typeunknown;
       attached?: boolean;
       hash: long;
     }>, messages.TypeRecentStickers> {
@@ -31051,12 +29772,10 @@ export namespace Api {
     classType: "request";
     className: "messages.GetRecentStickers";
     static fromReader(reader: Reader): GetRecentStickers;
-      // flags: Api.Typeunknown;
       attached?: boolean;
       hash: long;
     }
     export class SaveRecentSticker extends Request<Partial<{
-      // flags: Api.Typeunknown;
       attached?: boolean;
       id: Api.TypeInputDocument;
       unsave: Bool;
@@ -31066,13 +29785,11 @@ export namespace Api {
     classType: "request";
     className: "messages.SaveRecentSticker";
     static fromReader(reader: Reader): SaveRecentSticker;
-      // flags: Api.Typeunknown;
       attached?: boolean;
       id: Api.TypeInputDocument;
       unsave: Bool;
     }
     export class ClearRecentStickers extends Request<Partial<{
-      // flags: Api.Typeunknown;
       attached?: boolean;
     }>, Bool> {
     CONSTRUCTOR_ID: 2308530221;
@@ -31080,11 +29797,9 @@ export namespace Api {
     classType: "request";
     className: "messages.ClearRecentStickers";
     static fromReader(reader: Reader): ClearRecentStickers;
-      // flags: Api.Typeunknown;
       attached?: boolean;
     }
     export class GetArchivedStickers extends Request<Partial<{
-      // flags: Api.Typeunknown;
       masks?: boolean;
       emojis?: boolean;
       offsetId: long;
@@ -31095,7 +29810,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetArchivedStickers";
     static fromReader(reader: Reader): GetArchivedStickers;
-      // flags: Api.Typeunknown;
       masks?: boolean;
       emojis?: boolean;
       offsetId: long;
@@ -31122,7 +29836,6 @@ export namespace Api {
       media: Api.TypeInputStickeredMedia;
     }
     export class SetGameScore extends Request<Partial<{
-      // flags: Api.Typeunknown;
       editMessage?: boolean;
       force?: boolean;
       peer: Api.TypeEntityLike;
@@ -31135,7 +29848,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SetGameScore";
     static fromReader(reader: Reader): SetGameScore;
-      // flags: Api.Typeunknown;
       editMessage?: boolean;
       force?: boolean;
       peer: Api.TypeEntityLike;
@@ -31144,7 +29856,6 @@ export namespace Api {
       score: int;
     }
     export class SetInlineGameScore extends Request<Partial<{
-      // flags: Api.Typeunknown;
       editMessage?: boolean;
       force?: boolean;
       id: Api.TypeInputBotInlineMessageID;
@@ -31156,7 +29867,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SetInlineGameScore";
     static fromReader(reader: Reader): SetInlineGameScore;
-      // flags: Api.Typeunknown;
       editMessage?: boolean;
       force?: boolean;
       id: Api.TypeInputBotInlineMessageID;
@@ -31216,7 +29926,6 @@ export namespace Api {
       hash: int;
     }
     export class ToggleDialogPin extends Request<Partial<{
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       peer: Api.TypeEntityLike;
     }>, Bool> {
@@ -31225,12 +29934,10 @@ export namespace Api {
     classType: "request";
     className: "messages.ToggleDialogPin";
     static fromReader(reader: Reader): ToggleDialogPin;
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       peer: Api.TypeEntityLike;
     }
     export class ReorderPinnedDialogs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       force?: boolean;
       folderId: int;
       order: Api.TypeEntityLike[];
@@ -31240,7 +29947,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ReorderPinnedDialogs";
     static fromReader(reader: Reader): ReorderPinnedDialogs;
-      // flags: Api.Typeunknown;
       force?: boolean;
       folderId: int;
       order: Api.TypeEntityLike[];
@@ -31256,7 +29962,6 @@ export namespace Api {
       folderId: int;
     }
     export class SetBotShippingResults extends Request<Partial<{
-      // flags: Api.Typeunknown;
       queryId: long;
       error?: string;
       shippingOptions?: Api.TypeShippingOption[];
@@ -31266,13 +29971,11 @@ export namespace Api {
     classType: "request";
     className: "messages.SetBotShippingResults";
     static fromReader(reader: Reader): SetBotShippingResults;
-      // flags: Api.Typeunknown;
       queryId: long;
       error?: string;
       shippingOptions?: Api.TypeShippingOption[];
     }
     export class SetBotPrecheckoutResults extends Request<Partial<{
-      // flags: Api.Typeunknown;
       success?: boolean;
       queryId: long;
       error?: string;
@@ -31282,13 +29985,11 @@ export namespace Api {
     classType: "request";
     className: "messages.SetBotPrecheckoutResults";
     static fromReader(reader: Reader): SetBotPrecheckoutResults;
-      // flags: Api.Typeunknown;
       success?: boolean;
       queryId: long;
       error?: string;
     }
     export class UploadMedia extends Request<Partial<{
-      // flags: Api.Typeunknown;
       businessConnectionId?: string;
       peer: Api.TypeEntityLike;
       media: Api.TypeInputMedia;
@@ -31298,7 +29999,6 @@ export namespace Api {
     classType: "request";
     className: "messages.UploadMedia";
     static fromReader(reader: Reader): UploadMedia;
-      // flags: Api.Typeunknown;
       businessConnectionId?: string;
       peer: Api.TypeEntityLike;
       media: Api.TypeInputMedia;
@@ -31340,7 +30040,6 @@ export namespace Api {
       unfave: Bool;
     }
     export class GetUnreadMentions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       offsetId: int;
@@ -31354,7 +30053,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetUnreadMentions";
     static fromReader(reader: Reader): GetUnreadMentions;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       offsetId: int;
@@ -31364,7 +30062,6 @@ export namespace Api {
       minId: int;
     }
     export class ReadMentions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
     }>, messages.TypeAffectedHistory> {
@@ -31373,7 +30070,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ReadMentions";
     static fromReader(reader: Reader): ReadMentions;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
     }
@@ -31392,7 +30088,6 @@ export namespace Api {
       hash: long;
     }
     export class SendMultiMedia extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       clearDraft?: boolean;
@@ -31414,7 +30109,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendMultiMedia";
     static fromReader(reader: Reader): SendMultiMedia;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       background?: boolean;
       clearDraft?: boolean;
@@ -31444,7 +30138,6 @@ export namespace Api {
       file: Api.TypeInputEncryptedFile;
     }
     export class SearchStickerSets extends Request<Partial<{
-      // flags: Api.Typeunknown;
       excludeFeatured?: boolean;
       q: string;
       hash: long;
@@ -31454,7 +30147,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SearchStickerSets";
     static fromReader(reader: Reader): SearchStickerSets;
-      // flags: Api.Typeunknown;
       excludeFeatured?: boolean;
       q: string;
       hash: long;
@@ -31467,7 +30159,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetSplitRanges;
 }
     export class MarkDialogUnread extends Request<Partial<{
-      // flags: Api.Typeunknown;
       unread?: boolean;
       parentPeer?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
@@ -31477,13 +30168,11 @@ export namespace Api {
     classType: "request";
     className: "messages.MarkDialogUnread";
     static fromReader(reader: Reader): MarkDialogUnread;
-      // flags: Api.Typeunknown;
       unread?: boolean;
       parentPeer?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
     }
     export class GetDialogUnreadMarks extends Request<Partial<{
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
     }>, Api.TypeDialogPeer[]> {
     CONSTRUCTOR_ID: 555754018;
@@ -31491,7 +30180,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetDialogUnreadMarks";
     static fromReader(reader: Reader): GetDialogUnreadMarks;
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
     }
     export class ClearAllDrafts extends Request<void, Bool> {
@@ -31502,7 +30190,6 @@ export namespace Api {
     static fromReader(reader: Reader): ClearAllDrafts;
 }
     export class UpdatePinnedMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       unpin?: boolean;
       pmOneside?: boolean;
@@ -31514,7 +30201,6 @@ export namespace Api {
     classType: "request";
     className: "messages.UpdatePinnedMessage";
     static fromReader(reader: Reader): UpdatePinnedMessage;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       unpin?: boolean;
       pmOneside?: boolean;
@@ -31626,7 +30312,6 @@ export namespace Api {
       langCode: string;
     }
     export class GetSearchCounters extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       savedPeerId?: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
@@ -31637,14 +30322,12 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSearchCounters";
     static fromReader(reader: Reader): GetSearchCounters;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       savedPeerId?: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       filters: Api.TypeMessagesFilter[];
     }
     export class RequestUrlAuth extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       msgId?: MessageIDLike;
       buttonId?: int;
@@ -31656,7 +30339,6 @@ export namespace Api {
     classType: "request";
     className: "messages.RequestUrlAuth";
     static fromReader(reader: Reader): RequestUrlAuth;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       msgId?: MessageIDLike;
       buttonId?: int;
@@ -31664,7 +30346,6 @@ export namespace Api {
       inAppOrigin?: string;
     }
     export class AcceptUrlAuth extends Request<Partial<{
-      // flags: Api.Typeunknown;
       writeAllowed?: boolean;
       sharePhoneNumber?: boolean;
       peer?: Api.TypeEntityLike;
@@ -31679,7 +30360,6 @@ export namespace Api {
     classType: "request";
     className: "messages.AcceptUrlAuth";
     static fromReader(reader: Reader): AcceptUrlAuth;
-      // flags: Api.Typeunknown;
       writeAllowed?: boolean;
       sharePhoneNumber?: boolean;
       peer?: Api.TypeEntityLike;
@@ -31748,7 +30428,6 @@ export namespace Api {
       id: int[];
     }
     export class GetPollVotes extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       option?: bytes;
@@ -31760,7 +30439,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetPollVotes";
     static fromReader(reader: Reader): GetPollVotes;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       option?: bytes;
@@ -31768,7 +30446,6 @@ export namespace Api {
       limit: int;
     }
     export class ToggleStickerSets extends Request<Partial<{
-      // flags: Api.Typeunknown;
       uninstall?: boolean;
       archive?: boolean;
       unarchive?: boolean;
@@ -31779,7 +30456,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ToggleStickerSets";
     static fromReader(reader: Reader): ToggleStickerSets;
-      // flags: Api.Typeunknown;
       uninstall?: boolean;
       archive?: boolean;
       unarchive?: boolean;
@@ -31800,7 +30476,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetSuggestedDialogFilters;
 }
     export class UpdateDialogFilter extends Request<Partial<{
-      // flags: Api.Typeunknown;
       id: int;
       filter?: Api.TypeDialogFilter;
     }>, Bool> {
@@ -31809,7 +30484,6 @@ export namespace Api {
     classType: "request";
     className: "messages.UpdateDialogFilter";
     static fromReader(reader: Reader): UpdateDialogFilter;
-      // flags: Api.Typeunknown;
       id: int;
       filter?: Api.TypeDialogFilter;
     }
@@ -31890,7 +30564,6 @@ export namespace Api {
       readMaxId: int;
     }
     export class UnpinAllMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       savedPeerId?: Api.TypeEntityLike;
@@ -31900,7 +30573,6 @@ export namespace Api {
     classType: "request";
     className: "messages.UnpinAllMessages";
     static fromReader(reader: Reader): UnpinAllMessages;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       savedPeerId?: Api.TypeEntityLike;
@@ -31916,7 +30588,6 @@ export namespace Api {
       chatId: long;
     }
     export class DeletePhoneCallHistory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revoke?: boolean;
     }>, messages.TypeAffectedFoundMessages> {
     CONSTRUCTOR_ID: 4190888969;
@@ -31924,7 +30595,6 @@ export namespace Api {
     classType: "request";
     className: "messages.DeletePhoneCallHistory";
     static fromReader(reader: Reader): DeletePhoneCallHistory;
-      // flags: Api.Typeunknown;
       revoke?: boolean;
     }
     export class CheckHistoryImport extends Request<Partial<{
@@ -31980,7 +30650,6 @@ export namespace Api {
       importId: long;
     }
     export class GetExportedChatInvites extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revoked?: boolean;
       peer: Api.TypeEntityLike;
       adminId: Api.TypeEntityLike;
@@ -31993,7 +30662,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetExportedChatInvites";
     static fromReader(reader: Reader): GetExportedChatInvites;
-      // flags: Api.Typeunknown;
       revoked?: boolean;
       peer: Api.TypeEntityLike;
       adminId: Api.TypeEntityLike;
@@ -32014,7 +30682,6 @@ export namespace Api {
       link: string;
     }
     export class EditExportedChatInvite extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revoked?: boolean;
       peer: Api.TypeEntityLike;
       link: string;
@@ -32028,7 +30695,6 @@ export namespace Api {
     classType: "request";
     className: "messages.EditExportedChatInvite";
     static fromReader(reader: Reader): EditExportedChatInvite;
-      // flags: Api.Typeunknown;
       revoked?: boolean;
       peer: Api.TypeEntityLike;
       link: string;
@@ -32072,7 +30738,6 @@ export namespace Api {
       peer: Api.TypeEntityLike;
     }
     export class GetChatInviteImporters extends Request<Partial<{
-      // flags: Api.Typeunknown;
       requested?: boolean;
       subscriptionExpired?: boolean;
       peer: Api.TypeEntityLike;
@@ -32087,7 +30752,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetChatInviteImporters";
     static fromReader(reader: Reader): GetChatInviteImporters;
-      // flags: Api.Typeunknown;
       requested?: boolean;
       subscriptionExpired?: boolean;
       peer: Api.TypeEntityLike;
@@ -32144,7 +30808,6 @@ export namespace Api {
       msgId: MessageIDLike;
     }
     export class GetSearchResultsCalendar extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       savedPeerId?: Api.TypeEntityLike;
       filter: Api.TypeMessagesFilter;
@@ -32156,7 +30819,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSearchResultsCalendar";
     static fromReader(reader: Reader): GetSearchResultsCalendar;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       savedPeerId?: Api.TypeEntityLike;
       filter: Api.TypeMessagesFilter;
@@ -32164,7 +30826,6 @@ export namespace Api {
       offsetDate: int;
     }
     export class GetSearchResultsPositions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       savedPeerId?: Api.TypeEntityLike;
       filter: Api.TypeMessagesFilter;
@@ -32176,7 +30837,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSearchResultsPositions";
     static fromReader(reader: Reader): GetSearchResultsPositions;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       savedPeerId?: Api.TypeEntityLike;
       filter: Api.TypeMessagesFilter;
@@ -32184,7 +30844,6 @@ export namespace Api {
       limit: int;
     }
     export class HideChatJoinRequest extends Request<Partial<{
-      // flags: Api.Typeunknown;
       approved?: boolean;
       peer: Api.TypeEntityLike;
       userId: Api.TypeEntityLike;
@@ -32194,13 +30853,11 @@ export namespace Api {
     classType: "request";
     className: "messages.HideChatJoinRequest";
     static fromReader(reader: Reader): HideChatJoinRequest;
-      // flags: Api.Typeunknown;
       approved?: boolean;
       peer: Api.TypeEntityLike;
       userId: Api.TypeEntityLike;
     }
     export class HideAllChatJoinRequests extends Request<Partial<{
-      // flags: Api.Typeunknown;
       approved?: boolean;
       peer: Api.TypeEntityLike;
       link?: string;
@@ -32210,13 +30867,11 @@ export namespace Api {
     classType: "request";
     className: "messages.HideAllChatJoinRequests";
     static fromReader(reader: Reader): HideAllChatJoinRequests;
-      // flags: Api.Typeunknown;
       approved?: boolean;
       peer: Api.TypeEntityLike;
       link?: string;
     }
     export class ToggleNoForwards extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       enabled: Bool;
       requestMsgId?: MessageIDLike;
@@ -32226,7 +30881,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ToggleNoForwards";
     static fromReader(reader: Reader): ToggleNoForwards;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       enabled: Bool;
       requestMsgId?: MessageIDLike;
@@ -32244,7 +30898,6 @@ export namespace Api {
       sendAs: Api.TypeEntityLike;
     }
     export class SendReaction extends Request<Partial<{
-      // flags: Api.Typeunknown;
       big?: boolean;
       addToRecent?: boolean;
       peer: Api.TypeEntityLike;
@@ -32256,7 +30909,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendReaction";
     static fromReader(reader: Reader): SendReaction;
-      // flags: Api.Typeunknown;
       big?: boolean;
       addToRecent?: boolean;
       peer: Api.TypeEntityLike;
@@ -32276,7 +30928,6 @@ export namespace Api {
       id: int[];
     }
     export class GetMessageReactionsList extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       reaction?: Api.TypeReaction;
@@ -32288,7 +30939,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetMessageReactionsList";
     static fromReader(reader: Reader): GetMessageReactionsList;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       reaction?: Api.TypeReaction;
@@ -32296,7 +30946,6 @@ export namespace Api {
       limit: int;
     }
     export class SetChatAvailableReactions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       availableReactions: Api.TypeChatReactions;
       reactionsLimit?: int;
@@ -32307,7 +30956,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SetChatAvailableReactions";
     static fromReader(reader: Reader): SetChatAvailableReactions;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       availableReactions: Api.TypeChatReactions;
       reactionsLimit?: int;
@@ -32334,7 +30982,6 @@ export namespace Api {
       reaction: Api.TypeReaction;
     }
     export class TranslateText extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       id?: int[];
       text?: Api.TypeTextWithEntities[];
@@ -32346,7 +30993,6 @@ export namespace Api {
     classType: "request";
     className: "messages.TranslateText";
     static fromReader(reader: Reader): TranslateText;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       id?: int[];
       text?: Api.TypeTextWithEntities[];
@@ -32354,7 +31000,6 @@ export namespace Api {
       tone?: string;
     }
     export class GetUnreadReactions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       savedPeerId?: Api.TypeEntityLike;
@@ -32369,7 +31014,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetUnreadReactions";
     static fromReader(reader: Reader): GetUnreadReactions;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       savedPeerId?: Api.TypeEntityLike;
@@ -32380,7 +31024,6 @@ export namespace Api {
       minId: int;
     }
     export class ReadReactions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       savedPeerId?: Api.TypeEntityLike;
@@ -32390,7 +31033,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ReadReactions";
     static fromReader(reader: Reader): ReadReactions;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       savedPeerId?: Api.TypeEntityLike;
@@ -32430,7 +31072,6 @@ export namespace Api {
       bot: Api.TypeEntityLike;
     }
     export class ToggleBotInAttachMenu extends Request<Partial<{
-      // flags: Api.Typeunknown;
       writeAllowed?: boolean;
       bot: Api.TypeEntityLike;
       enabled: Bool;
@@ -32440,13 +31081,11 @@ export namespace Api {
     classType: "request";
     className: "messages.ToggleBotInAttachMenu";
     static fromReader(reader: Reader): ToggleBotInAttachMenu;
-      // flags: Api.Typeunknown;
       writeAllowed?: boolean;
       bot: Api.TypeEntityLike;
       enabled: Bool;
     }
     export class RequestWebView extends Request<Partial<{
-      // flags: Api.Typeunknown;
       fromBotMenu?: boolean;
       silent?: boolean;
       compact?: boolean;
@@ -32465,7 +31104,6 @@ export namespace Api {
     classType: "request";
     className: "messages.RequestWebView";
     static fromReader(reader: Reader): RequestWebView;
-      // flags: Api.Typeunknown;
       fromBotMenu?: boolean;
       silent?: boolean;
       compact?: boolean;
@@ -32480,7 +31118,6 @@ export namespace Api {
       sendAs?: Api.TypeEntityLike;
     }
     export class ProlongWebView extends Request<Partial<{
-      // flags: Api.Typeunknown;
       silent?: boolean;
       peer: Api.TypeEntityLike;
       bot: Api.TypeEntityLike;
@@ -32493,7 +31130,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ProlongWebView";
     static fromReader(reader: Reader): ProlongWebView;
-      // flags: Api.Typeunknown;
       silent?: boolean;
       peer: Api.TypeEntityLike;
       bot: Api.TypeEntityLike;
@@ -32502,7 +31138,6 @@ export namespace Api {
       sendAs?: Api.TypeEntityLike;
     }
     export class RequestSimpleWebView extends Request<Partial<{
-      // flags: Api.Typeunknown;
       fromSwitchWebview?: boolean;
       fromSideMenu?: boolean;
       compact?: boolean;
@@ -32518,7 +31153,6 @@ export namespace Api {
     classType: "request";
     className: "messages.RequestSimpleWebView";
     static fromReader(reader: Reader): RequestSimpleWebView;
-      // flags: Api.Typeunknown;
       fromSwitchWebview?: boolean;
       fromSideMenu?: boolean;
       compact?: boolean;
@@ -32690,7 +31324,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetDefaultHistoryTTL;
 }
     export class SendBotRequestedPeer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       msgId?: MessageIDLike;
       webappReqId?: string;
@@ -32702,7 +31335,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendBotRequestedPeer";
     static fromReader(reader: Reader): SendBotRequestedPeer;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       msgId?: MessageIDLike;
       webappReqId?: string;
@@ -32752,7 +31384,6 @@ export namespace Api {
       hash: long;
     }
     export class TogglePeerTranslations extends Request<Partial<{
-      // flags: Api.Typeunknown;
       disabled?: boolean;
       peer: Api.TypeEntityLike;
     }>, Bool> {
@@ -32761,7 +31392,6 @@ export namespace Api {
     classType: "request";
     className: "messages.TogglePeerTranslations";
     static fromReader(reader: Reader): TogglePeerTranslations;
-      // flags: Api.Typeunknown;
       disabled?: boolean;
       peer: Api.TypeEntityLike;
     }
@@ -32778,7 +31408,6 @@ export namespace Api {
       hash: long;
     }
     export class RequestAppWebView extends Request<Partial<{
-      // flags: Api.Typeunknown;
       writeAllowed?: boolean;
       compact?: boolean;
       fullscreen?: boolean;
@@ -32793,7 +31422,6 @@ export namespace Api {
     classType: "request";
     className: "messages.RequestAppWebView";
     static fromReader(reader: Reader): RequestAppWebView;
-      // flags: Api.Typeunknown;
       writeAllowed?: boolean;
       compact?: boolean;
       fullscreen?: boolean;
@@ -32804,7 +31432,6 @@ export namespace Api {
       platform: string;
     }
     export class SetChatWallPaper extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forBoth?: boolean;
       revert?: boolean;
       peer: Api.TypeEntityLike;
@@ -32817,7 +31444,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SetChatWallPaper";
     static fromReader(reader: Reader): SetChatWallPaper;
-      // flags: Api.Typeunknown;
       forBoth?: boolean;
       revert?: boolean;
       peer: Api.TypeEntityLike;
@@ -32826,7 +31452,6 @@ export namespace Api {
       id?: int;
     }
     export class SearchEmojiStickerSets extends Request<Partial<{
-      // flags: Api.Typeunknown;
       excludeFeatured?: boolean;
       q: string;
       hash: long;
@@ -32836,13 +31461,11 @@ export namespace Api {
     classType: "request";
     className: "messages.SearchEmojiStickerSets";
     static fromReader(reader: Reader): SearchEmojiStickerSets;
-      // flags: Api.Typeunknown;
       excludeFeatured?: boolean;
       q: string;
       hash: long;
     }
     export class GetSavedDialogs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       excludePinned?: boolean;
       parentPeer?: Api.TypeEntityLike;
       offsetDate: int;
@@ -32856,7 +31479,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSavedDialogs";
     static fromReader(reader: Reader): GetSavedDialogs;
-      // flags: Api.Typeunknown;
       excludePinned?: boolean;
       parentPeer?: Api.TypeEntityLike;
       offsetDate: int;
@@ -32866,7 +31488,6 @@ export namespace Api {
       hash: long;
     }
     export class GetSavedHistory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
       offsetId: int;
@@ -32882,7 +31503,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSavedHistory";
     static fromReader(reader: Reader): GetSavedHistory;
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
       offsetId: int;
@@ -32894,7 +31514,6 @@ export namespace Api {
       hash: long;
     }
     export class DeleteSavedHistory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
       maxId: int;
@@ -32906,7 +31525,6 @@ export namespace Api {
     classType: "request";
     className: "messages.DeleteSavedHistory";
     static fromReader(reader: Reader): DeleteSavedHistory;
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
       maxId: int;
@@ -32921,7 +31539,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetPinnedSavedDialogs;
 }
     export class ToggleSavedDialogPin extends Request<Partial<{
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       peer: Api.TypeEntityLike;
     }>, Bool> {
@@ -32930,12 +31547,10 @@ export namespace Api {
     classType: "request";
     className: "messages.ToggleSavedDialogPin";
     static fromReader(reader: Reader): ToggleSavedDialogPin;
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       peer: Api.TypeEntityLike;
     }
     export class ReorderPinnedSavedDialogs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       force?: boolean;
       order: Api.TypeEntityLike[];
     }>, Bool> {
@@ -32944,12 +31559,10 @@ export namespace Api {
     classType: "request";
     className: "messages.ReorderPinnedSavedDialogs";
     static fromReader(reader: Reader): ReorderPinnedSavedDialogs;
-      // flags: Api.Typeunknown;
       force?: boolean;
       order: Api.TypeEntityLike[];
     }
     export class GetSavedReactionTags extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       hash: long;
     }>, messages.TypeSavedReactionTags> {
@@ -32958,12 +31571,10 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSavedReactionTags";
     static fromReader(reader: Reader): GetSavedReactionTags;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       hash: long;
     }
     export class UpdateSavedReactionTag extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reaction: Api.TypeReaction;
       title?: string;
     }>, Bool> {
@@ -32972,7 +31583,6 @@ export namespace Api {
     classType: "request";
     className: "messages.UpdateSavedReactionTag";
     static fromReader(reader: Reader): UpdateSavedReactionTag;
-      // flags: Api.Typeunknown;
       reaction: Api.TypeReaction;
       title?: string;
     }
@@ -33051,7 +31661,6 @@ export namespace Api {
       shortcutId: int;
     }
     export class GetQuickReplyMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       shortcutId: int;
       id?: int[];
       hash: long;
@@ -33061,7 +31670,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetQuickReplyMessages";
     static fromReader(reader: Reader): GetQuickReplyMessages;
-      // flags: Api.Typeunknown;
       shortcutId: int;
       id?: int[];
       hash: long;
@@ -33175,7 +31783,6 @@ export namespace Api {
       msgId: MessageIDLike[];
     }
     export class RequestMainWebView extends Request<Partial<{
-      // flags: Api.Typeunknown;
       compact?: boolean;
       fullscreen?: boolean;
       peer: Api.TypeEntityLike;
@@ -33189,7 +31796,6 @@ export namespace Api {
     classType: "request";
     className: "messages.RequestMainWebView";
     static fromReader(reader: Reader): RequestMainWebView;
-      // flags: Api.Typeunknown;
       compact?: boolean;
       fullscreen?: boolean;
       peer: Api.TypeEntityLike;
@@ -33199,7 +31805,6 @@ export namespace Api {
       platform: string;
     }
     export class SendPaidReaction extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
       count: int;
@@ -33211,7 +31816,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SendPaidReaction";
     static fromReader(reader: Reader): SendPaidReaction;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
       count: int;
@@ -33250,7 +31854,6 @@ export namespace Api {
       randomId: bytes;
     }
     export class ClickSponsoredMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       media?: boolean;
       fullscreen?: boolean;
       randomId: bytes;
@@ -33260,7 +31863,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ClickSponsoredMessage";
     static fromReader(reader: Reader): ClickSponsoredMessage;
-      // flags: Api.Typeunknown;
       media?: boolean;
       fullscreen?: boolean;
       randomId: bytes;
@@ -33278,7 +31880,6 @@ export namespace Api {
       option: bytes;
     }
     export class GetSponsoredMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       msgId?: MessageIDLike;
     }>, messages.TypeSponsoredMessages> {
@@ -33287,12 +31888,10 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSponsoredMessages";
     static fromReader(reader: Reader): GetSponsoredMessages;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       msgId?: MessageIDLike;
     }
     export class SavePreparedInlineMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       result: Api.TypeInputBotInlineResult;
       userId: Api.TypeEntityLike;
       peerTypes?: Api.TypeInlineQueryPeerType[];
@@ -33302,7 +31901,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SavePreparedInlineMessage";
     static fromReader(reader: Reader): SavePreparedInlineMessage;
-      // flags: Api.Typeunknown;
       result: Api.TypeInputBotInlineResult;
       userId: Api.TypeEntityLike;
       peerTypes?: Api.TypeInlineQueryPeerType[];
@@ -33320,7 +31918,6 @@ export namespace Api {
       id: string;
     }
     export class SearchStickers extends Request<Partial<{
-      // flags: Api.Typeunknown;
       emojis?: boolean;
       q: string;
       emoticon: string;
@@ -33334,7 +31931,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SearchStickers";
     static fromReader(reader: Reader): SearchStickers;
-      // flags: Api.Typeunknown;
       emojis?: boolean;
       q: string;
       emoticon: string;
@@ -33344,7 +31940,6 @@ export namespace Api {
       hash: long;
     }
     export class ReportMessagesDelivery extends Request<Partial<{
-      // flags: Api.Typeunknown;
       push?: boolean;
       peer: Api.TypeEntityLike;
       id: int[];
@@ -33354,13 +31949,11 @@ export namespace Api {
     classType: "request";
     className: "messages.ReportMessagesDelivery";
     static fromReader(reader: Reader): ReportMessagesDelivery;
-      // flags: Api.Typeunknown;
       push?: boolean;
       peer: Api.TypeEntityLike;
       id: int[];
     }
     export class GetSavedDialogsByID extends Request<Partial<{
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       ids: Api.TypeEntityLike[];
     }>, messages.TypeSavedDialogs> {
@@ -33369,7 +31962,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetSavedDialogsByID";
     static fromReader(reader: Reader): GetSavedDialogsByID;
-      // flags: Api.Typeunknown;
       parentPeer?: Api.TypeEntityLike;
       ids: Api.TypeEntityLike[];
     }
@@ -33418,7 +32010,6 @@ export namespace Api {
       list: Api.TypeTodoItem[];
     }
     export class ToggleSuggestedPostApproval extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reject?: boolean;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -33430,7 +32021,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ToggleSuggestedPostApproval";
     static fromReader(reader: Reader): ToggleSuggestedPostApproval;
-      // flags: Api.Typeunknown;
       reject?: boolean;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -33438,7 +32028,6 @@ export namespace Api {
       rejectComment?: string;
     }
     export class GetForumTopics extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       q?: string;
       iconEmojiId?: long;
@@ -33453,7 +32042,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetForumTopics";
     static fromReader(reader: Reader): GetForumTopics;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       q?: string;
       iconEmojiId?: long;
@@ -33476,7 +32064,6 @@ export namespace Api {
       topics: int[];
     }
     export class EditForumTopic extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topicId: int;
       title?: string;
@@ -33489,7 +32076,6 @@ export namespace Api {
     classType: "request";
     className: "messages.EditForumTopic";
     static fromReader(reader: Reader): EditForumTopic;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topicId: int;
       title?: string;
@@ -33512,7 +32098,6 @@ export namespace Api {
       pinned: Bool;
     }
     export class ReorderPinnedForumTopics extends Request<Partial<{
-      // flags: Api.Typeunknown;
       force?: boolean;
       peer: Api.TypeEntityLike;
       order: int[];
@@ -33522,13 +32107,11 @@ export namespace Api {
     classType: "request";
     className: "messages.ReorderPinnedForumTopics";
     static fromReader(reader: Reader): ReorderPinnedForumTopics;
-      // flags: Api.Typeunknown;
       force?: boolean;
       peer: Api.TypeEntityLike;
       order: int[];
     }
     export class CreateForumTopic extends Request<Partial<{
-      // flags: Api.Typeunknown;
       titleMissing?: boolean;
       peer: Api.TypeEntityLike;
       title: string;
@@ -33542,7 +32125,6 @@ export namespace Api {
     classType: "request";
     className: "messages.CreateForumTopic";
     static fromReader(reader: Reader): CreateForumTopic;
-      // flags: Api.Typeunknown;
       titleMissing?: boolean;
       peer: Api.TypeEntityLike;
       title: string;
@@ -33571,7 +32153,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetEmojiGameInfo;
 }
     export class SummarizeText extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       toLang?: string;
@@ -33582,7 +32163,6 @@ export namespace Api {
     classType: "request";
     className: "messages.SummarizeText";
     static fromReader(reader: Reader): SummarizeText;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       toLang?: string;
@@ -33649,7 +32229,6 @@ export namespace Api {
       matchCode: string;
     }
     export class ComposeMessageWithAI extends Request<Partial<{
-      // flags: Api.Typeunknown;
       proofread?: boolean;
       emojify?: boolean;
       text: Api.TypeTextWithEntities;
@@ -33661,7 +32240,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ComposeMessageWithAI";
     static fromReader(reader: Reader): ComposeMessageWithAI;
-      // flags: Api.Typeunknown;
       proofread?: boolean;
       emojify?: boolean;
       text: Api.TypeTextWithEntities;
@@ -33721,7 +32299,6 @@ export namespace Api {
       option: bytes;
     }
     export class GetUnreadPollVotes extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       offsetId: int;
@@ -33735,7 +32312,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetUnreadPollVotes";
     static fromReader(reader: Reader): GetUnreadPollVotes;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
       offsetId: int;
@@ -33745,7 +32321,6 @@ export namespace Api {
       minId: int;
     }
     export class ReadPollVotes extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
     }>, messages.TypeAffectedHistory> {
@@ -33754,7 +32329,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ReadPollVotes";
     static fromReader(reader: Reader): ReadPollVotes;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       topMsgId?: MessageIDLike;
     }
@@ -33827,7 +32401,6 @@ export namespace Api {
       id: int;
     }
     export class TranslateRichMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       id?: int[];
       text?: Api.TypeInputRichMessage[];
@@ -33839,7 +32412,6 @@ export namespace Api {
     classType: "request";
     className: "messages.TranslateRichMessage";
     static fromReader(reader: Reader): TranslateRichMessage;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       id?: int[];
       text?: Api.TypeInputRichMessage[];
@@ -33847,7 +32419,6 @@ export namespace Api {
       tone?: string;
     }
     export class ComposeRichMessageWithAI extends Request<Partial<{
-      // flags: Api.Typeunknown;
       proofread?: boolean;
       emojify?: boolean;
       text?: Api.TypeInputRichMessage;
@@ -33859,7 +32430,6 @@ export namespace Api {
     classType: "request";
     className: "messages.ComposeRichMessageWithAI";
     static fromReader(reader: Reader): ComposeRichMessageWithAI;
-      // flags: Api.Typeunknown;
       proofread?: boolean;
       emojify?: boolean;
       text?: Api.TypeInputRichMessage;
@@ -33867,7 +32437,6 @@ export namespace Api {
       tone?: Api.TypeInputAiComposeTone;
     }
     export class RequestChatJoinWebView extends Request<Partial<{
-      // flags: Api.Typeunknown;
       queryId: long;
       themeParams?: Api.TypeDataJSON;
       platform: string;
@@ -33877,7 +32446,6 @@ export namespace Api {
     classType: "request";
     className: "messages.RequestChatJoinWebView";
     static fromReader(reader: Reader): RequestChatJoinWebView;
-      // flags: Api.Typeunknown;
       queryId: long;
       themeParams?: Api.TypeDataJSON;
       platform: string;
@@ -33921,7 +32489,6 @@ export namespace Api {
       data: bytes;
     }
     export class SetBotWidgetQueryAnswer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       queryId: long;
       result?: string;
     }>, Bool> {
@@ -33930,12 +32497,10 @@ export namespace Api {
     classType: "request";
     className: "messages.SetBotWidgetQueryAnswer";
     static fromReader(reader: Reader): SetBotWidgetQueryAnswer;
-      // flags: Api.Typeunknown;
       queryId: long;
       result?: string;
     }
     export class EditMessageWidgetData extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       publicData?: string;
@@ -33946,14 +32511,12 @@ export namespace Api {
     classType: "request";
     className: "messages.EditMessageWidgetData";
     static fromReader(reader: Reader): EditMessageWidgetData;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       publicData?: string;
       chatData?: string;
     }
     export class EditInlineBotMessageWidgetData extends Request<Partial<{
-      // flags: Api.Typeunknown;
       id: Api.TypeInputBotInlineMessageID;
       publicData?: string;
       chatData?: string;
@@ -33963,13 +32526,11 @@ export namespace Api {
     classType: "request";
     className: "messages.EditInlineBotMessageWidgetData";
     static fromReader(reader: Reader): EditInlineBotMessageWidgetData;
-      // flags: Api.Typeunknown;
       id: Api.TypeInputBotInlineMessageID;
       publicData?: string;
       chatData?: string;
     }
     export class EditWidgetData extends Request<Partial<{
-      // flags: Api.Typeunknown;
       widgetId: long;
       publicData: string;
       cacheTime?: int;
@@ -33979,7 +32540,6 @@ export namespace Api {
     classType: "request";
     className: "messages.EditWidgetData";
     static fromReader(reader: Reader): EditWidgetData;
-      // flags: Api.Typeunknown;
       widgetId: long;
       publicData: string;
       cacheTime?: int;
@@ -34009,7 +32569,6 @@ export namespace Api {
       file: Api.TypeInputFile;
     }
     export class GetTranscriptionLangs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
     }>, string[]> {
     CONSTRUCTOR_ID: 3127695786;
@@ -34017,7 +32576,6 @@ export namespace Api {
     classType: "request";
     className: "messages.GetTranscriptionLangs";
     static fromReader(reader: Reader): GetTranscriptionLangs;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
     }
     export class InviteUsersToBot extends Request<Partial<{
@@ -34083,7 +32641,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetState;
 }
     export class GetDifference extends Request<Partial<{
-      // flags: Api.Typeunknown;
       pts: int;
       ptsLimit?: int;
       ptsTotalLimit?: int;
@@ -34096,7 +32653,6 @@ export namespace Api {
     classType: "request";
     className: "updates.GetDifference";
     static fromReader(reader: Reader): GetDifference;
-      // flags: Api.Typeunknown;
       pts: int;
       ptsLimit?: int;
       ptsTotalLimit?: int;
@@ -34105,7 +32661,6 @@ export namespace Api {
       qtsLimit?: int;
     }
     export class GetChannelDifference extends Request<Partial<{
-      // flags: Api.Typeunknown;
       force?: boolean;
       channel: Api.TypeEntityLike;
       filter: Api.TypeChannelMessagesFilter;
@@ -34117,7 +32672,6 @@ export namespace Api {
     classType: "request";
     className: "updates.GetChannelDifference";
     static fromReader(reader: Reader): GetChannelDifference;
-      // flags: Api.Typeunknown;
       force?: boolean;
       channel: Api.TypeEntityLike;
       filter: Api.TypeChannelMessagesFilter;
@@ -34128,7 +32682,6 @@ export namespace Api {
 
   export namespace photos {
     export class UpdateProfilePhoto extends Request<Partial<{
-      // flags: Api.Typeunknown;
       fallback?: boolean;
       bot?: Api.TypeEntityLike;
       id: Api.TypeInputPhoto;
@@ -34138,13 +32691,11 @@ export namespace Api {
     classType: "request";
     className: "photos.UpdateProfilePhoto";
     static fromReader(reader: Reader): UpdateProfilePhoto;
-      // flags: Api.Typeunknown;
       fallback?: boolean;
       bot?: Api.TypeEntityLike;
       id: Api.TypeInputPhoto;
     }
     export class UploadProfilePhoto extends Request<Partial<{
-      // flags: Api.Typeunknown;
       fallback?: boolean;
       bot?: Api.TypeEntityLike;
       file?: Api.TypeInputFile;
@@ -34157,7 +32708,6 @@ export namespace Api {
     classType: "request";
     className: "photos.UploadProfilePhoto";
     static fromReader(reader: Reader): UploadProfilePhoto;
-      // flags: Api.Typeunknown;
       fallback?: boolean;
       bot?: Api.TypeEntityLike;
       file?: Api.TypeInputFile;
@@ -34192,7 +32742,6 @@ export namespace Api {
       limit: int;
     }
     export class UploadContactProfilePhoto extends Request<Partial<{
-      // flags: Api.Typeunknown;
       suggest?: boolean;
       save?: boolean;
       userId: Api.TypeEntityLike;
@@ -34206,7 +32755,6 @@ export namespace Api {
     classType: "request";
     className: "photos.UploadContactProfilePhoto";
     static fromReader(reader: Reader): UploadContactProfilePhoto;
-      // flags: Api.Typeunknown;
       suggest?: boolean;
       save?: boolean;
       userId: Api.TypeEntityLike;
@@ -34233,7 +32781,6 @@ export namespace Api {
       bytes: bytes;
     }
     export class GetFile extends Request<Partial<{
-      // flags: Api.Typeunknown;
       precise?: boolean;
       cdnSupported?: boolean;
       location: Api.TypeInputFileLocation;
@@ -34245,7 +32792,6 @@ export namespace Api {
     classType: "request";
     className: "upload.GetFile";
     static fromReader(reader: Reader): GetFile;
-      // flags: Api.Typeunknown;
       precise?: boolean;
       cdnSupported?: boolean;
       location: Api.TypeInputFileLocation;
@@ -34672,7 +33218,6 @@ export namespace Api {
       channel: Api.TypeEntityLike;
     }
     export class CreateChannel extends Request<Partial<{
-      // flags: Api.Typeunknown;
       broadcast?: boolean;
       megagroup?: boolean;
       forImport?: boolean;
@@ -34688,7 +33233,6 @@ export namespace Api {
     classType: "request";
     className: "channels.CreateChannel";
     static fromReader(reader: Reader): CreateChannel;
-      // flags: Api.Typeunknown;
       broadcast?: boolean;
       megagroup?: boolean;
       forImport?: boolean;
@@ -34700,7 +33244,6 @@ export namespace Api {
       ttlPeriod?: int;
     }
     export class EditAdmin extends Request<Partial<{
-      // flags: Api.Typeunknown;
       channel: Api.TypeEntityLike;
       userId: Api.TypeEntityLike;
       adminRights: Api.TypeChatAdminRights;
@@ -34711,7 +33254,6 @@ export namespace Api {
     classType: "request";
     className: "channels.EditAdmin";
     static fromReader(reader: Reader): EditAdmin;
-      // flags: Api.Typeunknown;
       channel: Api.TypeEntityLike;
       userId: Api.TypeEntityLike;
       adminRights: Api.TypeChatAdminRights;
@@ -34766,7 +33308,6 @@ export namespace Api {
       username: string;
     }
     export class JoinChannel extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forNews?: boolean;
       channel: Api.TypeEntityLike;
     }>, messages.TypeChatInviteJoinResult> {
@@ -34775,7 +33316,6 @@ export namespace Api {
     classType: "request";
     className: "channels.JoinChannel";
     static fromReader(reader: Reader): JoinChannel;
-      // flags: Api.Typeunknown;
       forNews?: boolean;
       channel: Api.TypeEntityLike;
     }
@@ -34812,7 +33352,6 @@ export namespace Api {
       channel: Api.TypeEntityLike;
     }
     export class ExportMessageLink extends Request<Partial<{
-      // flags: Api.Typeunknown;
       grouped?: boolean;
       thread?: boolean;
       channel: Api.TypeEntityLike;
@@ -34823,14 +33362,12 @@ export namespace Api {
     classType: "request";
     className: "channels.ExportMessageLink";
     static fromReader(reader: Reader): ExportMessageLink;
-      // flags: Api.Typeunknown;
       grouped?: boolean;
       thread?: boolean;
       channel: Api.TypeEntityLike;
       id: int;
     }
     export class ToggleSignatures extends Request<Partial<{
-      // flags: Api.Typeunknown;
       signaturesEnabled?: boolean;
       profilesEnabled?: boolean;
       channel: Api.TypeEntityLike;
@@ -34840,13 +33377,11 @@ export namespace Api {
     classType: "request";
     className: "channels.ToggleSignatures";
     static fromReader(reader: Reader): ToggleSignatures;
-      // flags: Api.Typeunknown;
       signaturesEnabled?: boolean;
       profilesEnabled?: boolean;
       channel: Api.TypeEntityLike;
     }
     export class GetAdminedPublicChannels extends Request<Partial<{
-      // flags: Api.Typeunknown;
       byLocation?: boolean;
       checkLimit?: boolean;
       forPersonal?: boolean;
@@ -34857,7 +33392,6 @@ export namespace Api {
     classType: "request";
     className: "channels.GetAdminedPublicChannels";
     static fromReader(reader: Reader): GetAdminedPublicChannels;
-      // flags: Api.Typeunknown;
       byLocation?: boolean;
       checkLimit?: boolean;
       forPersonal?: boolean;
@@ -34878,7 +33412,6 @@ export namespace Api {
       bannedRights: Api.TypeChatBannedRights;
     }
     export class GetAdminLog extends Request<Partial<{
-      // flags: Api.Typeunknown;
       channel: Api.TypeEntityLike;
       q: string;
       eventsFilter?: Api.TypeChannelAdminLogEventsFilter;
@@ -34892,7 +33425,6 @@ export namespace Api {
     classType: "request";
     className: "channels.GetAdminLog";
     static fromReader(reader: Reader): GetAdminLog;
-      // flags: Api.Typeunknown;
       channel: Api.TypeEntityLike;
       q: string;
       eventsFilter?: Api.TypeChannelAdminLogEventsFilter;
@@ -34926,7 +33458,6 @@ export namespace Api {
       id: int[];
     }
     export class DeleteHistory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forEveryone?: boolean;
       channel: Api.TypeEntityLike;
       maxId: int;
@@ -34936,7 +33467,6 @@ export namespace Api {
     classType: "request";
     className: "channels.DeleteHistory";
     static fromReader(reader: Reader): DeleteHistory;
-      // flags: Api.Typeunknown;
       forEveryone?: boolean;
       channel: Api.TypeEntityLike;
       maxId: int;
@@ -35026,7 +33556,6 @@ export namespace Api {
       channel: Api.TypeEntityLike;
     }
     export class GetSendAs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forPaidReactions?: boolean;
       forLiveStories?: boolean;
       peer: Api.TypeEntityLike;
@@ -35036,7 +33565,6 @@ export namespace Api {
     classType: "request";
     className: "channels.GetSendAs";
     static fromReader(reader: Reader): GetSendAs;
-      // flags: Api.Typeunknown;
       forPaidReactions?: boolean;
       forLiveStories?: boolean;
       peer: Api.TypeEntityLike;
@@ -35066,7 +33594,6 @@ export namespace Api {
       enabled: Bool;
     }
     export class ToggleJoinRequest extends Request<Partial<{
-      // flags: Api.Typeunknown;
       applyToInvites?: boolean;
       channel: Api.TypeEntityLike;
       enabled: Bool;
@@ -35077,7 +33604,6 @@ export namespace Api {
     classType: "request";
     className: "channels.ToggleJoinRequest";
     static fromReader(reader: Reader): ToggleJoinRequest;
-      // flags: Api.Typeunknown;
       applyToInvites?: boolean;
       channel: Api.TypeEntityLike;
       enabled: Bool;
@@ -35172,7 +33698,6 @@ export namespace Api {
       enabled: Bool;
     }
     export class UpdateColor extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forProfile?: boolean;
       channel: Api.TypeEntityLike;
       color?: int;
@@ -35183,7 +33708,6 @@ export namespace Api {
     classType: "request";
     className: "channels.UpdateColor";
     static fromReader(reader: Reader): UpdateColor;
-      // flags: Api.Typeunknown;
       forProfile?: boolean;
       channel: Api.TypeEntityLike;
       color?: int;
@@ -35202,7 +33726,6 @@ export namespace Api {
       enabled: Bool;
     }
     export class GetChannelRecommendations extends Request<Partial<{
-      // flags: Api.Typeunknown;
       channel?: Api.TypeEntityLike;
     }>, messages.TypeChats> {
     CONSTRUCTOR_ID: 631707458;
@@ -35210,7 +33733,6 @@ export namespace Api {
     classType: "request";
     className: "channels.GetChannelRecommendations";
     static fromReader(reader: Reader): GetChannelRecommendations;
-      // flags: Api.Typeunknown;
       channel?: Api.TypeEntityLike;
     }
     export class UpdateEmojiStatus extends Request<Partial<{
@@ -35262,7 +33784,6 @@ export namespace Api {
       restricted: Bool;
     }
     export class SearchPosts extends Request<Partial<{
-      // flags: Api.Typeunknown;
       hashtag?: string;
       query?: string;
       offsetRate: int;
@@ -35276,7 +33797,6 @@ export namespace Api {
     classType: "request";
     className: "channels.SearchPosts";
     static fromReader(reader: Reader): SearchPosts;
-      // flags: Api.Typeunknown;
       hashtag?: string;
       query?: string;
       offsetRate: int;
@@ -35286,7 +33806,6 @@ export namespace Api {
       allowPaidStars?: long;
     }
     export class UpdatePaidMessagesPrice extends Request<Partial<{
-      // flags: Api.Typeunknown;
       broadcastMessagesAllowed?: boolean;
       channel: Api.TypeEntityLike;
       sendPaidMessagesStars: long;
@@ -35296,7 +33815,6 @@ export namespace Api {
     classType: "request";
     className: "channels.UpdatePaidMessagesPrice";
     static fromReader(reader: Reader): UpdatePaidMessagesPrice;
-      // flags: Api.Typeunknown;
       broadcastMessagesAllowed?: boolean;
       channel: Api.TypeEntityLike;
       sendPaidMessagesStars: long;
@@ -35326,7 +33844,6 @@ export namespace Api {
       id: int;
     }
     export class CheckSearchPostsFlood extends Request<Partial<{
-      // flags: Api.Typeunknown;
       query?: string;
     }>, Api.TypeSearchPostsFlood> {
     CONSTRUCTOR_ID: 576090389;
@@ -35334,7 +33851,6 @@ export namespace Api {
     classType: "request";
     className: "channels.CheckSearchPostsFlood";
     static fromReader(reader: Reader): CheckSearchPostsFlood;
-      // flags: Api.Typeunknown;
       query?: string;
     }
     export class SetMainProfileTab extends Request<Partial<{
@@ -35469,7 +33985,6 @@ export namespace Api {
       adminRights: Api.TypeChatAdminRights;
     }
     export class SetBotInfo extends Request<Partial<{
-      // flags: Api.Typeunknown;
       bot?: Api.TypeEntityLike;
       langCode: string;
       name?: string;
@@ -35481,7 +33996,6 @@ export namespace Api {
     classType: "request";
     className: "bots.SetBotInfo";
     static fromReader(reader: Reader): SetBotInfo;
-      // flags: Api.Typeunknown;
       bot?: Api.TypeEntityLike;
       langCode: string;
       name?: string;
@@ -35489,7 +34003,6 @@ export namespace Api {
       description?: string;
     }
     export class GetBotInfo extends Request<Partial<{
-      // flags: Api.Typeunknown;
       bot?: Api.TypeEntityLike;
       langCode: string;
     }>, bots.TypeBotInfo> {
@@ -35498,7 +34011,6 @@ export namespace Api {
     classType: "request";
     className: "bots.GetBotInfo";
     static fromReader(reader: Reader): GetBotInfo;
-      // flags: Api.Typeunknown;
       bot?: Api.TypeEntityLike;
       langCode: string;
     }
@@ -35700,7 +34212,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetAdminedBots;
 }
     export class UpdateStarRefProgram extends Request<Partial<{
-      // flags: Api.Typeunknown;
       bot: Api.TypeEntityLike;
       commissionPermille: int;
       durationMonths?: int;
@@ -35710,13 +34221,11 @@ export namespace Api {
     classType: "request";
     className: "bots.UpdateStarRefProgram";
     static fromReader(reader: Reader): UpdateStarRefProgram;
-      // flags: Api.Typeunknown;
       bot: Api.TypeEntityLike;
       commissionPermille: int;
       durationMonths?: int;
     }
     export class SetCustomVerification extends Request<Partial<{
-      // flags: Api.Typeunknown;
       enabled?: boolean;
       bot?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
@@ -35727,7 +34236,6 @@ export namespace Api {
     classType: "request";
     className: "bots.SetCustomVerification";
     static fromReader(reader: Reader): SetCustomVerification;
-      // flags: Api.Typeunknown;
       enabled?: boolean;
       bot?: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
@@ -35744,7 +34252,6 @@ export namespace Api {
       bot: Api.TypeEntityLike;
     }
     export class CheckUsername extends Request<Partial<{
-      // flags: Api.Typeunknown;
       additional?: boolean;
       username: string;
     }>, Bool> {
@@ -35753,12 +34260,10 @@ export namespace Api {
     classType: "request";
     className: "bots.CheckUsername";
     static fromReader(reader: Reader): CheckUsername;
-      // flags: Api.Typeunknown;
       additional?: boolean;
       username: string;
     }
     export class CreateBot extends Request<Partial<{
-      // flags: Api.Typeunknown;
       viaDeeplink?: boolean;
       name: string;
       username: string;
@@ -35769,7 +34274,6 @@ export namespace Api {
     classType: "request";
     className: "bots.CreateBot";
     static fromReader(reader: Reader): CreateBot;
-      // flags: Api.Typeunknown;
       viaDeeplink?: boolean;
       name: string;
       username: string;
@@ -35822,7 +34326,6 @@ export namespace Api {
       bot: Api.TypeEntityLike;
     }
     export class EditAccessSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       restricted?: boolean;
       bot: Api.TypeEntityLike;
       addUsers?: Api.TypeEntityLike[];
@@ -35832,7 +34335,6 @@ export namespace Api {
     classType: "request";
     className: "bots.EditAccessSettings";
     static fromReader(reader: Reader): EditAccessSettings;
-      // flags: Api.Typeunknown;
       restricted?: boolean;
       bot: Api.TypeEntityLike;
       addUsers?: Api.TypeEntityLike[];
@@ -35874,7 +34376,6 @@ export namespace Api {
       username: string;
     }
     export class SetBotSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       bot?: Api.TypeEntityLike;
       inlineMode?: Bool;
       inlinePlaceholder?: string;
@@ -35897,7 +34398,6 @@ export namespace Api {
     classType: "request";
     className: "bots.SetBotSettings";
     static fromReader(reader: Reader): SetBotSettings;
-      // flags: Api.Typeunknown;
       bot?: Api.TypeEntityLike;
       inlineMode?: Bool;
       inlinePlaceholder?: string;
@@ -35930,7 +34430,6 @@ export namespace Api {
       data: bytes;
     }
     export class EditProfileWidgetData extends Request<Partial<{
-      // flags: Api.Typeunknown;
       cacheTime?: int;
       publicData: string;
     }>, Bool> {
@@ -35939,7 +34438,6 @@ export namespace Api {
     classType: "request";
     className: "bots.EditProfileWidgetData";
     static fromReader(reader: Reader): EditProfileWidgetData;
-      // flags: Api.Typeunknown;
       cacheTime?: int;
       publicData: string;
     }
@@ -35971,7 +34469,6 @@ export namespace Api {
 
   export namespace payments {
     export class GetPaymentForm extends Request<Partial<{
-      // flags: Api.Typeunknown;
       invoice: Api.TypeInputInvoice;
       themeParams?: Api.TypeDataJSON;
     }>, payments.TypePaymentForm> {
@@ -35980,7 +34477,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetPaymentForm";
     static fromReader(reader: Reader): GetPaymentForm;
-      // flags: Api.Typeunknown;
       invoice: Api.TypeInputInvoice;
       themeParams?: Api.TypeDataJSON;
     }
@@ -35997,7 +34493,6 @@ export namespace Api {
       msgId: MessageIDLike;
     }
     export class ValidateRequestedInfo extends Request<Partial<{
-      // flags: Api.Typeunknown;
       save?: boolean;
       invoice: Api.TypeInputInvoice;
       info: Api.TypePaymentRequestedInfo;
@@ -36007,13 +34502,11 @@ export namespace Api {
     classType: "request";
     className: "payments.ValidateRequestedInfo";
     static fromReader(reader: Reader): ValidateRequestedInfo;
-      // flags: Api.Typeunknown;
       save?: boolean;
       invoice: Api.TypeInputInvoice;
       info: Api.TypePaymentRequestedInfo;
     }
     export class SendPaymentForm extends Request<Partial<{
-      // flags: Api.Typeunknown;
       formId: long;
       invoice: Api.TypeInputInvoice;
       requestedInfoId?: string;
@@ -36026,7 +34519,6 @@ export namespace Api {
     classType: "request";
     className: "payments.SendPaymentForm";
     static fromReader(reader: Reader): SendPaymentForm;
-      // flags: Api.Typeunknown;
       formId: long;
       invoice: Api.TypeInputInvoice;
       requestedInfoId?: string;
@@ -36042,7 +34534,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetSavedInfo;
 }
     export class ClearSavedInfo extends Request<Partial<{
-      // flags: Api.Typeunknown;
       credentials?: boolean;
       info?: boolean;
     }>, Bool> {
@@ -36051,7 +34542,6 @@ export namespace Api {
     classType: "request";
     className: "payments.ClearSavedInfo";
     static fromReader(reader: Reader): ClearSavedInfo;
-      // flags: Api.Typeunknown;
       credentials?: boolean;
       info?: boolean;
     }
@@ -36100,7 +34590,6 @@ export namespace Api {
       purpose: Api.TypeInputStorePaymentPurpose;
     }
     export class GetPremiumGiftCodeOptions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       boostPeer?: Api.TypeEntityLike;
     }>, Api.TypePremiumGiftCodeOption[]> {
     CONSTRUCTOR_ID: 660060756;
@@ -36108,7 +34597,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetPremiumGiftCodeOptions";
     static fromReader(reader: Reader): GetPremiumGiftCodeOptions;
-      // flags: Api.Typeunknown;
       boostPeer?: Api.TypeEntityLike;
     }
     export class CheckGiftCode extends Request<Partial<{
@@ -36165,7 +34653,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetStarsTopupOptions;
 }
     export class GetStarsStatus extends Request<Partial<{
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
     }>, payments.TypeStarsStatus> {
@@ -36174,12 +34661,10 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsStatus";
     static fromReader(reader: Reader): GetStarsStatus;
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
     }
     export class GetStarsTransactions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       inbound?: boolean;
       outbound?: boolean;
       ascending?: boolean;
@@ -36194,7 +34679,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsTransactions";
     static fromReader(reader: Reader): GetStarsTransactions;
-      // flags: Api.Typeunknown;
       inbound?: boolean;
       outbound?: boolean;
       ascending?: boolean;
@@ -36229,7 +34713,6 @@ export namespace Api {
       chargeId: string;
     }
     export class GetStarsRevenueStats extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       ton?: boolean;
       peer: Api.TypeEntityLike;
@@ -36239,13 +34722,11 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsRevenueStats";
     static fromReader(reader: Reader): GetStarsRevenueStats;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       ton?: boolean;
       peer: Api.TypeEntityLike;
     }
     export class GetStarsRevenueWithdrawalUrl extends Request<Partial<{
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
       amount?: long;
@@ -36256,7 +34737,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsRevenueWithdrawalUrl";
     static fromReader(reader: Reader): GetStarsRevenueWithdrawalUrl;
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
       amount?: long;
@@ -36273,7 +34753,6 @@ export namespace Api {
       peer: Api.TypeEntityLike;
     }
     export class GetStarsTransactionsByID extends Request<Partial<{
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
       id: Api.TypeInputStarsTransaction[];
@@ -36283,13 +34762,11 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsTransactionsByID";
     static fromReader(reader: Reader): GetStarsTransactionsByID;
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
       id: Api.TypeInputStarsTransaction[];
     }
     export class GetStarsGiftOptions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       userId?: Api.TypeEntityLike;
     }>, Api.TypeStarsGiftOption[]> {
     CONSTRUCTOR_ID: 3553192904;
@@ -36297,11 +34774,9 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsGiftOptions";
     static fromReader(reader: Reader): GetStarsGiftOptions;
-      // flags: Api.Typeunknown;
       userId?: Api.TypeEntityLike;
     }
     export class GetStarsSubscriptions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       missingBalance?: boolean;
       peer: Api.TypeEntityLike;
       offset: string;
@@ -36311,13 +34786,11 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarsSubscriptions";
     static fromReader(reader: Reader): GetStarsSubscriptions;
-      // flags: Api.Typeunknown;
       missingBalance?: boolean;
       peer: Api.TypeEntityLike;
       offset: string;
     }
     export class ChangeStarsSubscription extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       subscriptionId: string;
       canceled?: Bool;
@@ -36327,7 +34800,6 @@ export namespace Api {
     classType: "request";
     className: "payments.ChangeStarsSubscription";
     static fromReader(reader: Reader): ChangeStarsSubscription;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       subscriptionId: string;
       canceled?: Bool;
@@ -36362,7 +34834,6 @@ export namespace Api {
       hash: int;
     }
     export class SaveStarGift extends Request<Partial<{
-      // flags: Api.Typeunknown;
       unsave?: boolean;
       stargift: Api.TypeInputSavedStarGift;
     }>, Bool> {
@@ -36371,7 +34842,6 @@ export namespace Api {
     classType: "request";
     className: "payments.SaveStarGift";
     static fromReader(reader: Reader): SaveStarGift;
-      // flags: Api.Typeunknown;
       unsave?: boolean;
       stargift: Api.TypeInputSavedStarGift;
     }
@@ -36386,7 +34856,6 @@ export namespace Api {
       stargift: Api.TypeInputSavedStarGift;
     }
     export class BotCancelStarsSubscription extends Request<Partial<{
-      // flags: Api.Typeunknown;
       restore?: boolean;
       userId: Api.TypeEntityLike;
       chargeId: string;
@@ -36396,13 +34865,11 @@ export namespace Api {
     classType: "request";
     className: "payments.BotCancelStarsSubscription";
     static fromReader(reader: Reader): BotCancelStarsSubscription;
-      // flags: Api.Typeunknown;
       restore?: boolean;
       userId: Api.TypeEntityLike;
       chargeId: string;
     }
     export class GetConnectedStarRefBots extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       offsetDate?: int;
       offsetLink?: string;
@@ -36413,7 +34880,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetConnectedStarRefBots";
     static fromReader(reader: Reader): GetConnectedStarRefBots;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       offsetDate?: int;
       offsetLink?: string;
@@ -36432,7 +34898,6 @@ export namespace Api {
       bot: Api.TypeEntityLike;
     }
     export class GetSuggestedStarRefBots extends Request<Partial<{
-      // flags: Api.Typeunknown;
       orderByRevenue?: boolean;
       orderByDate?: boolean;
       peer: Api.TypeEntityLike;
@@ -36444,7 +34909,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetSuggestedStarRefBots";
     static fromReader(reader: Reader): GetSuggestedStarRefBots;
-      // flags: Api.Typeunknown;
       orderByRevenue?: boolean;
       orderByDate?: boolean;
       peer: Api.TypeEntityLike;
@@ -36464,7 +34928,6 @@ export namespace Api {
       bot: Api.TypeEntityLike;
     }
     export class EditConnectedStarRefBot extends Request<Partial<{
-      // flags: Api.Typeunknown;
       revoked?: boolean;
       peer: Api.TypeEntityLike;
       link: string;
@@ -36474,7 +34937,6 @@ export namespace Api {
     classType: "request";
     className: "payments.EditConnectedStarRefBot";
     static fromReader(reader: Reader): EditConnectedStarRefBot;
-      // flags: Api.Typeunknown;
       revoked?: boolean;
       peer: Api.TypeEntityLike;
       link: string;
@@ -36490,7 +34952,6 @@ export namespace Api {
       giftId: long;
     }
     export class UpgradeStarGift extends Request<Partial<{
-      // flags: Api.Typeunknown;
       keepOriginalDetails?: boolean;
       stargift: Api.TypeInputSavedStarGift;
     }>, Api.TypeUpdates> {
@@ -36499,7 +34960,6 @@ export namespace Api {
     classType: "request";
     className: "payments.UpgradeStarGift";
     static fromReader(reader: Reader): UpgradeStarGift;
-      // flags: Api.Typeunknown;
       keepOriginalDetails?: boolean;
       stargift: Api.TypeInputSavedStarGift;
     }
@@ -36526,7 +34986,6 @@ export namespace Api {
       slug: string;
     }
     export class GetSavedStarGifts extends Request<Partial<{
-      // flags: Api.Typeunknown;
       excludeUnsaved?: boolean;
       excludeSaved?: boolean;
       excludeUnlimited?: boolean;
@@ -36546,7 +35005,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetSavedStarGifts";
     static fromReader(reader: Reader): GetSavedStarGifts;
-      // flags: Api.Typeunknown;
       excludeUnsaved?: boolean;
       excludeSaved?: boolean;
       excludeUnlimited?: boolean;
@@ -36572,7 +35030,6 @@ export namespace Api {
       stargift: Api.TypeInputSavedStarGift[];
     }
     export class GetStarGiftWithdrawalUrl extends Request<Partial<{
-      // flags: Api.Typeunknown;
       stargift: Api.TypeInputSavedStarGift;
       tmpPassword: bytes;
     }>, payments.TypeStarGiftWithdrawalUrl> {
@@ -36581,12 +35038,10 @@ export namespace Api {
     classType: "request";
     className: "payments.GetStarGiftWithdrawalUrl";
     static fromReader(reader: Reader): GetStarGiftWithdrawalUrl;
-      // flags: Api.Typeunknown;
       stargift: Api.TypeInputSavedStarGift;
       tmpPassword: bytes;
     }
     export class ToggleChatStarGiftNotifications extends Request<Partial<{
-      // flags: Api.Typeunknown;
       enabled?: boolean;
       peer: Api.TypeEntityLike;
     }>, Bool> {
@@ -36595,7 +35050,6 @@ export namespace Api {
     classType: "request";
     className: "payments.ToggleChatStarGiftNotifications";
     static fromReader(reader: Reader): ToggleChatStarGiftNotifications;
-      // flags: Api.Typeunknown;
       enabled?: boolean;
       peer: Api.TypeEntityLike;
     }
@@ -36622,7 +35076,6 @@ export namespace Api {
       purpose: Api.TypeInputStorePaymentPurpose;
     }
     export class GetResaleStarGifts extends Request<Partial<{
-      // flags: Api.Typeunknown;
       sortByPrice?: boolean;
       sortByNum?: boolean;
       forCraft?: boolean;
@@ -36640,7 +35093,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetResaleStarGifts";
     static fromReader(reader: Reader): GetResaleStarGifts;
-      // flags: Api.Typeunknown;
       sortByPrice?: boolean;
       sortByNum?: boolean;
       forCraft?: boolean;
@@ -36680,7 +35132,6 @@ export namespace Api {
       stargift: Api.TypeInputSavedStarGift[];
     }
     export class UpdateStarGiftCollection extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       collectionId: int;
       title?: string;
@@ -36693,7 +35144,6 @@ export namespace Api {
     classType: "request";
     className: "payments.UpdateStarGiftCollection";
     static fromReader(reader: Reader): UpdateStarGiftCollection;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       collectionId: int;
       title?: string;
@@ -36790,7 +35240,6 @@ export namespace Api {
       hash: long;
     }
     export class ResolveStarGiftOffer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       decline?: boolean;
       offerMsgId: MessageIDLike;
     }>, Api.TypeUpdates> {
@@ -36799,12 +35248,10 @@ export namespace Api {
     classType: "request";
     className: "payments.ResolveStarGiftOffer";
     static fromReader(reader: Reader): ResolveStarGiftOffer;
-      // flags: Api.Typeunknown;
       decline?: boolean;
       offerMsgId: MessageIDLike;
     }
     export class SendStarGiftOffer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       slug: string;
       price: Api.TypeStarsAmount;
@@ -36817,7 +35264,6 @@ export namespace Api {
     classType: "request";
     className: "payments.SendStarGiftOffer";
     static fromReader(reader: Reader): SendStarGiftOffer;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       slug: string;
       price: Api.TypeStarsAmount;
@@ -36867,7 +35313,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetCurrencyRates;
 }
     export class GetOnrampProviders extends Request<Partial<{
-      // flags: Api.Typeunknown;
       cryptoCurrency?: string;
     }>, Api.TypeOnrampProviderInfo[]> {
     CONSTRUCTOR_ID: 1061028060;
@@ -36875,7 +35320,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetOnrampProviders";
     static fromReader(reader: Reader): GetOnrampProviders;
-      // flags: Api.Typeunknown;
       cryptoCurrency?: string;
     }
     export class GetOnrampBaseCurrencies extends Request<Partial<{
@@ -36891,7 +35335,6 @@ export namespace Api {
       cryptoCurrency: string;
     }
     export class GetOnrampAvailability extends Request<Partial<{
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       baseCurrency?: string;
@@ -36901,13 +35344,11 @@ export namespace Api {
     classType: "request";
     className: "payments.GetOnrampAvailability";
     static fromReader(reader: Reader): GetOnrampAvailability;
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       baseCurrency?: string;
     }
     export class GetOnrampLimits extends Request<Partial<{
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       baseCurrency: string;
@@ -36918,14 +35359,12 @@ export namespace Api {
     classType: "request";
     className: "payments.GetOnrampLimits";
     static fromReader(reader: Reader): GetOnrampLimits;
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       baseCurrency: string;
       paymentMethod?: string;
     }
     export class GetOnrampQuote extends Request<Partial<{
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       baseCurrency: string;
@@ -36938,7 +35377,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetOnrampQuote";
     static fromReader(reader: Reader): GetOnrampQuote;
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       baseCurrency: string;
@@ -36947,7 +35385,6 @@ export namespace Api {
       paymentMethod?: string;
     }
     export class CreateOnrampSession extends Request<Partial<{
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       address: string;
@@ -36965,7 +35402,6 @@ export namespace Api {
     classType: "request";
     className: "payments.CreateOnrampSession";
     static fromReader(reader: Reader): CreateOnrampSession;
-      // flags: Api.Typeunknown;
       provider: string;
       cryptoCurrency: string;
       address: string;
@@ -36979,7 +35415,6 @@ export namespace Api {
       cryptoAmount?: string;
     }
     export class WithdrawStarGift extends Request<Partial<{
-      // flags: Api.Typeunknown;
       keepOnProfile?: boolean;
       stargift: Api.TypeInputSavedStarGift;
       tmpPassword: bytes;
@@ -36989,13 +35424,11 @@ export namespace Api {
     classType: "request";
     className: "payments.WithdrawStarGift";
     static fromReader(reader: Reader): WithdrawStarGift;
-      // flags: Api.Typeunknown;
       keepOnProfile?: boolean;
       stargift: Api.TypeInputSavedStarGift;
       tmpPassword: bytes;
     }
     export class DepositStarGift extends Request<Partial<{
-      // flags: Api.Typeunknown;
       hideSender?: boolean;
       peer: Api.TypeEntityLike;
       slug: string;
@@ -37005,13 +35438,11 @@ export namespace Api {
     classType: "request";
     className: "payments.DepositStarGift";
     static fromReader(reader: Reader): DepositStarGift;
-      // flags: Api.Typeunknown;
       hideSender?: boolean;
       peer: Api.TypeEntityLike;
       slug: string;
     }
     export class DisplayStarGift extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       slug: string;
     }>, Bool> {
@@ -37020,7 +35451,6 @@ export namespace Api {
     classType: "request";
     className: "payments.DisplayStarGift";
     static fromReader(reader: Reader): DisplayStarGift;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       slug: string;
     }
@@ -37035,7 +35465,6 @@ export namespace Api {
       stargift: Api.TypeInputSavedStarGift;
     }
     export class WithdrawStarsRevenueToWallet extends Request<Partial<{
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
       amount?: long;
@@ -37046,14 +35475,12 @@ export namespace Api {
     classType: "request";
     className: "payments.WithdrawStarsRevenueToWallet";
     static fromReader(reader: Reader): WithdrawStarsRevenueToWallet;
-      // flags: Api.Typeunknown;
       ton?: boolean;
       peer: Api.TypeEntityLike;
       amount?: long;
       tmpPassword: bytes;
     }
     export class BuyStarGiftOnchain extends Request<Partial<{
-      // flags: Api.Typeunknown;
       showName?: boolean;
       slug: string;
       expectedAmount: long;
@@ -37065,7 +35492,6 @@ export namespace Api {
     classType: "request";
     className: "payments.BuyStarGiftOnchain";
     static fromReader(reader: Reader): BuyStarGiftOnchain;
-      // flags: Api.Typeunknown;
       showName?: boolean;
       slug: string;
       expectedAmount: long;
@@ -37141,7 +35567,6 @@ export namespace Api {
       offerMsgId: MessageIDLike;
     }
     export class GetResaleStarGiftsMerged extends Request<Partial<{
-      // flags: Api.Typeunknown;
       sortByPrice?: boolean;
       sortByNum?: boolean;
       sortDesc?: boolean;
@@ -37159,7 +35584,6 @@ export namespace Api {
     classType: "request";
     className: "payments.GetResaleStarGiftsMerged";
     static fromReader(reader: Reader): GetResaleStarGiftsMerged;
-      // flags: Api.Typeunknown;
       sortByPrice?: boolean;
       sortByNum?: boolean;
       sortDesc?: boolean;
@@ -37176,7 +35600,6 @@ export namespace Api {
 
   export namespace stickers {
     export class CreateStickerSet extends Request<Partial<{
-      // flags: Api.Typeunknown;
       masks?: boolean;
       emojis?: boolean;
       textColor?: boolean;
@@ -37192,7 +35615,6 @@ export namespace Api {
     classType: "request";
     className: "stickers.CreateStickerSet";
     static fromReader(reader: Reader): CreateStickerSet;
-      // flags: Api.Typeunknown;
       masks?: boolean;
       emojis?: boolean;
       textColor?: boolean;
@@ -37238,7 +35660,6 @@ export namespace Api {
       sticker: Api.TypeInputStickerSetItem;
     }
     export class SetStickerSetThumb extends Request<Partial<{
-      // flags: Api.Typeunknown;
       stickerset: Api.TypeInputStickerSet;
       thumb?: Api.TypeInputDocument;
       thumbDocumentId?: long;
@@ -37248,7 +35669,6 @@ export namespace Api {
     classType: "request";
     className: "stickers.SetStickerSetThumb";
     static fromReader(reader: Reader): SetStickerSetThumb;
-      // flags: Api.Typeunknown;
       stickerset: Api.TypeInputStickerSet;
       thumb?: Api.TypeInputDocument;
       thumbDocumentId?: long;
@@ -37274,7 +35694,6 @@ export namespace Api {
       title: string;
     }
     export class ChangeSticker extends Request<Partial<{
-      // flags: Api.Typeunknown;
       sticker: Api.TypeInputDocument;
       emoji?: string;
       maskCoords?: Api.TypeMaskCoords;
@@ -37285,7 +35704,6 @@ export namespace Api {
     classType: "request";
     className: "stickers.ChangeSticker";
     static fromReader(reader: Reader): ChangeSticker;
-      // flags: Api.Typeunknown;
       sticker: Api.TypeInputDocument;
       emoji?: string;
       maskCoords?: Api.TypeMaskCoords;
@@ -37336,7 +35754,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetCallConfig;
 }
     export class RequestCall extends Request<Partial<{
-      // flags: Api.Typeunknown;
       video?: boolean;
       userId: Api.TypeEntityLike;
       randomId: int;
@@ -37348,7 +35765,6 @@ export namespace Api {
     classType: "request";
     className: "phone.RequestCall";
     static fromReader(reader: Reader): RequestCall;
-      // flags: Api.Typeunknown;
       video?: boolean;
       userId: Api.TypeEntityLike;
       randomId: int;
@@ -37396,7 +35812,6 @@ export namespace Api {
       peer: Api.TypeInputPhoneCall;
     }
     export class DiscardCall extends Request<Partial<{
-      // flags: Api.Typeunknown;
       video?: boolean;
       peer: Api.TypeInputPhoneCall;
       duration: int;
@@ -37408,7 +35823,6 @@ export namespace Api {
     classType: "request";
     className: "phone.DiscardCall";
     static fromReader(reader: Reader): DiscardCall;
-      // flags: Api.Typeunknown;
       video?: boolean;
       peer: Api.TypeInputPhoneCall;
       duration: int;
@@ -37416,7 +35830,6 @@ export namespace Api {
       connectionId: long;
     }
     export class SetCallRating extends Request<Partial<{
-      // flags: Api.Typeunknown;
       userInitiative?: boolean;
       peer: Api.TypeInputPhoneCall;
       rating: int;
@@ -37427,7 +35840,6 @@ export namespace Api {
     classType: "request";
     className: "phone.SetCallRating";
     static fromReader(reader: Reader): SetCallRating;
-      // flags: Api.Typeunknown;
       userInitiative?: boolean;
       peer: Api.TypeInputPhoneCall;
       rating: int;
@@ -37458,7 +35870,6 @@ export namespace Api {
       data: bytes;
     }
     export class CreateGroupCall extends Request<Partial<{
-      // flags: Api.Typeunknown;
       rtmpStream?: boolean;
       peer: Api.TypeEntityLike;
       randomId: int;
@@ -37470,7 +35881,6 @@ export namespace Api {
     classType: "request";
     className: "phone.CreateGroupCall";
     static fromReader(reader: Reader): CreateGroupCall;
-      // flags: Api.Typeunknown;
       rtmpStream?: boolean;
       peer: Api.TypeEntityLike;
       randomId: int;
@@ -37478,7 +35888,6 @@ export namespace Api {
       scheduleDate?: int;
     }
     export class JoinGroupCall extends Request<Partial<{
-      // flags: Api.Typeunknown;
       muted?: boolean;
       videoStopped?: boolean;
       call: Api.TypeInputGroupCall;
@@ -37493,7 +35902,6 @@ export namespace Api {
     classType: "request";
     className: "phone.JoinGroupCall";
     static fromReader(reader: Reader): JoinGroupCall;
-      // flags: Api.Typeunknown;
       muted?: boolean;
       videoStopped?: boolean;
       call: Api.TypeInputGroupCall;
@@ -37538,7 +35946,6 @@ export namespace Api {
       call: Api.TypeInputGroupCall;
     }
     export class ToggleGroupCallSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       resetInviteHash?: boolean;
       call: Api.TypeInputGroupCall;
       joinMuted?: Bool;
@@ -37550,7 +35957,6 @@ export namespace Api {
     classType: "request";
     className: "phone.ToggleGroupCallSettings";
     static fromReader(reader: Reader): ToggleGroupCallSettings;
-      // flags: Api.Typeunknown;
       resetInviteHash?: boolean;
       call: Api.TypeInputGroupCall;
       joinMuted?: Bool;
@@ -37600,7 +36006,6 @@ export namespace Api {
       sources: int[];
     }
     export class ToggleGroupCallRecord extends Request<Partial<{
-      // flags: Api.Typeunknown;
       start?: boolean;
       video?: boolean;
       call: Api.TypeInputGroupCall;
@@ -37612,7 +36017,6 @@ export namespace Api {
     classType: "request";
     className: "phone.ToggleGroupCallRecord";
     static fromReader(reader: Reader): ToggleGroupCallRecord;
-      // flags: Api.Typeunknown;
       start?: boolean;
       video?: boolean;
       call: Api.TypeInputGroupCall;
@@ -37620,7 +36024,6 @@ export namespace Api {
       videoPortrait?: Bool;
     }
     export class EditGroupCallParticipant extends Request<Partial<{
-      // flags: Api.Typeunknown;
       call: Api.TypeInputGroupCall;
       participant: Api.TypeEntityLike;
       muted?: Bool;
@@ -37635,7 +36038,6 @@ export namespace Api {
     classType: "request";
     className: "phone.EditGroupCallParticipant";
     static fromReader(reader: Reader): EditGroupCallParticipant;
-      // flags: Api.Typeunknown;
       call: Api.TypeInputGroupCall;
       participant: Api.TypeEntityLike;
       muted?: Bool;
@@ -37668,7 +36070,6 @@ export namespace Api {
       peer: Api.TypeEntityLike;
     }
     export class ExportGroupCallInvite extends Request<Partial<{
-      // flags: Api.Typeunknown;
       canSelfUnmute?: boolean;
       call: Api.TypeInputGroupCall;
     }>, phone.TypeExportedGroupCallInvite> {
@@ -37677,7 +36078,6 @@ export namespace Api {
     classType: "request";
     className: "phone.ExportGroupCallInvite";
     static fromReader(reader: Reader): ExportGroupCallInvite;
-      // flags: Api.Typeunknown;
       canSelfUnmute?: boolean;
       call: Api.TypeInputGroupCall;
     }
@@ -37748,7 +36148,6 @@ export namespace Api {
       call: Api.TypeInputGroupCall;
     }
     export class GetGroupCallStreamRtmpUrl extends Request<Partial<{
-      // flags: Api.Typeunknown;
       liveStory?: boolean;
       peer: Api.TypeEntityLike;
       revoke: Bool;
@@ -37758,7 +36157,6 @@ export namespace Api {
     classType: "request";
     className: "phone.GetGroupCallStreamRtmpUrl";
     static fromReader(reader: Reader): GetGroupCallStreamRtmpUrl;
-      // flags: Api.Typeunknown;
       liveStory?: boolean;
       peer: Api.TypeEntityLike;
       revoke: Bool;
@@ -37776,7 +36174,6 @@ export namespace Api {
       file: Api.TypeInputFile;
     }
     export class CreateConferenceCall extends Request<Partial<{
-      // flags: Api.Typeunknown;
       muted?: boolean;
       videoStopped?: boolean;
       join?: boolean;
@@ -37790,7 +36187,6 @@ export namespace Api {
     classType: "request";
     className: "phone.CreateConferenceCall";
     static fromReader(reader: Reader): CreateConferenceCall;
-      // flags: Api.Typeunknown;
       muted?: boolean;
       videoStopped?: boolean;
       join?: boolean;
@@ -37800,7 +36196,6 @@ export namespace Api {
       params?: Api.TypeDataJSON;
     }
     export class DeleteConferenceCallParticipants extends Request<Partial<{
-      // flags: Api.Typeunknown;
       onlyLeft?: boolean;
       kick?: boolean;
       call: Api.TypeInputGroupCall;
@@ -37812,7 +36207,6 @@ export namespace Api {
     classType: "request";
     className: "phone.DeleteConferenceCallParticipants";
     static fromReader(reader: Reader): DeleteConferenceCallParticipants;
-      // flags: Api.Typeunknown;
       onlyLeft?: boolean;
       kick?: boolean;
       call: Api.TypeInputGroupCall;
@@ -37832,7 +36226,6 @@ export namespace Api {
       block: bytes;
     }
     export class InviteConferenceCallParticipant extends Request<Partial<{
-      // flags: Api.Typeunknown;
       video?: boolean;
       call: Api.TypeInputGroupCall;
       userId: Api.TypeEntityLike;
@@ -37842,7 +36235,6 @@ export namespace Api {
     classType: "request";
     className: "phone.InviteConferenceCallParticipant";
     static fromReader(reader: Reader): InviteConferenceCallParticipant;
-      // flags: Api.Typeunknown;
       video?: boolean;
       call: Api.TypeInputGroupCall;
       userId: Api.TypeEntityLike;
@@ -37874,7 +36266,6 @@ export namespace Api {
       limit: int;
     }
     export class SendGroupCallMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       call: Api.TypeInputGroupCall;
       randomId?: long;
       message: Api.TypeTextWithEntities;
@@ -37886,7 +36277,6 @@ export namespace Api {
     classType: "request";
     className: "phone.SendGroupCallMessage";
     static fromReader(reader: Reader): SendGroupCallMessage;
-      // flags: Api.Typeunknown;
       call: Api.TypeInputGroupCall;
       randomId?: long;
       message: Api.TypeTextWithEntities;
@@ -37906,7 +36296,6 @@ export namespace Api {
       encryptedMessage: bytes;
     }
     export class DeleteGroupCallMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reportSpam?: boolean;
       call: Api.TypeInputGroupCall;
       messages: int[];
@@ -37916,13 +36305,11 @@ export namespace Api {
     classType: "request";
     className: "phone.DeleteGroupCallMessages";
     static fromReader(reader: Reader): DeleteGroupCallMessages;
-      // flags: Api.Typeunknown;
       reportSpam?: boolean;
       call: Api.TypeInputGroupCall;
       messages: int[];
     }
     export class DeleteGroupCallParticipantMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reportSpam?: boolean;
       call: Api.TypeInputGroupCall;
       participant: Api.TypeEntityLike;
@@ -37932,7 +36319,6 @@ export namespace Api {
     classType: "request";
     className: "phone.DeleteGroupCallParticipantMessages";
     static fromReader(reader: Reader): DeleteGroupCallParticipantMessages;
-      // flags: Api.Typeunknown;
       reportSpam?: boolean;
       call: Api.TypeInputGroupCall;
       participant: Api.TypeEntityLike;
@@ -38041,7 +36427,6 @@ export namespace Api {
 
   export namespace stats {
     export class GetBroadcastStats extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       channel: Api.TypeEntityLike;
     }>, stats.TypeBroadcastStats> {
@@ -38050,12 +36435,10 @@ export namespace Api {
     classType: "request";
     className: "stats.GetBroadcastStats";
     static fromReader(reader: Reader): GetBroadcastStats;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       channel: Api.TypeEntityLike;
     }
     export class LoadAsyncGraph extends Request<Partial<{
-      // flags: Api.Typeunknown;
       token: string;
       x?: long;
     }>, Api.TypeStatsGraph> {
@@ -38064,12 +36447,10 @@ export namespace Api {
     classType: "request";
     className: "stats.LoadAsyncGraph";
     static fromReader(reader: Reader): LoadAsyncGraph;
-      // flags: Api.Typeunknown;
       token: string;
       x?: long;
     }
     export class GetMegagroupStats extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       channel: Api.TypeEntityLike;
     }>, stats.TypeMegagroupStats> {
@@ -38078,7 +36459,6 @@ export namespace Api {
     classType: "request";
     className: "stats.GetMegagroupStats";
     static fromReader(reader: Reader): GetMegagroupStats;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       channel: Api.TypeEntityLike;
     }
@@ -38099,7 +36479,6 @@ export namespace Api {
       limit: int;
     }
     export class GetMessageStats extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       channel: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -38109,13 +36488,11 @@ export namespace Api {
     classType: "request";
     className: "stats.GetMessageStats";
     static fromReader(reader: Reader): GetMessageStats;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       channel: Api.TypeEntityLike;
       msgId: MessageIDLike;
     }
     export class GetStoryStats extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       peer: Api.TypeEntityLike;
       id: int;
@@ -38125,7 +36502,6 @@ export namespace Api {
     classType: "request";
     className: "stats.GetStoryStats";
     static fromReader(reader: Reader): GetStoryStats;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       peer: Api.TypeEntityLike;
       id: int;
@@ -38147,7 +36523,6 @@ export namespace Api {
       limit: int;
     }
     export class GetPollStats extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dark?: boolean;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -38157,7 +36532,6 @@ export namespace Api {
     classType: "request";
     className: "stats.GetPollStats";
     static fromReader(reader: Reader): GetPollStats;
-      // flags: Api.Typeunknown;
       dark?: boolean;
       peer: Api.TypeEntityLike;
       msgId: MessageIDLike;
@@ -38192,7 +36566,6 @@ export namespace Api {
       slug: string;
     }
     export class EditExportedInvite extends Request<Partial<{
-      // flags: Api.Typeunknown;
       chatlist: Api.TypeInputChatlist;
       slug: string;
       title?: string;
@@ -38203,7 +36576,6 @@ export namespace Api {
     classType: "request";
     className: "chatlists.EditExportedInvite";
     static fromReader(reader: Reader): EditExportedInvite;
-      // flags: Api.Typeunknown;
       chatlist: Api.TypeInputChatlist;
       slug: string;
       title?: string;
@@ -38309,7 +36681,6 @@ export namespace Api {
       peer: Api.TypeEntityLike;
     }
     export class SendStory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       noforwards?: boolean;
       fwdModified?: boolean;
@@ -38331,7 +36702,6 @@ export namespace Api {
     classType: "request";
     className: "stories.SendStory";
     static fromReader(reader: Reader): SendStory;
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       noforwards?: boolean;
       fwdModified?: boolean;
@@ -38349,7 +36719,6 @@ export namespace Api {
       music?: Api.TypeInputDocument;
     }
     export class EditStory extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       media?: Api.TypeInputMedia;
@@ -38364,7 +36733,6 @@ export namespace Api {
     classType: "request";
     className: "stories.EditStory";
     static fromReader(reader: Reader): EditStory;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       media?: Api.TypeInputMedia;
@@ -38401,7 +36769,6 @@ export namespace Api {
       pinned: Bool;
     }
     export class GetAllStories extends Request<Partial<{
-      // flags: Api.Typeunknown;
       next?: boolean;
       hidden?: boolean;
       state?: string;
@@ -38411,7 +36778,6 @@ export namespace Api {
     classType: "request";
     className: "stories.GetAllStories";
     static fromReader(reader: Reader): GetAllStories;
-      // flags: Api.Typeunknown;
       next?: boolean;
       hidden?: boolean;
       state?: string;
@@ -38491,7 +36857,6 @@ export namespace Api {
       id: int[];
     }
     export class GetStoryViewsList extends Request<Partial<{
-      // flags: Api.Typeunknown;
       justContacts?: boolean;
       reactionsFirst?: boolean;
       forwardsFirst?: boolean;
@@ -38506,7 +36871,6 @@ export namespace Api {
     classType: "request";
     className: "stories.GetStoryViewsList";
     static fromReader(reader: Reader): GetStoryViewsList;
-      // flags: Api.Typeunknown;
       justContacts?: boolean;
       reactionsFirst?: boolean;
       forwardsFirst?: boolean;
@@ -38557,7 +36921,6 @@ export namespace Api {
       message: string;
     }
     export class ActivateStealthMode extends Request<Partial<{
-      // flags: Api.Typeunknown;
       past?: boolean;
       future?: boolean;
     }>, Api.TypeUpdates> {
@@ -38566,12 +36929,10 @@ export namespace Api {
     classType: "request";
     className: "stories.ActivateStealthMode";
     static fromReader(reader: Reader): ActivateStealthMode;
-      // flags: Api.Typeunknown;
       past?: boolean;
       future?: boolean;
     }
     export class SendReaction extends Request<Partial<{
-      // flags: Api.Typeunknown;
       addToRecent?: boolean;
       peer: Api.TypeEntityLike;
       storyId: int;
@@ -38582,7 +36943,6 @@ export namespace Api {
     classType: "request";
     className: "stories.SendReaction";
     static fromReader(reader: Reader): SendReaction;
-      // flags: Api.Typeunknown;
       addToRecent?: boolean;
       peer: Api.TypeEntityLike;
       storyId: int;
@@ -38635,7 +36995,6 @@ export namespace Api {
       hidden: Bool;
     }
     export class GetStoryReactionsList extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forwardsFirst?: boolean;
       peer: Api.TypeEntityLike;
       id: int;
@@ -38648,7 +37007,6 @@ export namespace Api {
     classType: "request";
     className: "stories.GetStoryReactionsList";
     static fromReader(reader: Reader): GetStoryReactionsList;
-      // flags: Api.Typeunknown;
       forwardsFirst?: boolean;
       peer: Api.TypeEntityLike;
       id: int;
@@ -38669,7 +37027,6 @@ export namespace Api {
       id: int[];
     }
     export class SearchPosts extends Request<Partial<{
-      // flags: Api.Typeunknown;
       hashtag?: string;
       area?: Api.TypeMediaArea;
       peer?: Api.TypeEntityLike;
@@ -38681,7 +37038,6 @@ export namespace Api {
     classType: "request";
     className: "stories.SearchPosts";
     static fromReader(reader: Reader): SearchPosts;
-      // flags: Api.Typeunknown;
       hashtag?: string;
       area?: Api.TypeMediaArea;
       peer?: Api.TypeEntityLike;
@@ -38703,7 +37059,6 @@ export namespace Api {
       stories: int[];
     }
     export class UpdateAlbum extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       albumId: int;
       title?: string;
@@ -38716,7 +37071,6 @@ export namespace Api {
     classType: "request";
     className: "stories.UpdateAlbum";
     static fromReader(reader: Reader): UpdateAlbum;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       albumId: int;
       title?: string;
@@ -38777,7 +37131,6 @@ export namespace Api {
       limit: int;
     }
     export class StartLive extends Request<Partial<{
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       noforwards?: boolean;
       rtmpStream?: boolean;
@@ -38794,7 +37147,6 @@ export namespace Api {
     classType: "request";
     className: "stories.StartLive";
     static fromReader(reader: Reader): StartLive;
-      // flags: Api.Typeunknown;
       pinned?: boolean;
       noforwards?: boolean;
       rtmpStream?: boolean;
@@ -38810,7 +37162,6 @@ export namespace Api {
 
   export namespace premium {
     export class GetBoostsList extends Request<Partial<{
-      // flags: Api.Typeunknown;
       gifts?: boolean;
       peer: Api.TypeEntityLike;
       offset: string;
@@ -38821,7 +37172,6 @@ export namespace Api {
     classType: "request";
     className: "premium.GetBoostsList";
     static fromReader(reader: Reader): GetBoostsList;
-      // flags: Api.Typeunknown;
       gifts?: boolean;
       peer: Api.TypeEntityLike;
       offset: string;
@@ -38835,7 +37185,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetMyBoosts;
 }
     export class ApplyBoost extends Request<Partial<{
-      // flags: Api.Typeunknown;
       slots?: int[];
       peer: Api.TypeEntityLike;
     }>, premium.TypeMyBoosts> {
@@ -38844,7 +37193,6 @@ export namespace Api {
     classType: "request";
     className: "premium.ApplyBoost";
     static fromReader(reader: Reader): ApplyBoost;
-      // flags: Api.Typeunknown;
       slots?: int[];
       peer: Api.TypeEntityLike;
     }
@@ -38895,7 +37243,6 @@ export namespace Api {
     static fromReader(reader: Reader): Leave;
 }
     export class UpdateSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       allowInternational?: boolean;
     }>, Bool> {
     CONSTRUCTOR_ID: 155164863;
@@ -38903,7 +37250,6 @@ export namespace Api {
     classType: "request";
     className: "smsjobs.UpdateSettings";
     static fromReader(reader: Reader): UpdateSettings;
-      // flags: Api.Typeunknown;
       allowInternational?: boolean;
     }
     export class GetStatus extends Request<void, smsjobs.TypeStatus> {
@@ -38924,7 +37270,6 @@ export namespace Api {
       jobId: string;
     }
     export class FinishJob extends Request<Partial<{
-      // flags: Api.Typeunknown;
       jobId: string;
       error?: string;
     }>, Bool> {
@@ -38933,7 +37278,6 @@ export namespace Api {
     classType: "request";
     className: "smsjobs.FinishJob";
     static fromReader(reader: Reader): FinishJob;
-      // flags: Api.Typeunknown;
       jobId: string;
       error?: string;
     }
@@ -38954,7 +37298,6 @@ export namespace Api {
 
   export namespace aicompose {
     export class CreateTone extends Request<Partial<{
-      // flags: Api.Typeunknown;
       displayAuthor?: boolean;
       emojiId: long;
       title: string;
@@ -38965,14 +37308,12 @@ export namespace Api {
     classType: "request";
     className: "aicompose.CreateTone";
     static fromReader(reader: Reader): CreateTone;
-      // flags: Api.Typeunknown;
       displayAuthor?: boolean;
       emojiId: long;
       title: string;
       prompt: string;
     }
     export class UpdateTone extends Request<Partial<{
-      // flags: Api.Typeunknown;
       tone: Api.TypeInputAiComposeTone;
       displayAuthor?: Bool;
       emojiId?: long;
@@ -38984,7 +37325,6 @@ export namespace Api {
     classType: "request";
     className: "aicompose.UpdateTone";
     static fromReader(reader: Reader): UpdateTone;
-      // flags: Api.Typeunknown;
       tone: Api.TypeInputAiComposeTone;
       displayAuthor?: Bool;
       emojiId?: long;
@@ -39046,7 +37386,6 @@ export namespace Api {
       num: int;
     }
     export class SetChatStyle extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       style?: Api.TypeInputAiComposeStyle;
     }>, Bool> {
@@ -39055,7 +37394,6 @@ export namespace Api {
     classType: "request";
     className: "aicompose.SetChatStyle";
     static fromReader(reader: Reader): SetChatStyle;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       style?: Api.TypeInputAiComposeStyle;
     }
@@ -39063,7 +37401,6 @@ export namespace Api {
 
   export namespace communities {
     export class Create extends Request<Partial<{
-      // flags: Api.Typeunknown;
       hidden?: boolean;
       title: string;
       about?: string;
@@ -39074,14 +37411,12 @@ export namespace Api {
     classType: "request";
     className: "communities.Create";
     static fromReader(reader: Reader): Create;
-      // flags: Api.Typeunknown;
       hidden?: boolean;
       title: string;
       about?: string;
       peer: Api.TypeEntityLike;
     }
     export class TogglePeerLink extends Request<Partial<{
-      // flags: Api.Typeunknown;
       visible?: boolean;
       hidden?: boolean;
       deleted?: boolean;
@@ -39093,7 +37428,6 @@ export namespace Api {
     classType: "request";
     className: "communities.TogglePeerLink";
     static fromReader(reader: Reader): TogglePeerLink;
-      // flags: Api.Typeunknown;
       visible?: boolean;
       hidden?: boolean;
       deleted?: boolean;
@@ -39108,7 +37442,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetJoinedCommunities;
 }
     export class ToggleCommunityCollapsedInDialogs extends Request<Partial<{
-      // flags: Api.Typeunknown;
       collapsed?: boolean;
       community: Api.TypeEntityLike;
     }>, Api.TypeUpdates> {
@@ -39117,7 +37450,6 @@ export namespace Api {
     classType: "request";
     className: "communities.ToggleCommunityCollapsedInDialogs";
     static fromReader(reader: Reader): ToggleCommunityCollapsedInDialogs;
-      // flags: Api.Typeunknown;
       collapsed?: boolean;
       community: Api.TypeEntityLike;
     }
@@ -39136,7 +37468,6 @@ export namespace Api {
       limit: int;
     }
     export class TogglePeerLinkRequestApproval extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reject?: boolean;
       community: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
@@ -39146,13 +37477,11 @@ export namespace Api {
     classType: "request";
     className: "communities.TogglePeerLinkRequestApproval";
     static fromReader(reader: Reader): TogglePeerLinkRequestApproval;
-      // flags: Api.Typeunknown;
       reject?: boolean;
       community: Api.TypeEntityLike;
       peer: Api.TypeEntityLike;
     }
     export class ToggleAllPeerLinkRequestApproval extends Request<Partial<{
-      // flags: Api.Typeunknown;
       reject?: boolean;
       community: Api.TypeEntityLike;
     }>, Bool> {
@@ -39161,12 +37490,10 @@ export namespace Api {
     classType: "request";
     className: "communities.ToggleAllPeerLinkRequestApproval";
     static fromReader(reader: Reader): ToggleAllPeerLinkRequestApproval;
-      // flags: Api.Typeunknown;
       reject?: boolean;
       community: Api.TypeEntityLike;
     }
     export class ToggleParticipantBanned extends Request<Partial<{
-      // flags: Api.Typeunknown;
       unban?: boolean;
       community: Api.TypeEntityLike;
       participant: Api.TypeEntityLike;
@@ -39176,7 +37503,6 @@ export namespace Api {
     classType: "request";
     className: "communities.ToggleParticipantBanned";
     static fromReader(reader: Reader): ToggleParticipantBanned;
-      // flags: Api.Typeunknown;
       unban?: boolean;
       community: Api.TypeEntityLike;
       participant: Api.TypeEntityLike;
@@ -39197,7 +37523,6 @@ export namespace Api {
 
   export namespace ephemeral {
     export class SendMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       invertMedia?: boolean;
       welcome?: boolean;
       anchor?: boolean;
@@ -39218,7 +37543,6 @@ export namespace Api {
     classType: "request";
     className: "ephemeral.SendMessage";
     static fromReader(reader: Reader): SendMessage;
-      // flags: Api.Typeunknown;
       invertMedia?: boolean;
       welcome?: boolean;
       anchor?: boolean;
@@ -39235,7 +37559,6 @@ export namespace Api {
       replyTo?: Api.TypeInputReplyTo;
     }
     export class DeleteMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       receiverId: Api.TypeEntityLike;
       id: int;
@@ -39245,7 +37568,6 @@ export namespace Api {
     classType: "request";
     className: "ephemeral.DeleteMessage";
     static fromReader(reader: Reader): DeleteMessage;
-      // flags: Api.Typeunknown;
       peer?: Api.TypeEntityLike;
       receiverId: Api.TypeEntityLike;
       id: int;
@@ -39267,7 +37589,6 @@ export namespace Api {
       message: string;
     }
     export class GetCallbackAnswer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       data?: bytes;
@@ -39277,13 +37598,11 @@ export namespace Api {
     classType: "request";
     className: "ephemeral.GetCallbackAnswer";
     static fromReader(reader: Reader): GetCallbackAnswer;
-      // flags: Api.Typeunknown;
       peer: Api.TypeEntityLike;
       id: int;
       data?: bytes;
     }
     export class EditMessage extends Request<Partial<{
-      // flags: Api.Typeunknown;
       invertMedia?: boolean;
       welcome?: boolean;
       peer?: Api.TypeEntityLike;
@@ -39300,7 +37619,6 @@ export namespace Api {
     classType: "request";
     className: "ephemeral.EditMessage";
     static fromReader(reader: Reader): EditMessage;
-      // flags: Api.Typeunknown;
       invertMedia?: boolean;
       welcome?: boolean;
       peer?: Api.TypeEntityLike;
@@ -39350,7 +37668,6 @@ export namespace Api {
 
   export namespace toncenter {
     export class PerformApiRequest extends Request<Partial<{
-      // flags: Api.Typeunknown;
       post?: boolean;
       endpoint: string;
       query?: string;
@@ -39361,7 +37678,6 @@ export namespace Api {
     classType: "request";
     className: "toncenter.PerformApiRequest";
     static fromReader(reader: Reader): PerformApiRequest;
-      // flags: Api.Typeunknown;
       post?: boolean;
       endpoint: string;
       query?: string;
@@ -39385,7 +37701,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetState;
 }
     export class GetUserAddresses extends Request<Partial<{
-      // flags: Api.Typeunknown;
       force?: boolean;
       id: Api.TypeEntityLike[];
       addresses: string[];
@@ -39395,13 +37710,11 @@ export namespace Api {
     classType: "request";
     className: "wallet.GetUserAddresses";
     static fromReader(reader: Reader): GetUserAddresses;
-      // flags: Api.Typeunknown;
       force?: boolean;
       id: Api.TypeEntityLike[];
       addresses: string[];
     }
     export class GetTransactions extends Request<Partial<{
-      // flags: Api.Typeunknown;
       inbound?: boolean;
       outbound?: boolean;
       offset: string;
@@ -39412,7 +37725,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.GetTransactions";
     static fromReader(reader: Reader): GetTransactions;
-      // flags: Api.Typeunknown;
       inbound?: boolean;
       outbound?: boolean;
       offset: string;
@@ -39439,7 +37751,6 @@ export namespace Api {
       msgHash: string[];
     }
     export class ExportSecretPhrase extends Request<Partial<{
-      // flags: Api.Typeunknown;
       password?: Api.TypeInputCheckPasswordSRP;
     }>, wallet.TypeSecretPhraseParts> {
     CONSTRUCTOR_ID: 2423769516;
@@ -39447,7 +37758,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.ExportSecretPhrase";
     static fromReader(reader: Reader): ExportSecretPhrase;
-      // flags: Api.Typeunknown;
       password?: Api.TypeInputCheckPasswordSRP;
     }
     export class FetchEncryptedSecretPhrasePart extends Request<Partial<{
@@ -39463,7 +37773,6 @@ export namespace Api {
       publicKey: bytes;
     }
     export class ReplaceWallet extends Request<Partial<{
-      // flags: Api.Typeunknown;
       wallet: Api.TypeInputWalletReplacement;
       password?: Api.TypeInputCheckPasswordSRP;
     }>, Api.TypeWalletState> {
@@ -39472,12 +37781,10 @@ export namespace Api {
     classType: "request";
     className: "wallet.ReplaceWallet";
     static fromReader(reader: Reader): ReplaceWallet;
-      // flags: Api.Typeunknown;
       wallet: Api.TypeInputWalletReplacement;
       password?: Api.TypeInputCheckPasswordSRP;
     }
     export class DisableBackup extends Request<Partial<{
-      // flags: Api.Typeunknown;
       password?: Api.TypeInputCheckPasswordSRP;
       newPublicKey?: bytes;
       proof?: Api.TypeWalletOwnershipProof;
@@ -39487,7 +37794,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.DisableBackup";
     static fromReader(reader: Reader): DisableBackup;
-      // flags: Api.Typeunknown;
       password?: Api.TypeInputCheckPasswordSRP;
       newPublicKey?: bytes;
       proof?: Api.TypeWalletOwnershipProof;
@@ -39500,7 +37806,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetBackupHolderDcs;
 }
     export class EnableBackup extends Request<Partial<{
-      // flags: Api.Typeunknown;
       parts: bytes[];
       newPublicKey?: bytes;
       proof?: Api.TypeWalletOwnershipProof;
@@ -39510,7 +37815,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.EnableBackup";
     static fromReader(reader: Reader): EnableBackup;
-      // flags: Api.Typeunknown;
       parts: bytes[];
       newPublicKey?: bytes;
       proof?: Api.TypeWalletOwnershipProof;
@@ -39523,7 +37827,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetProofChallenge;
 }
     export class SendTransfer extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dataNormal: bytes;
       dataGasless?: bytes;
       userId: Api.TypeEntityLike;
@@ -39534,7 +37837,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.SendTransfer";
     static fromReader(reader: Reader): SendTransfer;
-      // flags: Api.Typeunknown;
       dataNormal: bytes;
       dataGasless?: bytes;
       userId: Api.TypeEntityLike;
@@ -39591,7 +37893,6 @@ export namespace Api {
       clientId: string;
     }
     export class TonConnectSubmitConnectResult extends Request<Partial<{
-      // flags: Api.Typeunknown;
       error?: boolean;
       sessionId: long;
       challengeAnswer: bytes;
@@ -39603,7 +37904,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.TonConnectSubmitConnectResult";
     static fromReader(reader: Reader): TonConnectSubmitConnectResult;
-      // flags: Api.Typeunknown;
       error?: boolean;
       sessionId: long;
       challengeAnswer: bytes;
@@ -39611,7 +37911,6 @@ export namespace Api {
       traceId?: string;
     }
     export class TonConnectGetPending extends Request<Partial<{
-      // flags: Api.Typeunknown;
       dappClientId?: string;
       sessionId?: long;
     }>, wallet.TypeTonConnectPending> {
@@ -39620,12 +37919,10 @@ export namespace Api {
     classType: "request";
     className: "wallet.TonConnectGetPending";
     static fromReader(reader: Reader): TonConnectGetPending;
-      // flags: Api.Typeunknown;
       dappClientId?: string;
       sessionId?: long;
     }
     export class TonConnectClaimRequest extends Request<Partial<{
-      // flags: Api.Typeunknown;
       declined?: boolean;
       sessionId: long;
       msgId: MessageIDLike;
@@ -39637,7 +37934,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.TonConnectClaimRequest";
     static fromReader(reader: Reader): TonConnectClaimRequest;
-      // flags: Api.Typeunknown;
       declined?: boolean;
       sessionId: long;
       msgId: MessageIDLike;
@@ -39645,7 +37941,6 @@ export namespace Api {
       challengeAnswer?: bytes;
     }
     export class TonConnectSubmitResponse extends Request<Partial<{
-      // flags: Api.Typeunknown;
       sessionId: long;
       msgId: MessageIDLike;
       body: bytes;
@@ -39656,7 +37951,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.TonConnectSubmitResponse";
     static fromReader(reader: Reader): TonConnectSubmitResponse;
-      // flags: Api.Typeunknown;
       sessionId: long;
       msgId: MessageIDLike;
       body: bytes;
@@ -39673,7 +37967,6 @@ export namespace Api {
       sessionId: long;
     }
     export class TonConnectCloseSession extends Request<Partial<{
-      // flags: Api.Typeunknown;
       sessionId: long;
       body?: bytes;
     }>, Bool> {
@@ -39682,7 +37975,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.TonConnectCloseSession";
     static fromReader(reader: Reader): TonConnectCloseSession;
-      // flags: Api.Typeunknown;
       sessionId: long;
       body?: bytes;
     }
@@ -39694,7 +37986,6 @@ export namespace Api {
     static fromReader(reader: Reader): TonConnectGetSessions;
 }
     export class SetCardStickers extends Request<Partial<{
-      // flags: Api.Typeunknown;
       stickers: Api.TypeInputWalletCardSticker[];
       bgNftAddress?: string;
     }>, wallet.TypeCard> {
@@ -39703,7 +37994,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.SetCardStickers";
     static fromReader(reader: Reader): SetCardStickers;
-      // flags: Api.Typeunknown;
       stickers: Api.TypeInputWalletCardSticker[];
       bgNftAddress?: string;
     }
@@ -39715,7 +38005,6 @@ export namespace Api {
     static fromReader(reader: Reader): GetStakingInfo;
 }
     export class Stake extends Request<Partial<{
-      // flags: Api.Typeunknown;
       stakeAll?: boolean;
       amount: long;
     }>, wallet.TypeStakingPrepared> {
@@ -39724,12 +38013,10 @@ export namespace Api {
     classType: "request";
     className: "wallet.Stake";
     static fromReader(reader: Reader): Stake;
-      // flags: Api.Typeunknown;
       stakeAll?: boolean;
       amount: long;
     }
     export class Unstake extends Request<Partial<{
-      // flags: Api.Typeunknown;
       withdrawAll?: boolean;
       amount: long;
     }>, wallet.TypeStakingPrepared> {
@@ -39738,7 +38025,6 @@ export namespace Api {
     classType: "request";
     className: "wallet.Unstake";
     static fromReader(reader: Reader): Unstake;
-      // flags: Api.Typeunknown;
       withdrawAll?: boolean;
       amount: long;
     }
@@ -39746,7 +38032,6 @@ export namespace Api {
 
   export namespace feed {
     export class GetFeed extends Request<Partial<{
-      // flags: Api.Typeunknown;
       offsetToMaxRead?: boolean;
       filterId: int;
       settings?: Api.TypeFeedSourcesSettings;
@@ -39762,7 +38047,6 @@ export namespace Api {
     classType: "request";
     className: "feed.GetFeed";
     static fromReader(reader: Reader): GetFeed;
-      // flags: Api.Typeunknown;
       offsetToMaxRead?: boolean;
       filterId: int;
       settings?: Api.TypeFeedSourcesSettings;
@@ -39786,7 +38070,6 @@ export namespace Api {
       maxPosition: Api.TypeFeedPosition;
     }
     export class GetForYou extends Request<Partial<{
-      // flags: Api.Typeunknown;
       refresh?: boolean;
       query?: string;
       limit: int;
@@ -39796,7 +38079,6 @@ export namespace Api {
     classType: "request";
     className: "feed.GetForYou";
     static fromReader(reader: Reader): GetForYou;
-      // flags: Api.Typeunknown;
       refresh?: boolean;
       query?: string;
       limit: int;
@@ -39846,7 +38128,6 @@ export namespace Api {
       msgId: MessageIDLike;
     }
     export class GetSponsoredMessages extends Request<Partial<{
-      // flags: Api.Typeunknown;
       forYou?: boolean;
     }>, messages.TypeSponsoredMessages> {
     CONSTRUCTOR_ID: 2276398804;
@@ -39854,7 +38135,6 @@ export namespace Api {
     classType: "request";
     className: "feed.GetSponsoredMessages";
     static fromReader(reader: Reader): GetSponsoredMessages;
-      // flags: Api.Typeunknown;
       forYou?: boolean;
     }
     export class GetSettings extends Request<void, Api.TypeFeedSettings> {
@@ -39885,7 +38165,6 @@ export namespace Api {
       expandedView: Bool;
     }
     export class SetForYouSettings extends Request<Partial<{
-      // flags: Api.Typeunknown;
       translateToLang?: string;
       doNotTranslateLangs?: string[];
     }>, Api.TypeFeedSettings> {
@@ -39894,7 +38173,6 @@ export namespace Api {
     classType: "request";
     className: "feed.SetForYouSettings";
     static fromReader(reader: Reader): SetForYouSettings;
-      // flags: Api.Typeunknown;
       translateToLang?: string;
       doNotTranslateLangs?: string[];
     }
@@ -39911,7 +38189,6 @@ export namespace Api {
       toLang: string;
     }
     export class GetHiddenChannels extends Request<Partial<{
-      // flags: Api.Typeunknown;
       query?: string;
       offset: string;
       limit: int;
@@ -39921,7 +38198,6 @@ export namespace Api {
     classType: "request";
     className: "feed.GetHiddenChannels";
     static fromReader(reader: Reader): GetHiddenChannels;
-      // flags: Api.Typeunknown;
       query?: string;
       offset: string;
       limit: int;

@@ -20,61 +20,14 @@ export function readBigIntFromBuffer(
     little = true,
     signed = false
 ): bigInt.BigInteger {
-    if (!Buffer.isBuffer(buffer)) {
-        const view = buffer as Uint8Array;
-        buffer = Buffer.from(view.buffer, view.byteOffset, view.byteLength);
+    const bytes = Buffer.isBuffer(buffer) ? buffer : asBuffer(buffer);
+    if (bytes.length === 8) {
+        if (little) return bigInt(signed ? bytes.readBigInt64LE(0) : bytes.readBigUInt64LE(0));
+        return bigInt(signed ? bytes.readBigInt64BE(0) : bytes.readBigUInt64BE(0));
     }
-    if (buffer.length === 8) {
-        return bigInt(
-            little
-                ? signed
-                    ? buffer.readBigInt64LE(0)
-                    : buffer.readBigUInt64LE(0)
-                : signed
-                  ? buffer.readBigInt64BE(0)
-                  : buffer.readBigUInt64BE(0)
-        );
-    }
-    let count8b = buffer.length/8 | 0;
-    let bytesLeft = buffer.length - count8b*8;
-
-    // TODO use 0n after setting build target >= ES2020
-    const bi64 = BigInt(64);
-    let resBigInt = BigInt(0);
-    let i = count8b;
-    while(i>0){
-        let bi = little ? buffer.readBigUInt64LE(buffer.length - (count8b-i+1)*8 )
-                        : buffer.readBigUInt64BE((count8b-i)*8);
-        resBigInt = bi + (resBigInt << bi64);
-
-        --i;
-    }
-
-    const resBitLength = 8*buffer.length;
-
-    // bytesLeft<8
-    if(bytesLeft) {
-        if(buffer.length<8){
-            let buf8b = Buffer.allocUnsafe(8);
-            let writeIdx = little ?
-                  0
-                : 8-bytesLeft;
-            buffer.copy(buf8b, writeIdx, 0, bytesLeft);
-            buffer = buf8b;
-        }
-        //read 64 bits and discard excess bits
-        let bi = little ?
-              buffer.readBigUInt64LE(0)
-            : buffer.readBigUInt64BE(buffer.length-8);
-        bi = BigInt.asUintN(8*bytesLeft, bi); // discard higher bits - garbage
-        resBigInt = bi + (resBigInt << BigInt(8*bytesLeft));
-    }
-
-    if(signed){
-        resBigInt = BigInt.asIntN(resBitLength, resBigInt);
-    }
-
-    return bigInt(resBigInt);
+    const ordered = little ? Buffer.from(bytes).reverse() : bytes;
+    const value = BigInt(`0x${ordered.toString("hex") || "0"}`);
+    return bigInt(signed ? BigInt.asIntN(bytes.length * 8, value) : value);
 }
 
 export function escapeRegex(string: string) {
@@ -120,33 +73,6 @@ export const isArrayLike = <T>(x: any): x is Array<T> =>
     typeof x !== "function" &&
     typeof x !== "string";
 
-/*
-export function addSurrogate(text: string) {
-    let temp = "";
-    for (const letter of text) {
-        const t = letter.charCodeAt(0);
-        if (0x1000 < t && t < 0x10FFFF) {
-            const b = Buffer.from(letter, "utf16le");
-            const r = String.fromCharCode(b.readUInt16LE(0)) + String.fromCharCode(b.readUInt16LE(2));
-            temp += r;
-        } else {
-            text += letter;
-        }
-    }
-    return temp;
-}
-
- */
-
-function bitLengthOf(value: bigint): number {
-    let bits = 0;
-    while (value > BigInt(0xffffffff)) {
-        value >>= BigInt(32);
-        bits += 32;
-    }
-    return bits + (32 - Math.clz32(Number(value)));
-}
-
 function writeUnsignedLE(buffer: Buffer, value: bigint, offset: number, length: number) {
     let rest = value;
     for (let done = 0; done < length; ) {
@@ -190,9 +116,9 @@ export function readBufferFromBigInt(
 ): Buffer {
     const value = toNativeBigInt(bigIntVar);
     const bits = bytesNumber * 8;
-    const negative = value < BigInt(0);
-    const magnitude = negative ? -value - BigInt(1) : value;
-    if (bytesNumber < Math.ceil(bitLengthOf(magnitude) / 8)) {
+    const negative = value < 0n;
+    const magnitude = negative ? -value - 1n : value;
+    if (magnitude >> BigInt(bits)) {
         throw new Error("OverflowError: int too big to convert");
     }
     if (!signed && negative) {

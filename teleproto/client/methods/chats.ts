@@ -7,6 +7,7 @@ import type {
 } from "../../define";
 import { _uploadPhoto } from "./uploads";
 import { _parseInviteHash } from "./inviteLinks";
+import { collectEntities } from "../updates/updateKinds";
 import {
     sleep,
     getMinBigInt,
@@ -327,10 +328,7 @@ export class _AdminLogIter extends RequestIter {
         if (!r.events.length) {
             return true;
         }
-        const entities = new Map();
-        for (const entity of [...r.users, ...r.chats]) {
-            entities.set(utils.getPeerId(entity), entity);
-        }
+        const entities = collectEntities(r.users, r.chats);
         const eventIds: BigInteger[] = [];
         for (const e of r.events) {
             eventIds.push(e.id);

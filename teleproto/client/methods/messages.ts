@@ -21,6 +21,7 @@ import type { TelegramClient } from "../TelegramClient";
 import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
 import { send } from "../sending/send";
+import { collectEntities } from "../updates/updateKinds";
 import { _getPeer } from "./users";
 import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
@@ -70,6 +71,7 @@ export class _MessagesIter extends RequestIter {
     maxId?: number;
     minId?: number;
     lastId?: number;
+    private received = 0;
 
     async _init({
         entity,
@@ -231,6 +233,7 @@ export class _MessagesIter extends RequestIter {
         this.maxId = maxId;
         this.minId = minId;
         this.lastId = this.reverse ? 0 : Number.MAX_SAFE_INTEGER;
+        this.received = 0;
     }
 
     async _loadNextChunk() {
@@ -253,11 +256,7 @@ export class _MessagesIter extends RequestIter {
             this.total = r.messages.length;
         }
 
-        const entities = new Map();
-
-        for (const x of [...r.users, ...r.chats]) {
-            entities.set(getPeerId(x), x);
-        }
+        const entities = collectEntities(r.users, r.chats);
         const messages: Api.Message[] = this.reverse
             ? (r.messages.reverse() as unknown as Api.Message[])
             : (r.messages as unknown as Api.Message[]);
@@ -273,7 +272,7 @@ export class _MessagesIter extends RequestIter {
             message._entities = entities;
             this.buffer?.push(message);
         }
-        if (r.messages.length < this.request.limit) {
+        if (this._isLastPage(r)) {
             return true;
         }
 
@@ -282,6 +281,14 @@ export class _MessagesIter extends RequestIter {
         } else {
             return true;
         }
+    }
+
+    private _isLastPage(page: Exclude<Api.messages.TypeMessages, Api.messages.MessagesNotModified>): boolean {
+        const { length } = page.messages;
+        this.received += length;
+        if (length >= this.request!.limit) return false;
+        if (!length || !("count" in page) || this.request instanceof Api.messages.SearchGlobal) return true;
+        return this.received >= page.count;
     }
 
     _messageInRange(message: Api.Message) {
@@ -400,10 +407,7 @@ export class _IDsIter extends RequestIter {
             this.buffer?.push(...Array(ids.length));
             return;
         }
-        const entities = new Map();
-        for (const entity of [...r.users, ...r.chats]) {
-            entities.set(utils.getPeerId(entity), entity);
-        }
+        const entities = collectEntities(r.users, r.chats);
         let message: Api.TypeMessage;
         for (message of r.messages) {
             if (
@@ -472,9 +476,7 @@ export interface IterMessagesParams {
      * When using this parameter, the filter and search parameters have no effect, since Telegram's API doesn't support searching messages in replies.
      */
     replyTo?: number;
-    /** If set to `true`, messages which are scheduled will be returned.
-     *  All other parameters will be ignored for this, except `entity`.
-     */
+    /** Has no effect, use {@link TelegramClient.getScheduledMessages}. */
     scheduled: boolean;
     /** Restrict results to a forum topic by its top message ID. Only takes effect when combined with `search`, `filter` or `fromUser` (server-side search). */
     topMsgId?: number;
@@ -1694,10 +1696,7 @@ function _collectMessages(
     users: Api.TypeUser[],
     chats: Api.TypeChat[]
 ): Api.Message[] {
-    const entities = new Map<string, any>();
-    for (const x of [...users, ...chats]) {
-        entities.set(utils.getPeerId(x), x);
-    }
+    const entities = collectEntities(users, chats);
     const out: Api.Message[] = [];
     for (const m of messages) {
         if (m instanceof Api.MessageEmpty) {

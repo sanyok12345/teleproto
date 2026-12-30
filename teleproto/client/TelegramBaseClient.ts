@@ -91,10 +91,6 @@ function proxyTransport(proxy: ProxyInterface): Transport {
     });
 }
 
-/**
- * Interface for creating a new client.
- * All of these have a default value and you should only change those if you know what you are doing.
- */
 function jsonValue(value: Api.TypeJSONValue): unknown {
     if (value instanceof Api.JsonObject) return Object.fromEntries(value.value.map((entry) => [entry.key, jsonValue(entry.value)]));
     if (value instanceof Api.JsonArray) return value.value.map(jsonValue);
@@ -132,13 +128,20 @@ export interface DownloadPoolOptions {
     upload?: TransferBalance & Record<string, unknown>;
     idleTimeoutMs?: number;
     sessionStartupDelayMs?: number;
+    /** Has no effect, use `sessions`. */
     maxSessions?: number;
+    /** Has no effect. */
     requestRetries?: number;
+    /** Has no effect. */
     requestDeadlineMs?: number;
     /** Whether files may come from the content servers of Telegram. Defaults to `true`, except over WebSocket. */
     cdnSupported?: boolean;
 }
 
+/**
+ * Interface for creating a new client.
+ * All of these have a default value and you should only change those if you know what you are doing.
+ */
 export interface TelegramClientParams {
     /** MTProto packet framing. Defaults to `ConnectionTCPObfuscated` from `teleproto/network/connection`. */
     connection?: typeof Connection;
@@ -174,9 +177,7 @@ export interface TelegramClientParams {
      */
     requestRetries?: number;
     /**
-     * How many times the connection should retry, either on the initial connection or when Telegram disconnects us.<br/>
-     * May be set to a negative or undefined value for infinite retries, but this is not recommended, since the program can get stuck in an infinite loop.<br/>
-     * defaults to 5
+     * How many failed attempts `connect()` repeats before it gives up. Defaults to no limit.
      */
     connectionRetries?: number;
     /**
@@ -193,11 +194,9 @@ export interface TelegramClientParams {
     proxy?: ProxyInterface;
     /** @deprecated Use `transport`: `TcpTransport`, `WebSocketTransport`, `SocksTransport`, or your own `Transport`. */
     networkSocket?: LegacySocketFactory;
-    /**
-     * How many times we should retry borrowing a sender from another DC when it fails. defaults to 5
-     */
+    /** Has no effect: file transfers repeat on their own, see `downloadPool`. */
     downloadRetries?: number;
-    /** The delay in milliseconds to sleep between automatic reconnections. defaults to 1000*/
+    /** Has no effect: the pauses between connection attempts follow those of Telegram's own apps. */
     retryDelay?: number;
     /**Whether reconnection should be retried connection_retries times automatically if Telegram disconnects us or not. defaults to true */
     autoReconnect?: boolean;
@@ -253,12 +252,11 @@ export interface TelegramClientParams {
      * To create your own Logger make sure you extends teleproto logger {@link Logger} and override `log` method.
      */
     baseLogger?: Logger;
-    /**
-     * Limits how many downloads happen at the same time.
-     */
+    /** Has no effect: Telegram sets how many downloads run at once, `downloadPool` tunes each of them. */
     maxConcurrentDownloads?: number;
     /**
-     * Whether to check for tampering in messages or not.
+     * Refuse messages of another session, repeated ones and those sent more than 300 seconds ago by the local clock.
+     * Defaults to `false`.
      */
     securityChecks?: boolean;
     /**
@@ -400,10 +398,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     public readonly _catchUp: boolean;
     public _lastRequest?: number;
     /**
-     * Epoch ms of the last message decrypted on ANY session. Distinguishes a
-     * genuinely dead main connection from a ping that merely timed out because
-     * the single JS thread was busy decrypting media — if data is still
-     * arriving, the stack is alive and a ping hiccup must not force a reconnect.
+     * Epoch ms of the last message received on the main session.
      * @hidden
      */
     public _lastReceivedAt = 0;
@@ -435,11 +430,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     private readonly _lifecycleHandlers = new Map<LifecycleEvent, Set<LifecycleHandler>>();
     private _connectionEvent: LifecycleEvent = "disconnect";
     private _destroyTask?: Promise<void>;
-    /**
-     * Retained for contract compatibility; concurrency of file transfers is
-     * governed by the download pool (MediaScheduler), not this number.
-     * @hidden
-     */
+    /** @hidden */
     _maxConcurrentDownloads: number;
     /** @hidden */
     _securityChecks: boolean;

@@ -56,12 +56,24 @@ function isProtocolSymbol(code: number): boolean {
     return unicodeCategory(code) !== "separator";
 }
 
+function pathSkipper(text: string): (position: number) => number {
+    let runEnd = 0;
+    let urlEnd = 0;
+    return (position) => {
+        const first = text[position];
+        if (first !== "/" && first !== "?" && first !== "#") return position;
+        if (position >= runEnd) {
+            runEnd = skipForward(text, position + 1, isPathSymbol);
+            urlEnd = runEnd;
+            while (urlEnd > position + 1 && BAD_PATH_ENDINGS.has(text.charCodeAt(urlEnd - 1))) urlEnd--;
+        }
+        const end = Math.max(position + 1, urlEnd);
+        return first === "/" || end > position + 1 ? end : position;
+    };
+}
+
 export function skipUrlPath(text: string, position: number): number {
-    const first = text[position];
-    if (first !== "/" && first !== "?" && first !== "#") return position;
-    let end = skipForward(text, position + 1, isPathSymbol);
-    while (end > position + 1 && BAD_PATH_ENDINGS.has(text.charCodeAt(end - 1))) end--;
-    return first === "/" || end > position + 1 ? end : position;
+    return pathSkipper(text)(position);
 }
 
 function skipPort(text: string, position: number): number {
@@ -82,6 +94,7 @@ function urlScheme(protocol: string): string | undefined {
 
 function matchUrls(text: string): TextRange[] {
     const urls: TextRange[] = [];
+    const skipPath = pathSkipper(text);
     let begin = 0;
     for (;;) {
         const dot = text.indexOf(".", begin);
@@ -102,7 +115,7 @@ function matchUrls(text: string): TextRange[] {
         }
         if (lastAt >= 0) domainBegin = skipBackward(text, domainBegin, begin, isUserDataSymbol);
 
-        let urlEnd = skipUrlPath(text, skipPort(text, domainEnd));
+        let urlEnd = skipPath(skipPort(text, domainEnd));
         while (urlEnd > dot + 1 && text[urlEnd - 1] === ".") urlEnd--;
 
         let bad = false;

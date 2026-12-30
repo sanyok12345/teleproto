@@ -88,10 +88,10 @@ function renderArg(
     argName: string,
     argConfig: TlDefinition["argsConfig"][string]
 ): string {
-    const { isVector, isFlag, skipConstructorId, flagIndicator, type } = argConfig;
+    const { isVector, isFlag, skipConstructorId, type } = argConfig;
 
     const valueType = renderValueType(type || "unknown", isVector, !skipConstructorId);
-    return `${flagIndicator ? "// " : ""}${argName}${
+    return `${argName}${
         isFlag || (argName === "randomId" && type === "long" && !isVector)
             ? "?"
             : ""
@@ -134,7 +134,7 @@ function renderConstructors(items: TlDefinition[], indent: string): string {
                 )}\";\n${indent}static fromReader(reader: Reader): ${upperFirst(name)};\n}`;
             }
 
-            const fields = argKeys
+            const fields = realArgNames(args)
                 .map((argName) => `${renderArg(argName, argsConfig[argName])};`)
                 .join(`\n${indent}  `);
 
@@ -168,7 +168,7 @@ function renderRequests(items: TlDefinition[], indent: string): string {
                 )}\";\n${indent}static fromReader(reader: Reader): ${upperFirst(name)};\n}`;
             }
 
-            const fields = argKeys
+            const fields = realArgNames(args)
                 .map((argName) => `${renderArg(argName, argsConfig[argName])};`)
                 .join(`\n${indent}  `);
 

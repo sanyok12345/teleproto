@@ -4,6 +4,7 @@ import { Api } from "../../tl";
 import { getInputChannel, getPeerId } from "../../Utils";
 import { RequestIter } from "../../requestIter";
 import { TotalList } from "../../Helpers";
+import { collectEntities } from "../updates/updateKinds";
 import type { UpdateNotifySettingsParams } from "./account";
 
 /** Options for creating a community around an initial chat or bot. */
@@ -98,9 +99,7 @@ export async function getCommunityPeers(
     community: EntityLike
 ): Promise<CommunityPeer[]> {
     const result = await getCommunity(client, community);
-    const entities = new Map<string, Entity>(
-        [...result.chats, ...result.users].map((entity) => [getPeerId(entity), entity])
-    );
+    const entities = collectEntities(result.users, result.chats);
     return result.fullChat.linkedPeers.map((peer) => Object.assign(peer, {
         entity: entities.get(getPeerId(peer.peer)),
     }));
@@ -162,9 +161,7 @@ export class CommunityPeerLinkRequestsIter extends RequestIter {
             request.limit = Math.min(this.left, 100);
             const result = await this.client.invoke(request);
             this.total = result.totalCount;
-            const entities = new Map<string, Entity>(
-                [...result.chats, ...result.users].map((entity) => [getPeerId(entity), entity])
-            );
+            const entities = collectEntities(result.users, result.chats);
             const users = new Map(result.users.map((user) => [user.id.toString(), user]));
             for (const entry of result.requests) {
                 const requestedBy = users.get(entry.requestedBy.toString());

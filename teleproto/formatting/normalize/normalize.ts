@@ -1,7 +1,7 @@
 import { FormattingError } from "../FormattingError";
 import type { FormattedText, TextEntity } from "../model";
 import { MAX_ENTITY_RANGE, MAX_TEXT_BYTES, entityEnd, sortEntities, withRange } from "../rules";
-import { toWellFormed, utf8Length } from "../unicode";
+import { toWellFormed } from "../unicode";
 import { findEntities, findMediaTimestampEntities } from "../detect";
 import { fixEntities, mergeFoundEntities, removeEmptyEntities } from "./nesting";
 import { cleanText, cleanTextWithEntities } from "./sanitize";
@@ -67,10 +67,10 @@ export function normalize(input: FormattedText, options: NormalizeOptions = {}):
         if (!allowEmpty) throw new FormattingError("Text must be non-empty");
         if (!allowEmptyString) return { text: "", entities: [] };
     }
-    if (utf8Length(text) > MAX_TEXT_BYTES) {
-        text = truncateUtf8(text, MAX_TEXT_BYTES);
-        const length = text.length;
-        entities = entities.filter((entity) => entityEnd(entity) <= length);
+    const limited = truncateUtf8(text, MAX_TEXT_BYTES);
+    if (limited.length < text.length) {
+        text = limited;
+        entities = entities.filter((entity) => entityEnd(entity) <= limited.length);
     }
     const { findBotCommands = true, findMediaTimestamps = false } = options;
     if (options.findEntities) {

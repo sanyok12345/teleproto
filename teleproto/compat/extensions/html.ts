@@ -3,7 +3,7 @@ import { html } from "../../formatting/html";
 import { decodeReferences, parseHtml, readAttributes } from "../../formatting/html/parseHtml";
 import { HTML_ESCAPES, escapeHtml, htmlTags } from "../../formatting/html/renderHtml";
 import { fromApiEntities, toApiEntities } from "../../formatting/api";
-import { linkFoundUrls } from "./foundLinks";
+import { linkFoundUrls, unlinkEmails } from "./foundLinks";
 
 interface OpenTag {
     readonly name: string;
@@ -23,7 +23,7 @@ export class HTMLParser {
 
     static parse(source: string): [string, Api.TypeMessageEntity[]] {
         const { text, entities } = html.parse(source);
-        return [text, toApiEntities(entities)];
+        return [text, toApiEntities(unlinkEmails(text, entities))];
     }
 
     static unparse(text: string, entities?: Api.TypeMessageEntity[], _offset?: number, _length?: number): string {

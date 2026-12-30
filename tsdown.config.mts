@@ -15,6 +15,6 @@ export default defineConfig({
         { from: "teleproto/define.d.ts" },
         { from: "teleproto/tl/generated/api.d.ts", to: "dist/tl/generated" },
     ],
-    outputOptions: { exports: "named", esModule: true },
+    outputOptions: { exports: "named", esModule: true, comments: { jsdoc: false } },
     report: { summary: true },
 });

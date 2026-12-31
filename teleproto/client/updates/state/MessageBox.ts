@@ -1,5 +1,6 @@
 import type { StoredUpdateState } from "../../../sessions/Session";
 import { Api } from "../../../tl";
+import { steadyNow } from "../steadyClock";
 import { AccountBox, type AccountWork, type BoxLog, type UpdateState } from "./AccountBox";
 import { ChannelBoxes } from "./ChannelBoxes";
 import { EarlyUpdates } from "./EarlyUpdates";
@@ -33,7 +34,7 @@ export class MessageBox extends ChannelBoxes {
     private readonly listed = new ListedChannels();
 
     constructor(options: MessageBoxOptions = {}) {
-        super(options.now ?? Date.now, options.log);
+        super(options.now ?? steadyNow, options.log);
         this.account = new AccountBox(this.log);
         this.router = new UpdateRouter(this.account, this, this.now, this.log);
         this.missed = new MissedUpdates(this.account, this.router, this.outbox, this.log);

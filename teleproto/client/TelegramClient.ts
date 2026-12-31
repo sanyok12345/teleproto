@@ -91,7 +91,7 @@ export class TelegramClient<
     }
 
     /**
-     * @param session - a session to be used to save the connection and auth key to. This can be a custom session that inherits MemorySession.
+     * @param session - Where the login and the known users and chats are kept. A name stands for a {@link StoreSession}, for your own storage use a {@link KeyValueSession}.
      * @param apiId - The API ID you obtained from https://my.telegram.org.
      * @param apiHash - The API hash you obtained from https://my.telegram.org.
      * @param clientParams - see {@link TelegramClientParams}
@@ -3399,7 +3399,7 @@ export class TelegramClient<
         this._log.info(`Reconnecting to new data center ${newDc}`);
         const address = await this.getDC(newDc);
         this.session.setDC(newDc, address.ipAddress, address.port);
-        this.session.save();
+        Promise.resolve(this.session.save()).catch((error) => this._log.warn(`Failed to save the session: ${error}`));
         const previous = this._sender;
         this._sender = undefined;
         this._files.reset();

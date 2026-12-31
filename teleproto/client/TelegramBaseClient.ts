@@ -7,6 +7,7 @@ import { version } from "../Version";
 import { net, system, type PasskeyAuthenticator } from "../platform";
 import { Session, StoreSession } from "../sessions";
 import { Logger } from "../extensions";
+import { withTimeout } from "../extensions/withTimeout";
 import { Api } from "../tl";
 
 import { AuthKey } from "../crypto/AuthKey";
@@ -19,6 +20,7 @@ import type { EventBuilder } from "../events/common";
 import { MarkdownParser } from "../compat/extensions/markdown";
 import { Session as MTProtoSender, type ConnectionBreakReason, type SenderTempBinding } from "../network/session/Session";
 import { DcStateRegistry } from "../network/dc/DcState";
+import { ConnectionStateKeeper } from "./ConnectionStateKeeper";
 import { SessionPool } from "../network/dc/SessionPool";
 import type { SessionLease } from "../network/dc/SessionPool";
 import type { ConnectThrottle } from "../network/session/ConnectThrottle";
@@ -41,6 +43,7 @@ import { WebProxyTransport, type WebProxyOptions } from "../network/transport/We
 const SESSION_IDLE_TIMEOUT_MS = 300_000;
 const CDN_KEYS_PAUSE_MS = 60_000;
 const SESSION_STARTUP_DELAY_MS = 800;
+const LAST_SAVE_MS = 10_000;
 
 type LifecycleEvent = "connecting" | "connect" | "disconnect" | "reconnecting" | "reconnect" | "destroy";
 type LifecycleHandler = () => void | Promise<void>;
@@ -255,7 +258,7 @@ export interface TelegramClientParams {
     /** Has no effect: Telegram sets how many downloads run at once, `downloadPool` tunes each of them. */
     maxConcurrentDownloads?: number;
     /**
-     * Refuse messages of another session, repeated ones and those sent more than 300 seconds ago by the local clock.
+     * Refuse messages of another session, repeated ones and those that Telegram sent more than 300 seconds ago.
      * Defaults to `false`.
      */
     securityChecks?: boolean;
@@ -423,7 +426,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
      * valid salt and share one auth key.
      * @hidden
      */
-    public readonly _dcenters = new DcStateRegistry();
+    public readonly _dcenters: DcStateRegistry;
+    private readonly _connectionMemory: ConnectionStateKeeper;
     /** @hidden */
     _destroyed: boolean;
     protected _updates?: ClientUpdates;
@@ -562,6 +566,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         this._selfInputPeer = undefined;
         this._securityChecks = !!clientParams.securityChecks;
         this._entityCache = new EntityCache(clientParams.entityCache);
+        this._connectionMemory = new ConnectionStateKeeper(this);
+        this._dcenters = new DcStateRegistry(this._connectionMemory);
         this._config = undefined;
         this._destroyed = false;
         this._connectedDeferred = new Deferred();
@@ -708,10 +714,21 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
 
     async disconnect() {
         clearTimeout(this._configTimer);
+        void this._connectionMemory.flush();
         await this._disconnect();
         this._files.reset();
         await this._network.purge();
         this._teardownUpdateState();
+        await this._finishSaving();
+    }
+
+    private async _finishSaving() {
+        try {
+            const saving = this.session.ensureSaved?.();
+            if (saving) await withTimeout(saving, LAST_SAVE_MS, "the storage does not answer");
+        } catch (error) {
+            this._log.error(`The last changes of the session are not saved: ${error}`);
+        }
     }
 
     /** @hidden */

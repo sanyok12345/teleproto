@@ -1,50 +1,13 @@
-import { BaseSession } from "./BaseSession";
-import type { StoredUpdateState } from "./Session";
-import { AuthKey } from "../crypto/AuthKey";
 import bigInt = require("big-integer");
-import { Buffer, fs, storage, type StorageArea } from "../platform";
+import { AuthKey } from "../crypto/AuthKey";
+import { Buffer, fs, storage } from "../platform";
 import { Api } from "../tl";
 import { getPeerId, resolveId } from "../Utils";
+import { BaseSession } from "./BaseSession";
+import type { StoredConnectionState, StoredUpdateState } from "./Session";
+import { JsonStore } from "./storage/JsonStore";
+import { PeerIndex } from "./storage/PeerIndex";
 import { NAME, PHONE, USERNAME } from "./storage/peerRow";
-
-type EntityRow = [id: string, hash: string, username?: string | null, phone?: string | null, name?: string | null];
-
-const MIN_INDEX_AGE_MS = 1000;
-const MAX_SAVED = 1000;
-
-class JsonStore {
-    private readonly saved = new Map<string, string>();
-
-    constructor(private readonly area: StorageArea) {}
-
-    get(key: string): any {
-        const value = this.area.get(key);
-        if (value === null) return null;
-        try {
-            return JSON.parse(value);
-        } catch {
-            return value;
-        }
-    }
-
-    set(key: string, value: unknown, isUrgent = true): void {
-        const text = value === undefined || typeof value === "function" ? String(value) : JSON.stringify(value);
-        if (isUrgent || (this.saved.get(key) ?? this.area.get(key)) !== text) this.area.set(key, text, isUrgent);
-        this.saved.delete(key);
-        if (isUrgent) return;
-        if (this.saved.size >= MAX_SAVED) this.saved.clear();
-        this.saved.set(key, text);
-    }
-
-    remove(key: string): void {
-        this.saved.delete(key);
-        this.area.remove(key);
-    }
-
-    keys(prefix: string): string[] {
-        return this.area.keys().filter((key) => key.startsWith(prefix));
-    }
-}
 
 function isObject(value: unknown): value is Record<string, any> {
     return typeof value === "object" && value !== null;
@@ -53,19 +16,19 @@ function isObject(value: unknown): value is Record<string, any> {
 async function restoreKeys(saved: unknown, keys: Map<number, AuthKey>): Promise<void> {
     if (!isObject(saved)) return;
     for (const [dcId, savedKey] of Object.entries(saved)) {
-        if (!Number.isFinite(Number(dcId)) || !isObject(savedKey) || !("data" in savedKey)) continue;
+        const bytes = Buffer.isBuffer(savedKey) ? savedKey : savedKey?.data;
+        if (!bytes || !Number.isFinite(Number(dcId))) continue;
         const key = new AuthKey();
-        await key.setKey(Buffer.from(savedKey.data));
+        await key.setKey(Buffer.from(bytes));
         keys.set(Number(dcId), key);
     }
 }
 
 /**
- * Persistent session that stores auth keys and entity data on disk, each value in its own file.
+ * Session that is kept in a folder, each value in a file of its own, and in browsers in `localStorage`.
  *
- * Accepts an absolute path or a directory relative to the working directory.
- * Reuses an existing legacy directory when the absolute target is absent.
- * Suitable for long-running server applications where session data must survive restarts.
+ * The name is an absolute path or a folder in the working directory. If the folder of an absolute path does not exist
+ * but the same path inside the working directory does, that one is used: earlier versions have created it.
  *
  * @example
  * ```ts
@@ -76,16 +39,11 @@ async function restoreKeys(saved: unknown, keys: Map<number, AuthKey>): Promise<
 export class StoreSession extends BaseSession {
     private readonly sessionName: string;
     private store: JsonStore;
-    private entityIndex?: Map<string, string>;
-    private indexExpiresAt = 0;
+    private peerIndex?: PeerIndex;
 
     constructor(sessionName: string, divider = ":") {
         super();
-        if (sessionName === "session") {
-            throw new Error(
-                "Session name can't be 'session'. Please use a different name."
-            );
-        }
+        if (sessionName === "session") throw new Error("Session name can't be 'session'. Please use a different name.");
         const directory = fs.resolve(sessionName);
         const legacyDirectory = fs.resolve("./" + sessionName);
         const isLegacy = fs.isAbsolute(sessionName) && !fs.exists(directory) && fs.exists(legacyDirectory);
@@ -106,15 +64,13 @@ export class StoreSession extends BaseSession {
         this._port = read("port") || this._port;
         this._serverAddress = read("serverAddress") || this._serverAddress;
         const testServers = read("testServers");
-        if (testServers !== null) super.testServers = !!testServers;
+        if (testServers != null) super.testServers = !!testServers;
         await restoreKeys(read("dcAuthKeys"), this._dcAuthKeys);
     }
 
     setAuthKey(authKey?: AuthKey, dcId?: number) {
         super.setAuthKey(authKey, dcId);
-        if (dcId !== undefined && dcId !== this._dcId) {
-            this._saveDcAuthKeys();
-        }
+        if (dcId !== undefined && dcId !== this._dcId) this._saveDcAuthKeys();
     }
 
     setDC(dcId: number, serverAddress: string, port: number) {
@@ -144,38 +100,41 @@ export class StoreSession extends BaseSession {
         return this._authKey;
     }
 
+    private _saveDcAuthKeys() {
+        const keys = [...this._dcAuthKeys].map(([dcId, key]) => [dcId, key.getKey()]);
+        this.store.set(this.sessionName + "dcAuthKeys", Object.fromEntries(keys));
+    }
+
     setUpdateState(state: StoredUpdateState | undefined) {
         super.setUpdateState(state);
         if (state) this.store.set(this.sessionName + "updateState", state, false);
         else this.store.remove(this.sessionName + "updateState");
     }
 
-    private _saveDcAuthKeys() {
-        const snapshot: Record<string, Buffer | undefined> = {};
-        for (const [id, k] of this._dcAuthKeys) {
-            const raw = k.getKey();
-            if (raw) snapshot[String(id)] = raw;
-        }
-        this.store.set(this.sessionName + "dcAuthKeys", snapshot);
+    getConnectionState(): StoredConnectionState | undefined {
+        const state = this.store.get(this.sessionName + "connectionState");
+        return isObject(state) ? state : undefined;
+    }
+
+    setConnectionState(state: StoredConnectionState | undefined) {
+        if (state) this.store.set(this.sessionName + "connectionState", state, false);
+        else this.store.remove(this.sessionName + "connectionState");
     }
 
     delete() {
         for (const key of this.store.keys(this.sessionName)) this.store.remove(key);
-        this.entityIndex = undefined;
+        this.peerIndex = undefined;
         super.delete();
     }
 
     processEntities(tlo: any) {
         for (const row of this._entitiesToRows(tlo) ?? []) {
-            this.store.set(this.sessionName + row[0], row, false);
-            if (this.entityIndex) this.indexEntity(this.entityIndex, row as unknown as EntityRow);
+            const isNew = this.store.set(this.sessionName + row[0], row, false);
+            if (isNew) this.peerIndex?.add(row);
         }
     }
 
-    getEntityRowsById(
-        id: string | bigInt.BigInteger,
-        exact: boolean = true
-    ): any {
+    getEntityRowsById(id: string | bigInt.BigInteger, exact: boolean = true): any {
         const key = id.toString();
         const row = this.store.get(this.sessionName + key);
         if (row) return row;
@@ -188,8 +147,8 @@ export class StoreSession extends BaseSession {
     }
 
     private getChannelRow(channelId: bigInt.BigInteger): any {
-        return this.store.get(this.sessionName + getPeerId(new Api.PeerChannel({ channelId })))
-            ?? this.store.get(this.sessionName + "-100" + channelId);
+        const markedId = getPeerId(new Api.PeerChannel({ channelId }));
+        return this.store.get(this.sessionName + markedId) ?? this.store.get(this.sessionName + "-100" + channelId);
     }
 
     getEntityRowsByPhone(phone: string) {
@@ -205,37 +164,7 @@ export class StoreSession extends BaseSession {
     }
 
     private findEntityRow(field: number, value: string): string[] | undefined {
-        const key = `${field}:${value}`;
-        const row = this.readEntity(this.entityIndex?.get(key));
-        if (row?.[field] === value) return row as string[];
-        if (row || Date.now() >= this.indexExpiresAt) this.readEntityIndex();
-        return this.readEntity(this.entityIndex?.get(key)) as string[] | undefined;
-    }
-
-    private readEntity(id: string | undefined): EntityRow | undefined {
-        const row = id === undefined ? null : this.store.get(this.sessionName + id);
-        return Array.isArray(row) && row.length >= 5 && String(row[0]) === id ? (row as EntityRow) : undefined;
-    }
-
-    private readEntityIndex(): void {
-        const startedAt = Date.now();
-        this.entityIndex = new Map();
-        for (const key of this.store.keys(this.sessionName)) {
-            const row = this.readEntity(key.slice(this.sessionName.length));
-            if (row) this.indexEntity(this.entityIndex, row);
-        }
-        const now = Date.now();
-        this.indexExpiresAt = now + Math.max(MIN_INDEX_AGE_MS, 20 * (now - startedAt));
-    }
-
-    private indexEntity(index: Map<string, string>, row: EntityRow): void {
-        const id = String(row[0]);
-        for (const field of [USERNAME, PHONE, NAME]) {
-            const value = row[field];
-            if (!value) continue;
-            const key = `${field}:${value}`;
-            const known = index.get(key);
-            if (known !== id && this.readEntity(known)?.[field] !== value) index.set(key, id);
-        }
+        this.peerIndex ??= new PeerIndex(this.store, this.sessionName);
+        return this.peerIndex.find(field, value);
     }
 }

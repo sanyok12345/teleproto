@@ -1,29 +1,15 @@
-import { Session, type StoredUpdateState } from "./Session";
-import type { AuthKey } from "../crypto/AuthKey";
-import { Api } from "../tl";
 import bigInt = require("big-integer");
-
-import { getDisplayName, getPeerId, parseID, parsePhone, parseUsername } from "../Utils";
-import { collectEntities } from "../entityCache";
-import { returnBigInt } from "../Helpers";
+import type { AuthKey } from "../crypto/AuthKey";
 import type { EntityLike } from "../define";
-import { asInputPeer, findIdAndHash, idAndHashOf, NAME, PHONE, toInputPeer, USERNAME, usernameOf } from "./storage/peerRow";
-
-const USERNAME_OR_LINK = /^\s*(?:@|tg:)|\b(?:t\.me|telegram\.(?:me|dog))\b/i;
+import { collectEntities } from "../entityCache";
+import type { Api } from "../tl";
+import { Session, type StoredConnectionState, type StoredUpdateState } from "./Session";
+import { rowsFor, unknownPeer } from "./storage/peerLookUp";
+import { asInputPeer, findIdAndHash, markedIdsOf, NAME, PHONE, toInputPeer, USERNAME, valuesOf } from "./storage/peerRow";
 
 export interface MemorySessionOptions {
+    /** How many users, chats and channels to keep, the ones seen last. `0` or omitted - all of them. */
     maxEntities?: number;
-}
-
-function findRow(session: BaseSession, key: string, isExact: boolean): any[] | undefined {
-    const phone = parsePhone(key);
-    if (phone) return session.getEntityRowsByPhone(phone);
-    const { username, isInvite } = parseUsername(key);
-    const row = username && !isInvite ? session.getEntityRowsByUsername(username) : undefined;
-    if (row) return row;
-    const id = parseID(key);
-    if (id) return session.getEntityRowsById(id, isExact);
-    return !key || USERNAME_OR_LINK.test(key) ? undefined : session.getEntityRowsByName(key);
 }
 
 /**
@@ -33,21 +19,17 @@ function findRow(session: BaseSession, key: string, isExact: boolean): any[] | u
  * {@link StoreSession} saves everything on disk. Extend this class to store a session in your own way.
  */
 export class BaseSession extends Session {
-    protected _serverAddress?: string;
-    protected _dcId: number;
-    protected _port?: number;
-    protected _takeoutId: undefined;
-    private readonly maxEntities: number;
-    protected _entities: Map<string, any>;
-    protected _updateState?: StoredUpdateState;
-    protected _authKey?: AuthKey;
-    /**
-     * Auth keys for non-main DCs (file/media). Keyed by DC id. Sharing one
-     * key per (account, DC) is what Telegram expects — fresh DH for every
-     * connection eventually trips the server's per-account auth-key limit
-     * and downloads start getting dropped.
-     */
+    /** The auth keys of the other data centers by their ID. Telegram expects one key for each: too many new ones are refused. */
     protected _dcAuthKeys: Map<number, AuthKey> = new Map();
+    protected _serverAddress?: string = undefined;
+    protected _dcId = 0;
+    protected _port?: number = undefined;
+    protected _takeoutId: undefined = undefined;
+    private readonly maxEntities: number;
+    protected _entities: Map<string, any> = new Map();
+    protected _updateState?: StoredUpdateState;
+    protected _connectionState?: StoredConnectionState;
+    protected _authKey?: AuthKey;
 
     constructor(options: MemorySessionOptions = {}) {
         super();
@@ -55,21 +37,12 @@ export class BaseSession extends Session {
         if (!Number.isSafeInteger(this.maxEntities) || this.maxEntities < 0) {
             throw new RangeError("maxEntities must be a non-negative safe integer");
         }
-
-        this._serverAddress = undefined;
-        this._dcId = 0;
-        this._port = undefined;
-        this._takeoutId = undefined;
-
-        this._entities = new Map();
     }
 
     setDC(dcId: number, serverAddress: string, port: number) {
         dcId |= 0;
         if (dcId !== this._dcId) {
-            if (this._dcId && this._authKey) {
-                this._dcAuthKeys.set(this._dcId, this._authKey);
-            }
+            if (this._dcId && this._authKey) this._dcAuthKeys.set(this._dcId, this._authKey);
             this._authKey = this._dcAuthKeys.get(dcId);
             this._dcAuthKeys.delete(dcId);
         }
@@ -107,22 +80,13 @@ export class BaseSession extends Session {
     }
 
     getAuthKey(dcId?: number) {
-        if (dcId === undefined || dcId === this.dcId) {
-            return this.authKey;
-        }
-        return this._dcAuthKeys.get(dcId);
+        return dcId === undefined || dcId === this.dcId ? this.authKey : this._dcAuthKeys.get(dcId);
     }
 
     setAuthKey(authKey?: AuthKey, dcId?: number) {
-        if (dcId === undefined || dcId === this.dcId) {
-            this.authKey = authKey;
-            return;
-        }
-        if (authKey) {
-            this._dcAuthKeys.set(dcId, authKey);
-        } else {
-            this._dcAuthKeys.delete(dcId);
-        }
+        if (dcId === undefined || dcId === this.dcId) this.authKey = authKey;
+        else if (authKey) this._dcAuthKeys.set(dcId, authKey);
+        else this._dcAuthKeys.delete(dcId);
     }
 
     getUpdateState(): StoredUpdateState | undefined {
@@ -133,11 +97,19 @@ export class BaseSession extends Session {
         this._updateState = state;
     }
 
-    close() {}
+    getConnectionState(): StoredConnectionState | undefined {
+        return this._connectionState;
+    }
+
+    setConnectionState(state: StoredConnectionState | undefined): void | Promise<void> {
+        this._connectionState = state;
+    }
+
+    async load() {}
 
     save() {}
 
-    async load() {}
+    close() {}
 
     delete() {
         this._authKey = undefined;
@@ -147,34 +119,24 @@ export class BaseSession extends Session {
         this._dcAuthKeys.clear();
         this._entities.clear();
         this._updateState = undefined;
+        this._connectionState = undefined;
     }
 
-    /** Custom sessions may override this instead of `_entitiesToRows`. */
-    _entityValuesToRow(
-        id: bigInt.BigInteger | string,
-        hash: bigInt.BigInteger | string,
-        username: string,
-        phone: string,
-        name: string
-    ) {
+    /** Makes the row that is saved for a user or chat. Override it to save something else. */
+    _entityValuesToRow(id: bigInt.BigInteger | string, hash: bigInt.BigInteger | string, username: string, phone: string, name: string) {
         return [id, hash, username, phone, name];
     }
 
     _entityToRow(e: any) {
-        if (e?.classType !== "constructor") return;
-        const saved = idAndHashOf(e);
-        if (!saved) return;
-        const [markedId, accessHash] = saved;
-        return this._entityValuesToRow(markedId, accessHash, usernameOf(e)!, e.phone, getDisplayName(e));
+        const values = valuesOf(e);
+        return values && this._entityValuesToRow(...values);
     }
 
     _entitiesToRows(tlo: any) {
         const rows = [];
         for (const e of collectEntities(tlo)) {
             const row = this._entityToRow(e);
-            if (row) {
-                rows.push(row);
-            }
+            if (row) rows.push(row);
         }
         return rows;
     }
@@ -184,9 +146,7 @@ export class BaseSession extends Session {
             const key = row[0].toString();
             if (this.maxEntities) this._entities.delete(key);
             this._entities.set(key, row);
-            if (this.maxEntities && this._entities.size > this.maxEntities) {
-                this._entities.delete(this._entities.keys().next().value!);
-            }
+            if (this.maxEntities && this._entities.size > this.maxEntities) this._entities.delete(this._entities.keys().next().value!);
         }
     }
 
@@ -202,26 +162,17 @@ export class BaseSession extends Session {
         return findIdAndHash(this._entities.values(), NAME, name);
     }
 
-    getEntityRowsById(id: string | bigInt.BigInteger, exact = true) {
-        const key = exact ? id.toString() : returnBigInt(id).toString();
-        let row = this._entities.get(key);
-        if (!row && !exact) {
-            row = key.startsWith("-")
-                ? this._entities.get(getPeerId(key))
-                : this._entities.get("-" + key) ??
-                  this._entities.get(getPeerId(new Api.PeerChannel({ channelId: returnBigInt(key) })));
-        }
-        if (row) return [row[0], row[1]];
+    getEntityRowsById(id: string | bigInt.BigInteger, exact = true): any[] | undefined {
+        const row = markedIdsOf(id, exact).map((markedId) => this._entities.get(markedId)).find(Boolean);
+        return row && [row[0], row[1]];
     }
 
     getInputEntity(key: EntityLike): Api.TypeInputPeer {
-        const isObject = typeof key === "object";
-        const peer = isObject ? asInputPeer(key) : undefined;
+        const peer = asInputPeer(key);
         if (peer) return peer;
-        const wanted: unknown = isObject ? getPeerId(key) : key;
-        const isSearchable = ["string", "number", "bigint"].includes(typeof wanted);
-        const row = isSearchable ? findRow(this, String(wanted), isObject) : undefined;
-        if (!row) throw new Error("Could not find input entity with key " + wanted);
-        return toInputPeer(row);
+        for (const row of rowsFor(this, key)) {
+            if (row) return toInputPeer(row);
+        }
+        throw unknownPeer(key);
     }
 }

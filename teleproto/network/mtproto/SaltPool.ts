@@ -1,28 +1,50 @@
-import type bigInt from "big-integer";
+import bigInt = require("big-integer");
+import type { AuthKey } from "../../crypto/AuthKey";
 import type { Api } from "../../tl";
 
 const VALIDITY_MARGIN_S = 60;
 const REFILL_INTERVAL_MS = 60_000;
 
-export interface FutureSalt {
-    validSince: number;
-    validUntil: number;
-    salt: bigInt.BigInteger;
+export type SavedSalt = [validSince: number, validUntil: number, salt: string];
+
+export interface SavedSalts {
+    keyId: string;
+    salts: SavedSalt[];
+}
+
+function latestFirst([a]: SavedSalt, [b]: SavedSalt): number {
+    return b - a;
 }
 
 export class SaltPool {
-    private salts: FutureSalt[] = [];
+    private salts: SavedSalt[] = [];
+    private keyId?: string;
+    private checkedKeyId?: bigInt.BigInteger;
+    private active?: SavedSalt;
+    private activeSalt?: bigInt.BigInteger;
     private refilling = false;
     private refilledAt = 0;
 
+    constructor(
+        private readonly authKey?: AuthKey,
+        private readonly onNews?: () => void
+    ) {}
+
     current(serverNow: number): bigInt.BigInteger | undefined {
-        while (this.salts.length && this.salts[0].validUntil <= serverNow + VALIDITY_MARGIN_S) this.salts.shift();
-        const first = this.salts[0];
-        return first && first.validSince <= serverNow ? first.salt : undefined;
+        this.dropForeign();
+        const latest = this.salts.find((salt) => salt[0] <= serverNow);
+        if (!latest || latest[1] <= serverNow + VALIDITY_MARGIN_S) return undefined;
+        if (latest !== this.active) {
+            this.active = latest;
+            this.activeSalt = bigInt(latest[2]);
+        }
+        return this.activeSalt;
     }
 
-    needsRefill(now = Date.now()): boolean {
-        return this.salts.length <= 1 && !this.refilling && now - this.refilledAt >= REFILL_INTERVAL_MS;
+    needsRefill(serverNow: number, now = Date.now()): boolean {
+        if (this.refilling || now - this.refilledAt < REFILL_INTERVAL_MS) return false;
+        const hasLater = this.salts.length > 0 && this.salts[0][0] > serverNow;
+        return !hasLater || !this.current(serverNow);
     }
 
     beginRefill(now = Date.now()) {
@@ -33,9 +55,21 @@ export class SaltPool {
     endRefill(result?: Api.FutureSalts) {
         this.refilling = false;
         if (!result) return;
-        this.salts = result.salts
-            .map(({ validSince, validUntil, salt }) => ({ validSince, validUntil, salt }))
-            .sort((a, b) => a.validSince - b.validSince);
+        const salts = result.salts.map(({ validSince, validUntil, salt }): SavedSalt => [validSince, validUntil, String(salt)]);
+        this.restore({ keyId: String(this.authKey?.keyId), salts });
+        this.onNews?.();
+    }
+
+    snapshot(serverNow: number): SavedSalts | undefined {
+        this.dropForeign();
+        const isOver = !this.salts.length || this.salts[0][1] <= serverNow + VALIDITY_MARGIN_S;
+        return isOver ? undefined : { keyId: this.keyId!, salts: this.salts };
+    }
+
+    restore({ keyId, salts }: SavedSalts): void {
+        this.keyId = keyId;
+        this.checkedKeyId = undefined;
+        this.salts = [...salts].sort(latestFirst);
     }
 
     get count() {
@@ -44,5 +78,12 @@ export class SaltPool {
 
     clear() {
         this.salts = [];
+    }
+
+    private dropForeign(): void {
+        const keyId = this.authKey?.keyId;
+        if (keyId === this.checkedKeyId) return;
+        this.checkedKeyId = keyId;
+        if (String(keyId) !== this.keyId) this.clear();
     }
 }

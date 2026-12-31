@@ -24,7 +24,7 @@ export class QuietCheck {
         const { box, client } = this.host;
         if (!box.state && !client.updates.authorizationError) return false;
         this.checkAfterMs ||= CHECK_AFTER_MS + Math.random() * CHECK_JITTER_MS;
-        return Date.now() - this.lastUpdateTime > this.checkAfterMs;
+        return Math.abs(Date.now() - this.lastUpdateTime) > this.checkAfterMs;
     }
 
     async run(): Promise<void> {

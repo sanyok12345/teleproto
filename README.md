@@ -326,6 +326,8 @@ including plain objects with `_`. Telegram can also parse the content itself:
 - `StringSession`: one string you store yourself.
 - `StoreSession`: persisted under a name, in a folder on Node.js and in
   `localStorage` in the browser.
+- `KeyValueSession`: everything in [your own storage](#custom-session), such
+  as a database.
 - `MemorySession`: in memory only, lost on exit.
 
 ```ts
@@ -334,8 +336,10 @@ import { StoreSession } from "teleproto/sessions";
 const client = new TelegramClient(new StoreSession("main"), apiId, apiHash, {});
 ```
 
-`StoreSession` also keeps the update state, so after a restart the client
-fetches the updates it missed while offline.
+`StoreSession` and `KeyValueSession` also keep the update state, so after a
+restart the client fetches the updates it missed while offline. They remember
+the salts and the time of Telegram's servers as well, so the first answer
+comes a round trip earlier.
 
 The client's `entityCache` limit is separate from session storage. By default,
 `MemorySession` and `StringSession` keep every peer they see. To keep only the
@@ -399,44 +403,78 @@ in, and each can be replaced.
 
 ### Custom session
 
-Extend `StringSession` to keep the login in your own storage. The client
-calls `save()` after connecting and whenever the auth key or data center
-changes, and `setUpdateState()` as updates arrive; persisting both lets a
-restart catch up on missed updates.
+`KeyValueSession` keeps an account in your own storage: a `Map`, a database,
+anything with the functions `get`, `set` and `clear`. Here it is an SQLite
+table that many accounts share (Node.js 22.13 and later have SQLite built in):
 
 ```ts
-import { StringSession, type StoredUpdateState } from "teleproto/sessions";
+import { DatabaseSync } from "node:sqlite";
+import { KeyValueSession, type KeyValueStorage } from "teleproto/sessions";
 
-interface KeyValueStore {
-  get(key: string): Promise<string | null>;
-  set(key: string, value: string): Promise<unknown>;
-}
-
-class KeyValueSession extends StringSession {
-  constructor(private readonly store: KeyValueStore, private readonly key: string, saved = "", state?: StoredUpdateState) {
-    super(saved);
-    super.setUpdateState(state);
+class SqliteStorage implements KeyValueStorage {
+  constructor(private readonly db: DatabaseSync, private readonly account: string) {
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL");
+    db.exec("CREATE TABLE IF NOT EXISTS sessions (account TEXT, key TEXT, value TEXT, PRIMARY KEY (account, key))");
   }
 
-  static async open(store: KeyValueStore, key: string) {
-    const [saved, state] = await Promise.all([store.get(key), store.get(`${key}:updates`)]);
-    return new KeyValueSession(store, key, saved ?? "", state ? JSON.parse(state) : undefined);
+  get(key: string) {
+    const row = this.db.prepare("SELECT value FROM sessions WHERE account = ? AND key = ?").get(this.account, key);
+    return row?.value as string | undefined;
   }
 
-  save() {
-    const value = super.save();
-    if (value) void this.store.set(this.key, value);
-    return value;
+  set(key: string, value: string) {
+    this.db.prepare("INSERT OR REPLACE INTO sessions VALUES (?, ?, ?)").run(this.account, key, value);
   }
 
-  setUpdateState(state: StoredUpdateState | undefined) {
-    super.setUpdateState(state);
-    void this.store.set(`${this.key}:updates`, state ? JSON.stringify(state) : "");
+  clear() {
+    this.db.prepare("DELETE FROM sessions WHERE account = ?").run(this.account);
   }
 }
 
-const client = new TelegramClient(await KeyValueSession.open(redis, "tg:main"), apiId, apiHash, {});
+const db = new DatabaseSync("bots.db");
+const session = new KeyValueSession(new SqliteStorage(db, "main"));
+const client = new TelegramClient(session, apiId, apiHash, {});
 ```
+
+Each function may return a promise, so the same table can be on a database
+server:
+
+```ts
+import { Pool } from "pg";
+
+const pool = new Pool();
+const storageOf = (account: string): KeyValueStorage => ({
+  async get(key) {
+    const { rows } = await pool.query("SELECT value FROM sessions WHERE account = $1 AND key = $2", [account, key]);
+    return rows[0]?.value;
+  },
+  set: (key, value) =>
+    pool.query(
+      "INSERT INTO sessions VALUES ($1, $2, $3) ON CONFLICT (account, key) DO UPDATE SET value = excluded.value",
+      [account, key, value]
+    ),
+  clear: () => pool.query("DELETE FROM sessions WHERE account = $1", [account]),
+});
+```
+
+`connect()` waits until the login is saved, and fails if it cannot be. Known
+users and chats and the update state follow within a second, and
+`disconnect()` waits for the last of them, ten seconds at most. If the storage
+fails meanwhile, requests go on, a warning appears in the log and the session
+tries again.
+
+- A storage holds one account and serves one client at a time. `clear` is
+  called when the account logs out.
+- Users and chats are read when they are needed, not kept in memory. They are
+  found by ID, username and phone, not by name.
+- The value `login` is the text of a `StringSession`. To move a saved login,
+  set it before the first start: `await storage.set("login", saved)`.
+- Whoever can read the values can use the account.
+
+To store something in a form of your own, extend `BaseSession` or
+`StringSession` and override what you need: `load`, `save`, `delete`,
+`setUpdateState`, `processEntities`. If your class writes in the background,
+let `ensureSaved` wait for it: `disconnect()` calls it last.
 
 ### Custom transport
 

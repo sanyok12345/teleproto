@@ -65,11 +65,12 @@ function serviceAnswer(request: unknown, msgId: bigInt.BigInteger): Answer {
 }
 
 export class FakeServer {
-    readonly requests: { name: string; msgId: bigInt.BigInteger; request: any; hasHeader: boolean; after?: string }[] = [];
+    readonly requests: { name: string; msgId: bigInt.BigInteger; request: any; hasHeader: boolean; after?: string; salt: string }[] = [];
     readonly dialed: string[] = [];
     answer: (request: any, msgId: bigInt.BigInteger) => Answer | Promise<Answer> = () => undefined;
     accept: (address: string) => void | Promise<void> = () => {};
     delayMs = 0;
+    futureSalts?: () => Api.FutureSalt[];
     refusal?: Error | Buffer;
     private lastId = 0n;
     private link?: Link;
@@ -140,6 +141,11 @@ export class FakeServer {
         link.receive(Buffer.concat([KEY_HASH.subarray(12, 20), msgKey, crypt(plain, msgKey, 8)]));
     }
 
+    private saltsFor(request: unknown, reqMsgId: bigInt.BigInteger): Answer {
+        const isWanted = this.futureSalts && request instanceof Api.GetFutureSalts;
+        return isWanted ? new Api.FutureSalts({ reqMsgId, now: Math.floor(Date.now() / 1000), salts: this.futureSalts!() }) : undefined;
+    }
+
     private read(link: Link, packet: Buffer) {
         const plain = crypt(Buffer.from(packet.subarray(24)), packet.subarray(8, 24), 0);
         link.sessionId = Buffer.from(plain.subarray(8, 16));
@@ -147,19 +153,19 @@ export class FakeServer {
         const msgId = reader.readLong();
         const seqNo = reader.readInt();
         const length = reader.readInt();
-        this.handle(link, new TLMessage(msgId, seqNo, new Reader(plain.subarray(32, 32 + length)).tgReadObject()));
+        this.handle(link, new TLMessage(msgId, seqNo, new Reader(plain.subarray(32, 32 + length)).tgReadObject()), String(plain.readBigInt64LE(0)));
     }
 
-    private handle(link: Link, { msgId, seqNo, obj }: TLMessage): void {
-        if (obj instanceof MessageContainer) return obj.messages.forEach((message) => this.handle(link, message));
-        if (obj instanceof GZIPPacked) return this.handle(link, new TLMessage(msgId, seqNo, new Reader(obj.data).tgReadObject()));
+    private handle(link: Link, { msgId, seqNo, obj }: TLMessage, salt: string): void {
+        if (obj instanceof MessageContainer) return obj.messages.forEach((message) => this.handle(link, message, salt));
+        if (obj instanceof GZIPPacked) return this.handle(link, new TLMessage(msgId, seqNo, new Reader(obj.data).tgReadObject()), salt);
         const chain = obj instanceof Api.InvokeAfterMsg ? obj : undefined;
         let request = (chain?.query ?? obj) as any;
         const hasHeader = request instanceof Api.InvokeWithLayer;
         while (request.query) request = request.query;
-        this.requests.push({ name: request.className, msgId, request, hasHeader, after: chain?.msgId.toString() });
+        this.requests.push({ name: request.className, msgId, request, hasHeader, after: chain?.msgId.toString(), salt });
         void Promise.resolve(this.answer(request, msgId)).then((answer) => {
-            const body = answer ? rpcResult(msgId, answer.getBytes()) : serviceAnswer(request, msgId)?.getBytes();
+            const body = answer ? rpcResult(msgId, answer.getBytes()) : (this.saltsFor(request, msgId) ?? serviceAnswer(request, msgId))?.getBytes();
             if (!body) return;
             const send = () => this.push(body, this.nextId(), 1, link);
             if (this.delayMs) setTimeout(send, this.delayMs);

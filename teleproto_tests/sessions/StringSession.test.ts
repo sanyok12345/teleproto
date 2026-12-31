@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MemorySession, StringSession } from "../../teleproto/sessions";
+import { StringSession } from "../../teleproto/sessions";
 import { AuthKey } from "../../teleproto/crypto/AuthKey";
 
 async function authKey(seed: number) {
@@ -7,23 +7,6 @@ async function authKey(seed: number) {
     await key.setKey(Buffer.alloc(256, seed));
     return key;
 }
-
-test("switching data centers preserves the current key for each DC", async () => {
-    const session = new MemorySession();
-    const first = await authKey(1);
-    const second = await authKey(2);
-    session.setDC(1, "dc1.test", 443);
-    session.authKey = first;
-    session.setAuthKey(second, 2);
-    session.setDC(2, "dc2.test", 80);
-    expect(session.authKey).toBe(second);
-    expect(session.getAuthKey(1)).toBe(first);
-    session.setDC(1, "dc1.test", 443);
-    expect(session.authKey).toBe(first);
-    expect(session.getAuthKey(2)).toBe(second);
-    session.setAuthKey(undefined, 2);
-    expect(session.getAuthKey(2)).toBeUndefined();
-});
 
 test("the entity limit does not affect session strings or key restoration", async () => {
     const session = new StringSession();
@@ -39,15 +22,17 @@ test("the entity limit does not affect session strings or key restoration", asyn
     expect([restored.dcId, restored.serverAddress, restored.port]).toEqual([4, "dc4.test", 443]);
     restored.setAuthKey(await authKey(2), 2);
     restored.setUpdateState({ pts: 1, qts: 2, date: 3, seq: 4, channels: {} });
+    restored.setConnectionState({ clock: { server: 2, local: 1 } });
+    expect([restored.getConnectionState(), restored.save()]).toEqual([{ clock: { server: 2, local: 1 } }, saved]);
     restored.delete();
     await restored.load();
     expect(restored.save()).toBe("");
     expect(restored.getAuthKey()).toBeUndefined();
     expect(restored.getAuthKey(2)).toBeUndefined();
-    expect(restored.getUpdateState()).toBeUndefined();
+    expect([restored.getUpdateState(), restored.getConnectionState()]).toEqual([undefined, undefined]);
 });
 
-test("loads a Telethon IPv4 session with an unmodified key", async () => {
+test("loads a login text with a bare IPv4 address and an unmodified key", async () => {
     const key = Buffer.alloc(256, 255);
     const data = Buffer.concat([Buffer.from([2, 192, 0, 2, 1, 1, 187]), key]);
     const session = new StringSession("1" + data.toString("base64").replaceAll("/", "_"));

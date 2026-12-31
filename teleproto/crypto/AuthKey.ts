@@ -9,6 +9,11 @@ import { Reader } from "../tl/binary/Reader";
 import bigInt from "big-integer";
 import { Buffer } from "../platform";
 
+function asBuffer(bytes: Uint8Array): Buffer {
+    if (Buffer.isBuffer(bytes) || !ArrayBuffer.isView(bytes)) return bytes as Buffer;
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
 export class AuthKey {
     private _key?: Buffer;
     private _hash?: Buffer;
@@ -29,8 +34,9 @@ export class AuthKey {
             this.keyId = value?.keyId;
             return;
         }
-        this._key = value;
-        this.useHash(await sha1(value));
+        const key = asBuffer(value);
+        this._key = key;
+        this.useHash(await sha1(key));
     }
 
     private useHash(hash: Buffer) {

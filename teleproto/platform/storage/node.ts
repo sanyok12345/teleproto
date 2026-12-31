@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { replaceFile } from "./replaceFile";
 import type { StorageArea } from "./types";
@@ -26,11 +26,17 @@ function read(path: string): string | null {
     }
 }
 
+function versionOf(path: string): string[] {
+    const file = statSync(path, { throwIfNoEntry: false });
+    return file ? [`${file.ino}:${file.size}:${file.mtimeMs}`] : [];
+}
+
 export function open(directory: string): StorageArea {
     mkdirSync(directory, { recursive: true });
     const pathsOf = (key: string) => fileNames(key).map((name) => join(directory, name));
     return {
         keys: () => readdirSync(directory).flatMap(keyOf),
+        version: (key) => pathsOf(key).flatMap(versionOf)[0],
         get(key) {
             for (const path of pathsOf(key)) {
                 const value = read(path);

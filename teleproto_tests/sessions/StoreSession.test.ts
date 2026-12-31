@@ -6,6 +6,7 @@ import bigInt from "big-integer";
 import { Api } from "../../teleproto";
 import { AuthKey } from "../../teleproto/crypto/AuthKey";
 import { MemorySession, StoreSession } from "../../teleproto/sessions";
+import type { JsonStore } from "../../teleproto/sessions/storage/JsonStore";
 
 let home: string;
 beforeEach(() => void (home = mkdtempSync(join(tmpdir(), "store-session-"))));
@@ -34,13 +35,16 @@ test("everything saved is there after a restart", async () => {
     session.setAuthKey(main);
     session.setAuthKey(other, 4);
     session.setUpdateState({ pts: 5, qts: 6, date: 7, seq: 8, channels: { 9: 10 } });
+    session.setConnectionState({ clock: { server: 2, local: 1 }, dcs: { 2: { keyId: "3", salts: [[4, 5, "-6"]] } } });
     session.processEntities([person(1, { username: "Durov", phone: "79990000000" })]);
     const restored = open();
     await restored.load();
     expect([restored.dcId, restored.serverAddress, restored.port]).toEqual([2, "149.154.167.51", 443]);
     expect([restored.authKey?.getKey(), restored.getAuthKey(4)?.getKey()]).toEqual([main.getKey(), other.getKey()]);
     expect(restored.getUpdateState()).toEqual({ pts: 5, qts: 6, date: 7, seq: 8, channels: { 9: 10 } });
+    expect(restored.getConnectionState()).toEqual({ clock: { server: 2, local: 1 }, dcs: { 2: { keyId: "3", salts: [[4, 5, "-6"]] } } });
     for (const key of ["durov", "@Durov", "+79990000000", "Name1", "1"]) expect(idOf(restored, key)).toBe(1);
+    expect(restored.getEntityRowsByUsername("DUROV")?.[0]).toBe("1");
     expect(idOf(restored, "nobody")).toBeUndefined();
 });
 
@@ -109,24 +113,142 @@ test("an unchanged update state is not written again", () => {
     expect(readdirSync(join(home, "bot"))).toEqual([]);
 });
 
-test("names saved by another session of the same folder are found after a second", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const [first, second] = [open(), open()];
-    first.processEntities([person(1, { username: "shop" })]);
-    expect(idOf(second, "shop")).toBe(1);
-    first.processEntities([person(1, { username: "renamed" }), person(2, { username: "other" })]);
-    vi.advanceTimersByTime(1000);
-    expect(["renamed", "other", "shop"].map((name) => idOf(second, name))).toEqual([1, 2, undefined]);
+test("names are found whoever saved them", () => {
+    const [session, other] = [open(), open()];
+    session.processEntities([person(1, { username: "first" })]);
+    expect(idOf(session, "first")).toBe(1);
+    other.processEntities([person(1, { username: "second", phone: "79990000000", firstName: "Peter" }), person(2, { username: "third" })]);
+    expect(["second", "+79990000000", "Peter", "third", "first"].map((name) => idOf(session, name))).toEqual([1, 1, 1, 2, undefined]);
+    writeFileSync(fileOf("1"), JSON.stringify(["1", "10", "fourth", null, ""]));
+    expect([idOf(session, "fourth"), idOf(session, "second")]).toEqual([1, undefined]);
 });
 
-test("the folder is not searched again for every unknown name", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+test("an unknown name makes the session read only what has changed", () => {
     const session = open();
-    const search = vi.spyOn(session as unknown as { readEntityIndex(): void }, "readEntityIndex");
-    for (let i = 0; i < 100; i++) expect(idOf(session, `nobody${i}`)).toBeUndefined();
-    expect(search).toHaveBeenCalledTimes(1);
-    session.processEntities([person(1, { username: "somebody" })]);
-    expect(idOf(session, "somebody")).toBe(1);
+    const people = [person(1), person(2, { firstName: "Ivan" }), person(3, { firstName: "Ivan" })];
+    session.processEntities(people);
+    expect(idOf(session, "nobody")).toBeUndefined();
+    const read = vi.spyOn((session as unknown as { store: JsonStore }).store, "get");
+    session.processEntities(people);
+    expect(idOf(session, "nobody")).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    session.processEntities([person(2, { username: "somebody" })]);
+    expect(idOf(session, "somebody")).toBe(2);
+});
+
+test("a name goes to the next person who has it, also after other names were looked up", () => {
+    const session = open();
+    session.processEntities([person(1, { firstName: "Ivan" }), person(2, { firstName: "Ivan" })]);
+    expect([idOf(session, "Ivan"), idOf(session, "nobody")]).toEqual([1, undefined]);
+    session.processEntities([person(1, { firstName: "Peter" })]);
+    expect([idOf(session, "Ivan"), idOf(session, "Peter")]).toEqual([2, 1]);
+});
+
+test("people that the session itself has saved are found at once, however long a search takes", () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const session = open();
+    const { store } = session as unknown as { store: JsonStore };
+    const keys = store.keys.bind(store);
+    vi.spyOn(store, "keys").mockImplementation((prefix) => {
+        vi.advanceTimersByTime(1000);
+        return keys(prefix);
+    });
+    expect(idOf(session, "shop")).toBeUndefined();
+    session.processEntities([person(1, { username: "shop" })]);
+    expect(idOf(session, "shop")).toBe(1);
+});
+
+test("a person is saved again after the session was deleted or the row was replaced", () => {
+    const session = open();
+    session.processEntities([person(1)]);
+    session.delete();
+    session.processEntities([person(1)]);
+    expect(idOf(open(), "Name1")).toBe(1);
+    session.processEntities([person(1, { username: "new" })]);
+    session.processEntities([person(1)]);
+    expect([idOf(open(), "new"), idOf(open(), "Name1")]).toEqual([undefined, 1]);
+});
+
+test("the last session that saves a person wins, also if it has saved the same before", () => {
+    const [session, other] = [open(), open()];
+    const first = [person(1, { username: "first" })];
+    session.processEntities(first);
+    other.processEntities([person(1, { username: "second" })]);
+    session.processEntities(first);
+    expect([idOf(other, "first"), idOf(other, "second")]).toEqual([1, undefined]);
+    rmSync(fileOf("1"));
+    session.processEntities(first);
+    expect(idOf(open(), "first")).toBe(1);
+});
+
+test("a login that is saved already is not written again", async () => {
+    const key = new AuthKey();
+    await key.setKey(Buffer.alloc(256, 1));
+    const signIn = (session: StoreSession) => {
+        session.setDC(2, "149.154.167.51", 443);
+        session.setAuthKey(key);
+        session.testServers = false;
+    };
+    signIn(open());
+    const files = () => readdirSync(join(home, "bot")).map((name) => statSync(join(home, "bot", name)).ino);
+    const before = files();
+    const session = open();
+    await session.load();
+    signIn(session);
+    expect(files()).toEqual(before);
+});
+
+test("the key of the home data center is not saved among the others", async () => {
+    const session = open();
+    const [first, second] = [new AuthKey(), new AuthKey()];
+    await first.setKey(Buffer.alloc(256, 1));
+    await second.setKey(Buffer.alloc(256, 2));
+    const others = () => Object.keys(JSON.parse(readFileSync(fileOf("dcAuthKeys"), "utf8")));
+    session.setDC(2, "149.154.167.51", 443);
+    session.setAuthKey(first);
+    session.setAuthKey(second, 4);
+    session.setDC(4, "149.154.167.91", 443);
+    expect([session.authKey, others()]).toEqual([second, ["2"]]);
+});
+
+test("a store that only reads and writes is enough behind a session", () => {
+    const session = open();
+    const set = vi.fn();
+    Object.assign(session, { store: { get: () => undefined, set } });
+    session.processEntities([person(1)]);
+    session.setUpdateState({ pts: 1, qts: 1, date: 1, seq: 1, channels: {} });
+    session.setDC(2, "149.154.167.51", 443);
+    expect(set).toHaveBeenCalledTimes(7);
+    expect(session.getEntityRowsById("1")).toBeUndefined();
+});
+
+test("a map can take the place of the store", async () => {
+    const values = new Map<string, unknown>();
+    const store = {
+        get: (key: string) => values.get(key),
+        set: (key: string, value: unknown) => void values.set(key, value),
+        remove: (key: string) => void values.delete(key),
+        keys: (prefix: string) => [...values.keys()].filter((key) => key.startsWith(prefix)),
+    };
+    const openOnMap = async () => {
+        const session = Object.assign(open(), { store, testServers: true });
+        values.delete(join(home, "bot:testServers"));
+        await session.load();
+        return session;
+    };
+    const [main, other] = [new AuthKey(), new AuthKey()];
+    await main.setKey(Buffer.alloc(256, 1));
+    await other.setKey(Buffer.alloc(256, 2));
+    const session = await openOnMap();
+    session.setDC(2, "149.154.167.51", 443);
+    session.setAuthKey(main);
+    session.setAuthKey(other, 4);
+    session.processEntities([person(1, { username: "durov" })]);
+    const restored = await openOnMap();
+    expect([restored.dcId, restored.testServers, restored.authKey?.getKey()?.[0], restored.getAuthKey(4)?.getKey()?.[0]]).toEqual([2, true, 1, 2]);
+    expect([idOf(restored, "durov"), idOf(restored, "Name1"), idOf(restored, "nobody")]).toEqual([1, 1, undefined]);
+    restored.delete();
+    expect(values.size).toBe(0);
 });
 
 test("a restricted file stays restricted", () => {

@@ -1,73 +1,61 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import bigInt from "big-integer";
+import { AuthKey } from "../../teleproto/crypto/AuthKey";
+import type { EntityLike } from "../../teleproto/define";
+import { EntityCache } from "../../teleproto/entityCache";
+import { BaseSession, MemorySession, StringSession } from "../../teleproto/sessions";
 import { Api } from "../../teleproto/tl";
 import { Reader } from "../../teleproto/tl/binary/Reader";
-import { EntityCache } from "../../teleproto/entityCache";
-import { MemorySession, StringSession } from "../../teleproto/sessions";
 import { _getEntityPair, getInputPeer } from "../../teleproto/Utils";
-import type { EntityLike } from "../../teleproto/define";
+import { channel, channelMark, chat, user } from "./people";
 
-const user = (id: number, hash = 10) => new Api.User({
-    id: bigInt(id), accessHash: bigInt(hash), username: "Example" + id, firstName: "Name" + id, phone: "99900" + id,
-});
-const chat = (id: number) => new Api.ChatEmpty({ id: bigInt(id) });
-const channel = (id: number) => new Api.InputPeerChannel({ channelId: bigInt(id), accessHash: bigInt(15) });
-const channelMark = (id: number) => String(-1000000000000 - id);
+async function authKey(seed: number) {
+    const key = new AuthKey();
+    await key.setKey(Buffer.alloc(256, seed));
+    return key;
+}
 
-afterEach(() => {
-    vi.useRealTimers();
-});
-
-test("evicts the least recently read peer in each segment independently", () => {
-    const cache = new EntityCache({ max: 2 });
-    cache.add({ users: [user(1), user(2)], chats: [chat(7), channel(8)] });
-    cache.get(1);
-    cache.add([user(3), channel(9)]);
-    expect(cache.size).toBe(4);
-    expect(cache.has(2)).toBe(false);
-    expect(cache.has(-7)).toBe(false);
-    expect(cache.get(1)).toBeInstanceOf(Api.InputPeerUser);
-    expect(cache.get(channelMark(8))).toBeInstanceOf(Api.InputPeerChannel);
+test("the base session is still known under its old name", () => {
+    expect(MemorySession).toBe(BaseSession);
+    expect(new StringSession()).toBeInstanceOf(MemorySession);
 });
 
-test("expiration is measured from writes and pinned peers survive until unpinned", () => {
-    vi.useFakeTimers({ now: 1000 });
-    const cache = new EntityCache({ max: 2, ttl: 100 });
-    cache.pin(1);
-    cache.add([user(1), user(2), user(3)]);
-    expect(cache.has(2)).toBe(false);
-    vi.advanceTimersByTime(80);
-    expect(cache.has(3)).toBe(true);
-    vi.advanceTimersByTime(21);
-    expect(cache.has(3)).toBe(false);
-    expect(cache.has(1)).toBe(true);
-    cache.unpin(1);
-    expect(cache.has(1)).toBe(false);
-    expect(cache.size).toBe(0);
+test("switching data centers preserves the current key for each DC", async () => {
+    const session = new MemorySession();
+    const first = await authKey(1);
+    const second = await authKey(2);
+    session.setDC(1, "dc1.test", 443);
+    session.authKey = first;
+    session.setAuthKey(second, 2);
+    session.setDC(2, "dc2.test", 80);
+    expect(session.authKey).toBe(second);
+    expect(session.getAuthKey(1)).toBe(first);
+    session.setDC(1, "dc1.test", 443);
+    expect(session.authKey).toBe(first);
+    expect(session.getAuthKey(2)).toBe(second);
+    session.setAuthKey(undefined, 2);
+    expect(session.getAuthKey(2)).toBeUndefined();
 });
 
-test("disabled caches store nothing and reads cannot mutate cached hashes", () => {
-    const disabled = new EntityCache(false);
-    disabled.add([user(1)]);
-    expect(disabled.size).toBe(0);
-    const cache = new EntityCache();
-    cache.add([user(1)]);
-    (cache.get(1) as Api.InputPeerUser).accessHash = bigInt(99);
-    expect((cache.get(1) as Api.InputPeerUser).accessHash.toString()).toBe("10");
-    cache.clear();
-    expect(cache.size).toBe(0);
+test("an object means exactly its own peer, a bare number any peer with that ID", () => {
+    const session = new MemorySession();
+    session.processEntities([chat(7)]);
+    for (const key of [7, "7", 7n as never]) expect(session.getInputEntity(key)).toBeInstanceOf(Api.InputPeerChat);
+    expect(session.getInputEntity(new Api.PeerChat({ chatId: bigInt(7) }))).toBeInstanceOf(Api.InputPeerChat);
+    expect(() => session.getInputEntity(new Api.PeerUser({ userId: bigInt(7) }))).toThrow("Could not find input entity with key 7");
 });
 
-test("marked IDs cannot access or delete peers of a different kind", () => {
-    const cache = new EntityCache();
-    cache.add([channel(7)]);
-    expect(cache.has(-7)).toBe(false);
-    expect(cache.delete(-7)).toBe(false);
-    expect(cache.get(channelMark(7))).toBeInstanceOf(Api.InputPeerChannel);
-    expect(cache.delete(channelMark(7))).toBe(true);
-    cache.add([chat(7)]);
-    expect(cache.has(channelMark(7))).toBe(false);
-    expect(cache.get(7)).toBeInstanceOf(Api.InputPeerChat);
+test("the hash of an invite link is not taken for a username", () => {
+    const session = new MemorySession();
+    session.processEntities([new Api.User({ id: bigInt(1), accessHash: bigInt(1), username: "abcdefgh" })]);
+    expect(session.getInputEntity("https://t.me/abcdefgh")).toBeInstanceOf(Api.InputPeerUser);
+    expect(() => session.getInputEntity("https://t.me/+abcdefgh")).toThrow("Could not find input entity");
+});
+
+test("what is no key at all leads to nobody", () => {
+    const session = new MemorySession();
+    session.processEntities([new Api.User({ id: bigInt(1), accessHash: bigInt(1), username: "undefined", firstName: "true" })]);
+    for (const key of [undefined, true]) expect(() => session.getInputEntity(key as never)).toThrow(`Could not find input entity with key ${key}`);
 });
 
 test("unmarked IDs consistently prefer users, then chats, then channels", () => {

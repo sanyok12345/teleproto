@@ -140,7 +140,7 @@ export class Session implements LinkHost, RouterHost {
         this._updateCallback = opts.updateCallback;
         this.throttle = opts.throttle ?? new ConnectThrottle();
         this.authKey = authKey ?? new AuthKey();
-        this.state = new SessionState(this.authKey, this.log, opts.securityChecks ?? true);
+        this.state = new SessionState(this.authKey, this.log, opts.securityChecks ?? true, opts.dcenter?.clock);
         this.router = new MessageRouter(this);
     }
 
@@ -758,7 +758,7 @@ export class Session implements LinkHost, RouterHost {
         const pool = this.saltPool;
         const salt = pool.current(this.serverNow());
         if (salt && !salt.equals(this.state.salt)) this.setSalt(salt);
-        if (!pool.needsRefill()) return;
+        if (!pool.needsRefill(this.serverNow())) return;
         pool.beginRefill();
         const request = new RequestState<Api.FutureSalts>(new Api.GetFutureSalts({ num: 64 }));
         request.promise.then(

@@ -80,6 +80,18 @@ test("client message IDs advance in steps of four when the clock stalls or goes 
     expect(state.nextSeqNo(true)).toBe(1);
 });
 
+test("messages are read although the clock of the computer is set by an hour meanwhile", async () => {
+    vi.useFakeTimers({ now: 1700000000000 });
+    const state = session();
+    const receive = (second: number) => state.decryptMessageData(reply(state, bigInt(1700000000 + second).shiftLeft(32).add(1)));
+    await receive(0);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await receive(1);
+    vi.setSystemTime(Date.now() - 7_200_000);
+    await receive(2);
+    await expect(receive(-400)).rejects.toThrow(/too old/);
+});
+
 test("an update is new once, whatever message it comes in", () => {
     const state = session();
     const id = bigInt(5);

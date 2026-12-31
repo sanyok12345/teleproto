@@ -1,6 +1,6 @@
 import type { AuthKey } from "../crypto/AuthKey";
 import type { EntityLike } from "../define";
-import { Api } from "../tl";
+import type { Api } from "../tl";
 
 export interface StoredUpdateState {
     pts: number;
@@ -14,7 +14,26 @@ export interface StoredUpdateState {
     pendingChannels?: string[];
 }
 
-/** Base of all sessions. Extend {@link BaseSession} to store a session in your own way. */
+/** What the client knows of one data center. */
+export interface StoredDcState {
+    /** The ID of the auth key the salts belong to. */
+    keyId: string;
+    /** The salts Telegram expects in messages, each with the server time in seconds from which and until which it is valid. */
+    salts: [validSince: number, validUntil: number, salt: string][];
+}
+
+/**
+ * What the client knows of the servers. With it the next start needs one round trip less, without it nothing breaks.
+ * Every part may be missing.
+ */
+export interface StoredConnectionState {
+    /** The time on the servers and on this computer at the same moment, in seconds. */
+    clock?: { server: number; local: number };
+    /** The data centers by their ID. */
+    dcs?: Record<string, StoredDcState>;
+}
+
+/** What the client needs from a session. Extend {@link BaseSession} to store a session in your own way. */
 export abstract class Session {
     /** Sets the data center to connect to: its ID, address and port. */
     abstract setDC(dcId: number, serverAddress: string, port: number): void;
@@ -73,6 +92,18 @@ export abstract class Session {
      */
     setUpdateState(_state: StoredUpdateState | undefined): void {}
 
+    /** Returns the state saved by {@link setConnectionState}, if any. */
+    getConnectionState(): StoredConnectionState | undefined {
+        return undefined;
+    }
+
+    /**
+     * Keeps what the client knows of the servers for the next start, not whether it is connected.
+     * It is plain JSON without secrets and may be lost at any time. The client calls this when Telegram has sent new salts,
+     * about once in 30 hours for each data center. May be asynchronous.
+     */
+    setConnectionState(_state: StoredConnectionState | undefined): void | Promise<void> {}
+
     /**
      * Frees the resources of the session, if it has any. The client does not call it:
      * call it yourself after `client.destroy()`.
@@ -81,6 +112,12 @@ export abstract class Session {
 
     /** Called whenever important properties change. Should save the session. */
     abstract save(): void | string;
+
+    /**
+     * Saves what is not saved yet and waits for it. `client.disconnect()` calls it last, so that a session
+     * that saves in the background loses nothing when the program ends. Does nothing by default.
+     */
+    ensureSaved(): void | Promise<void> {}
 
     /** Called upon `client.logOut()`. Should delete the saved data, it is not valid anymore. */
     abstract delete(): void | Promise<void>;

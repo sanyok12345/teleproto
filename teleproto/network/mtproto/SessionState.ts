@@ -15,6 +15,7 @@ import type { Logger } from "../../extensions/Logger";
 import { IGE } from "../../crypto/IGE";
 import { InvalidBufferError, SecurityError } from "../../errors";
 import { ReceivedIdsManager } from "./ReceivedIds";
+import { ServerClock } from "./ServerClock";
 
 export class DuplicateMessageError extends SecurityError {
     constructor(readonly msgId: bigInt.BigInteger) {
@@ -52,7 +53,6 @@ function msgIdTime(msgId: bigInt.BigInteger): number {
 }
 
 export class SessionState {
-    timeOffset = 0;
     salt = bigInt.zero;
     private id = bigInt.zero;
     private sequence = 0;
@@ -65,9 +65,18 @@ export class SessionState {
     constructor(
         private readonly authKey: AuthKey | undefined,
         private readonly log: Logger,
-        private readonly securityChecks = true
+        private readonly securityChecks = true,
+        private readonly clock = new ServerClock()
     ) {
         this.reset();
+    }
+
+    get timeOffset(): number {
+        return this.clock.offset;
+    }
+
+    set timeOffset(seconds: number) {
+        this.clock.offset = seconds;
     }
 
     get sessionId(): bigInt.BigInteger {
@@ -205,7 +214,7 @@ export class SessionState {
             if (length < 0 || length % 4 || padding < 12 || padding > 1024) throw new SecurityError("Invalid message length");
             if (msgId.isEven()) throw new SecurityError(`Server sent an even msg_id ${msgId}`);
         }
-        this.observeServerTime(msgId);
+        if (sessionId.eq(this.id)) this.observeServerTime(msgId);
         const age = this.now() - msgIdTime(msgId);
         const registered = this.receivedIds.registerMsgId(msgId);
         this.receivedIds.shrink();
@@ -219,12 +228,11 @@ export class SessionState {
     }
 
     private now(): number {
-        return Date.now() / 1000 + this.timeOffset;
+        return this.clock.now();
     }
 
     private observeServerTime(msgId: bigInt.BigInteger) {
-        const offset = msgIdTime(msgId) - Date.now() / 1000;
-        if (offset > this.timeOffset) this.timeOffset = offset;
+        this.clock.observe(msgIdTime(msgId));
     }
 
     newMsgId(): bigInt.BigInteger {

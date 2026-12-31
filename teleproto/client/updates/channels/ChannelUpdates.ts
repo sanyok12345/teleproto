@@ -1,5 +1,6 @@
 import { Api } from "../../../tl";
 import type { MessageBox } from "../state/MessageBox";
+import { toClockTime } from "../steadyClock";
 import type { UpdatesHost } from "../UpdatesHost";
 import { ChannelDialogs } from "./ChannelDialogs";
 import { ChannelInputs } from "./ChannelInputs";
@@ -99,7 +100,7 @@ export class ChannelUpdates {
     get polling(): ChannelPollingState {
         const channels = this.watched.ids.map((channelId) => {
             const { lastPolledAt, lastDelayMs } = this.requests.timingOf(channelId);
-            return { channelId, lastPolledAt, lastDelayMs, nextPollAt: this.box.nextChannelAt(channelId) };
+            return { channelId, lastPolledAt, lastDelayMs, nextPollAt: toClockTime(this.box.nextChannelAt(channelId)) };
         });
         return { ...this.requests.scheduler.state, channels };
     }

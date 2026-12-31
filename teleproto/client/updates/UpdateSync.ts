@@ -8,6 +8,7 @@ import { QuietCheck } from "./state/QuietCheck";
 import { StateLoader } from "./state/StateLoader";
 import { StateSaver } from "./state/StateSaver";
 import type { UpdateEnvelope } from "./state/UpdateEnvelope";
+import { steadyNow } from "./steadyClock";
 
 export class UpdateSync {
     generation = 0;
@@ -158,7 +159,7 @@ export class UpdateSync {
         for (const channelId of work.channels) this.channels.fetch(channelId);
         const at = this.box.nextDeadline();
         if (at === undefined) return;
-        this.timer = setTimeout(() => this.pump(), Math.max(0, at - Date.now()));
+        this.timer = setTimeout(() => this.pump(), Math.max(0, at - steadyNow()));
         this.timer.unref?.();
     }
 

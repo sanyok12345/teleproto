@@ -1,5 +1,6 @@
 import type { Api } from "../../../tl";
 import type { TelegramClient } from "../../TelegramClient";
+import { steadyNow } from "../steadyClock";
 
 const PAUSE_MS = 30_000;
 const ANSWER_WAIT_MS = 10_000;
@@ -26,12 +27,12 @@ export async function lookUpChat(client: TelegramClient, name: string): Promise<
     let names = lookups.get(client);
     if (!names) lookups.set(client, (names = new Map()));
     const last = names.get(name);
-    if (last && Date.now() < last.retryAt) return savedPeer(client, name).catch(() => last.task);
-    const lookup: Lookup = { task: client.getInputEntity(name), retryAt: Date.now() + ANSWER_WAIT_MS };
+    if (last && steadyNow() < last.retryAt) return savedPeer(client, name).catch(() => last.task);
+    const lookup: Lookup = { task: client.getInputEntity(name), retryAt: steadyNow() + ANSWER_WAIT_MS };
     names.set(name, lookup);
     lookup.task.then(
         () => names.delete(name),
-        (error) => (lookup.retryAt = client.connected ? Date.now() + pauseAfter(error) : 0)
+        (error) => (lookup.retryAt = client.connected ? steadyNow() + pauseAfter(error) : 0)
     );
     return lookup.task;
 }

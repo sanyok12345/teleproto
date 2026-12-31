@@ -1,3 +1,5 @@
+import { steadyNow, toClockTime } from "../steadyClock";
+
 const MAX_GAP_FACTOR = 8;
 const GAP_RECOVERY = 0.9;
 
@@ -60,7 +62,7 @@ export class ChannelScheduler {
     }
 
     pause(milliseconds: number): void {
-        const now = Date.now();
+        const now = steadyNow();
         if (now >= this.pausedUntil) this.gap = Math.min(this.gap * 2, Math.max(this.interval, 1) * MAX_GAP_FACTOR);
         this.flooded = true;
         this.pausedUntil = Math.max(this.pausedUntil, now + milliseconds);
@@ -71,7 +73,7 @@ export class ChannelScheduler {
         return {
             pendingRequests: this.queue.length,
             activeRequests: this.active.size,
-            pausedUntil: this.pausedUntil > Date.now() ? this.pausedUntil : undefined,
+            pausedUntil: this.pausedUntil > steadyNow() ? toClockTime(this.pausedUntil) : undefined,
             requestInterval: this.gap,
         };
     }
@@ -91,7 +93,7 @@ export class ChannelScheduler {
         const index = this.nextIndex();
         if (index < 0) return;
         const isPaced = this.flooded || !this.queue[index].urgent;
-        const delay = Math.max(isPaced ? this.nextStartAt : 0, this.pausedUntil) - Date.now();
+        const delay = Math.max(isPaced ? this.nextStartAt : 0, this.pausedUntil) - steadyNow();
         if (delay > 0) {
             this.timer = setTimeout(() => {
                 this.timer = undefined;
@@ -101,7 +103,7 @@ export class ChannelScheduler {
         }
         const [job] = this.queue.splice(index, 1);
         this.active.add(job);
-        this.nextStartAt = Date.now() + this.gap;
+        this.nextStartAt = steadyNow() + this.gap;
         void Promise.resolve().then(() => {
             if (!this.running || !this.active.has(job)) throw new ChannelPollCancelledError();
             return job.run();

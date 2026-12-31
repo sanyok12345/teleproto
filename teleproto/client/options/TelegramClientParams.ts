@@ -61,10 +61,10 @@ export interface TelegramClientParams {
      */
     timeout?: number;
     /**
-     * How many times a request should be retried.<br/>
-     * Request are retried when Telegram is having internal issues (due to INTERNAL error or RPC_CALL_FAIL error),<br/>
-     * when there is a errors.FloodWaitError less than floodSleepThreshold, or when there's a migrate error.<br/>
-     * defaults to 5.
+     * How many times a request is sent at most when Telegram has a passing trouble, asks to wait no longer than
+     * {@link TelegramClientParams.floodSleepThreshold} or names another data center. After a trouble the pauses
+     * double from one second to about a minute. Defaults to 5, and to more while all pauses of the request together
+     * stay within 60 seconds, 8 for bots.
      */
     requestRetries?: number;
     /**

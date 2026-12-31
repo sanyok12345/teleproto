@@ -1,113 +1,53 @@
-import { Api } from "../../tl";
 import { MediaAbortError } from "../../errors";
-import type { TelegramBaseClient } from "../TelegramBaseClient";
-import { pause } from "../pause";
-import { untilAborted } from "../../extensions/untilAborted";
-import { RequestState } from "../../network/session/requests/RequestState";
-import type { SessionSlot } from "../../network/dc/pool/SessionSlot";
-import { SessionReplacedError } from "../../network/session/SessionStopped";
 import { downloadDcId, downloadSmallDcId, uploadDcId } from "../../network/dc/dcId";
+import type { SessionSlot } from "../../network/dc/pool/SessionSlot";
+import type { Api } from "../../tl";
+import { pause } from "../pause";
+import type { TelegramBaseClient } from "../TelegramBaseClient";
+import { DownloadPlaces, type DownloadPlace } from "./DownloadPlaces";
+import { isSpeedLimit, isWrongAddress, PartRepeats, type PartError } from "./PartRepeats";
+import { PartRequest } from "./PartRequest";
 import { ResourceManager } from "./ResourceManager";
-import { MAX_PART_SIZE } from "./PartsManager";
-import { isSpeedLimit, isWrongAddress, TransferRetries, type TransferError } from "./TransferRetries";
+import { TransferLimits, type FileTransferOptions, type TransferKind } from "./TransferLimits";
 
-export type TransferKind = "download" | "downloadSmall" | "upload" | "cdn";
+export type { FileTransferOptions, TransferBalance, TransferKind } from "./TransferLimits";
 
 const SMALL_FILE_SIZE = 20 * 1024;
-const SMALL_QUEUE_FILE_SIZE = 20 * 1024 * 1024;
-const DEFAULT_SMALL_QUEUE = 5;
-const DEFAULT_LARGE_QUEUE = 2;
-const DEFAULT_MAX_FILE_PARTS = 4000;
-const DEFAULT_MAX_FILE_PARTS_PREMIUM = 8000;
-const DOWNLOAD_RESOURCE_LIMIT = 2 * 1024 * 1024;
-const DOWNLOAD_RESOURCE_LIMIT_PREMIUM = 16 * 1024 * 1024;
-const UPLOAD_RESOURCE_LIMIT = 4 * 1024 * 1024;
-const RETRY_BUDGET_S = 60;
-const RETRY_BUDGET_BOT_S = 8;
+const LARGE_FILE_SIZE = 20 * 1024 * 1024;
 const CDN_PAUSE_MS = 600_000;
 
-export interface TransferBalance {
-    sessions?: number;
-    inFlight?: number;
-    partSize?: number;
-}
-
-export interface FileTransferOptions {
-    cdnSupported?: boolean;
-    partSize?: number;
-    sessions?: number;
-    inflightPerDc?: number;
-    download?: TransferBalance;
-    upload?: TransferBalance;
-}
-
-export function transferKindFor(size: number | undefined): TransferKind {
-    return size !== undefined && size > 0 && size < SMALL_FILE_SIZE ? "downloadSmall" : "download";
-}
-
-interface OperationQueue {
-    active: number;
-    waiters: (() => void)[];
-}
-
-export class DownloadPlace {
-    private held = false;
-
-    constructor(private readonly queue: OperationQueue) {
-        this.take();
-    }
-
-    take() {
-        if (this.held) return;
-        this.held = true;
-        this.queue.active++;
-    }
-
-    give() {
-        if (!this.held) return;
-        this.held = false;
-        this.queue.active--;
-        this.queue.waiters.shift()?.();
-    }
+export function transferKindFor(size = 0): TransferKind {
+    return size < SMALL_FILE_SIZE ? "downloadSmall" : "download";
 }
 
 export class FileTransfers {
+    private readonly limits: TransferLimits;
     private readonly managers = new Map<string, ResourceManager>();
-    private readonly operations = new Map<string, OperationQueue>();
-    private readonly answeredAt = new Map<string, number>();
+    private readonly places = new DownloadPlaces();
     private speedLimitLogged = false;
     private cdnPausedUntil = 0;
 
     constructor(
         private readonly client: TelegramBaseClient,
         private readonly opts: FileTransferOptions = {}
-    ) {}
+    ) {
+        this.limits = new TransferLimits(client, opts);
+    }
 
     get cdnEnabled(): boolean {
         return Date.now() >= this.cdnPausedUntil && (this.opts.cdnSupported ?? !this.client._transport.webSocket);
     }
 
-    pauseCdn(dcId: number) {
-        this.cdnPausedUntil = Date.now() + CDN_PAUSE_MS;
-        this.client._network.removeSession(downloadDcId(dcId, 0));
-    }
-
     get maxPartSize(): number {
-        return Math.min(this.opts.partSize ?? MAX_PART_SIZE, MAX_PART_SIZE);
+        return this.limits.partSize;
     }
 
-    private get premium(): boolean {
-        return !!this.client._premium;
+    maxUploadParts(): Promise<number> {
+        return this.limits.uploadParts();
     }
 
-    private async appNumber(key: string, fallback: number): Promise<number> {
-        await this.client._getAppConfig();
-        return this.knownAppNumber(key, fallback);
-    }
-
-    private knownAppNumber(key: string, fallback: number): number {
-        const value = this.client._appConfig?.[key];
-        return typeof value === "number" && value > 0 ? value : fallback;
+    sessionCount(kind: TransferKind, dcId: number): number {
+        return this.limits.sessions(kind, dcId);
     }
 
     async cdnReachable(dcId: number): Promise<boolean> {
@@ -116,10 +56,9 @@ export class FileTransfers {
         return _addresses.isCdn(dcId);
     }
 
-    maxUploadParts(): Promise<number> {
-        return this.premium
-            ? this.appNumber("upload_max_fileparts_premium", DEFAULT_MAX_FILE_PARTS_PREMIUM)
-            : this.appNumber("upload_max_fileparts_default", DEFAULT_MAX_FILE_PARTS);
+    pauseCdn(dcId: number) {
+        this.cdnPausedUntil = Date.now() + CDN_PAUSE_MS;
+        this.client._network.removeSession(downloadDcId(dcId, 0));
     }
 
     async acquireDownload(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<() => void> {
@@ -127,62 +66,21 @@ export class FileTransfers {
         return () => place.give();
     }
 
-    async takeDownloadPlace(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<DownloadPlace> {
-        const large = size !== undefined && size > SMALL_QUEUE_FILE_SIZE;
-        const limit = large
-            ? this.knownAppNumber("large_queue_max_active_operations_count", DEFAULT_LARGE_QUEUE)
-            : this.knownAppNumber("small_queue_max_active_operations_count", DEFAULT_SMALL_QUEUE);
-        const key = `${dcId}:${large ? "large" : "small"}`;
-        let queue = this.operations.get(key);
-        if (!queue) this.operations.set(key, (queue = { active: 0, waiters: [] }));
-        const owned = queue;
-        while (owned.active >= limit) {
-            if (signal?.aborted) throw new MediaAbortError();
-            await new Promise<void>((resolve, reject) => {
-                const onAbort = () => {
-                    owned.waiters.splice(owned.waiters.indexOf(wake), 1);
-                    reject(new MediaAbortError());
-                };
-                const wake = () => {
-                    signal?.removeEventListener("abort", onAbort);
-                    resolve();
-                };
-                owned.waiters.push(wake);
-                signal?.addEventListener("abort", onAbort, { once: true });
-            });
-        }
-        return new DownloadPlace(owned);
-    }
-
-    sessionCount(kind: TransferKind, dcId: number): number {
-        if (kind === "cdn") return 1;
-        const override = kind === "upload" ? this.opts.upload?.sessions : this.opts.download?.sessions;
-        const configured = override ?? this.opts.sessions;
-        if (configured && configured > 0) return Math.min(configured, 16);
-        if (kind === "upload") return this.premium || (dcId !== 2 && dcId !== 4) ? 8 : 4;
-        return this.premium ? 8 : 2;
+    takeDownloadPlace(dcId: number, size = 0, signal?: AbortSignal): Promise<DownloadPlace> {
+        const isLarge = size > LARGE_FILE_SIZE;
+        return this.places.take(`${dcId}:${isLarge ? "large" : "small"}`, this.limits.downloadsAtOnce(isLarge), signal);
     }
 
     manager(kind: TransferKind, dcId: number): ResourceManager {
         const key = kind === "upload" ? "upload" : `${kind}:${dcId}`;
+        const window = this.limits.window(kind, dcId);
         let manager = this.managers.get(key);
-        if (!manager) {
-            manager = new ResourceManager(this.resourceLimit(kind, dcId), kind === "upload" ? "greedy" : "baseline");
-            this.managers.set(key, manager);
-        }
-        manager.maxLimit = this.resourceLimit(kind, dcId);
+        if (!manager) this.managers.set(key, (manager = new ResourceManager(window, kind === "upload" ? "greedy" : "baseline")));
+        manager.maxLimit = window;
         return manager;
     }
 
-    private resourceLimit(kind: TransferKind, dcId: number): number {
-        const balance = kind === "upload" ? this.opts.upload : this.opts.download;
-        const inFlight = balance?.inFlight ?? this.opts.inflightPerDc;
-        if (inFlight && inFlight > 0) return inFlight * this.sessionCount(kind, dcId) * (balance?.partSize ?? this.maxPartSize);
-        if (kind === "upload") return UPLOAD_RESOURCE_LIMIT;
-        return this.premium ? DOWNLOAD_RESOURCE_LIMIT_PREMIUM : DOWNLOAD_RESOURCE_LIMIT;
-    }
-
-    private slot(kind: TransferKind, dcId: number): SessionSlot {
+    slot(kind: TransferKind, dcId: number): SessionSlot {
         const shift = kind === "upload" ? uploadDcId : kind === "downloadSmall" ? downloadSmallDcId : downloadDcId;
         const slots = Array.from({ length: this.sessionCount(kind, dcId) }, (_, index) => this.client._network.getSession(shift(dcId, index)));
         const load = Math.min(...slots.map((slot) => slot.load));
@@ -196,32 +94,33 @@ export class FileTransfers {
         build: () => R,
         signal?: AbortSignal
     ): Promise<R["__response"]> {
-        const { _bot, _log, floodSleepThreshold } = this.client;
-        const retries = new TransferRetries(Math.max(_bot ? RETRY_BUDGET_BOT_S : RETRY_BUDGET_S, floodSleepThreshold));
-        const queue = `${kind}:${dcId}`;
+        const { _bot, _repeatPolicy } = this.client;
+        const repeats = new PartRepeats(_repeatPolicy.ofFilePart(_bot));
         for (;;) {
             if (signal?.aborted) throw new MediaAbortError();
-            const slot = this.slot(kind, dcId);
-            const state = new RequestState<R["__response"]>(build());
-            slot.addStateToQueue(state as RequestState);
+            const part = new PartRequest(this.slot(kind, dcId), signal);
             try {
-                const answer = await untilAborted(state.promise, signal);
-                this.answeredAt.set(queue, Date.now());
-                return answer;
+                return (await part.ask(build)) as R["__response"];
             } catch (reason) {
-                if (signal?.aborted) slot.cancelRequest(state as RequestState, new MediaAbortError());
-                if (signal?.aborted || reason instanceof MediaAbortError) throw new MediaAbortError();
-                if (reason instanceof SessionReplacedError) continue;
-                const error = reason as Error & TransferError;
-                const seconds = retries.pauseAfter(error, this.answeredAt.get(queue));
+                if (signal?.aborted) throw new MediaAbortError();
+                const error = reason as PartError;
+                const seconds = repeats.pauseAfter(error, part.isCutOff);
                 if (seconds === undefined) throw error;
                 if (isWrongAddress(error)) await this.leaveAddress(dcId);
-                if (!seconds) continue;
-                if (isSpeedLimit(error)) this.reportSpeedLimit(kind, seconds);
-                else _log.debug(`${kind} part on dc ${dcId} retries in ${seconds}s: ${error.message}`);
-                await pause(this.client, seconds * 1000, signal);
+                if (seconds) await this.pauseBeforeRepeat(kind, dcId, seconds, error, signal);
             }
         }
+    }
+
+    reset() {
+        this.managers.clear();
+        this.places.clear();
+    }
+
+    private async pauseBeforeRepeat(kind: TransferKind, dcId: number, seconds: number, error: PartError, signal?: AbortSignal) {
+        if (isSpeedLimit(error)) this.reportSpeedLimit(kind, seconds);
+        else this.client._log.debug(`${kind} part on dc ${dcId} retries in ${seconds}s: ${error.message}`);
+        await pause(this.client, seconds * 1000, signal);
     }
 
     private reportSpeedLimit(kind: TransferKind, seconds: number) {
@@ -233,10 +132,5 @@ export class FileTransfers {
     private async leaveAddress(dcId: number) {
         this.client._log.info(`The address of dc ${dcId} serves no files any more, asking for the current one`);
         await this.client._renewSessions();
-    }
-
-    reset() {
-        this.managers.clear();
-        this.operations.clear();
     }
 }

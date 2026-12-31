@@ -105,11 +105,13 @@ test("the next account finds nothing of the one before", async () => {
         return request instanceof Api.help.GetNearestDc && ++asked === 1 ? refusal(420, "FLOOD_WAIT_5") : undefined;
     });
     const client = await signedInAt(telegram);
+    client._onlineStatus.set(true);
     rememberSelf(client, ownUser({ premium: true, bot: true }));
     const waiting = client.invoke(question()).catch((error) => error.message);
     await vi.advanceTimersByTimeAsync(1000);
     await after(1000, client.logOut());
     expect([client._bot, client._premium, client._selfInputPeer, client._appConfig, client._sender]).toEqual(Array(5).fill(undefined));
+    expect(client._isOnline()).toBe(false);
     await vi.advanceTimersByTimeAsync(5000);
     expect([await waiting, asked]).toEqual([expect.stringContaining("disconnected"), 1]);
     await client.destroy();

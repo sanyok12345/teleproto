@@ -70,7 +70,7 @@ export class SessionPool<S extends MTProtoSession = MTProtoSession> {
         const lease = slot.lease();
         try {
             slot.open();
-            return await this.client.invokeWithSender(request, lease, options);
+            return await this.client._ask(request, lease, options);
         } finally {
             lease.release();
         }

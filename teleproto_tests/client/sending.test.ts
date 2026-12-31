@@ -267,25 +267,46 @@ test("a long difference is read to the end", async () => {
 
 const failure = (errorCode: number, errorMessage: string) => errors.RPCMessageToError(new Api.RpcError({ errorCode, errorMessage }), new Api.updates.GetState());
 
+const sentTimes = (count: number) => Array(count).fill("messages.SendMessage");
+
 test("a message Telegram accepted although it answered with an error is found", async () => {
-    for (const refusal of [failure(-503, "Timeout"), failure(500, "RANDOM_ID_DUPLICATE")]) {
+    vi.useFakeTimers();
+    for (const [refusal, times] of [[failure(-503, "Timeout"), 6], [failure(500, "RANDOM_ID_DUPLICATE"), 1]] as const) {
         const { client, server, names } = telegram(() => {
             server.skip = () => true;
             throw refusal;
         });
-        expect((await text(client)).id).toBe(101);
-        expect(names()).toEqual(["messages.SendMessage", "updates.GetDifference"]);
+        const sending = text(client);
+        await vi.advanceTimersByTimeAsync(31_000);
+        expect((await sending).id).toBe(101);
+        expect(names()).toEqual([...sentTimes(times), "updates.GetDifference"]);
     }
 });
 
+test("a message whose first answer was late is posted once", async () => {
+    vi.useFakeTimers();
+    const answers = [failure(-503, "Timeout"), failure(500, "RANDOM_ID_DUPLICATE")];
+    const { client, server, names } = telegram(() => {
+        server.skip = () => true;
+        throw answers.shift();
+    });
+    const sending = text(client);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await sending).id).toBe(101);
+    expect(names()).toEqual([...sentTimes(2), "updates.GetDifference"]);
+});
+
 test("a failed send keeps its own error when the message is nowhere", async () => {
+    vi.useFakeTimers();
     const refusal = failure(-503, "Timeout");
     const { client, server, names } = telegram(() => {
         throw refusal;
     });
     server.skip = () => true;
-    await expect(text(client)).rejects.toBe(refusal);
-    expect(names()).toEqual(["messages.SendMessage", "updates.GetDifference"]);
+    const sending = expect(text(client)).rejects.toBe(refusal);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await sending;
+    expect(names()).toEqual([...sentTimes(6), "updates.GetDifference"]);
 });
 
 test("an outage of Telegram ends a send with its error and asks for nothing else", async () => {
@@ -295,9 +316,9 @@ test("an outage of Telegram ends a send with its error and asks for nothing else
         throw last;
     });
     const sending = expect(text(client)).rejects.toBe(last);
-    await vi.advanceTimersByTimeAsync(8000);
+    await vi.advanceTimersByTimeAsync(31_000);
     await sending;
-    expect(names()).toEqual(Array(5).fill("messages.SendMessage"));
+    expect(names()).toEqual(sentTimes(6));
 });
 
 test("a scheduled message does not hide the chat message with its ID", async () => {

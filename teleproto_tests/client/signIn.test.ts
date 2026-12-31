@@ -2,7 +2,8 @@ import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, errors, TelegramClient } from "../../teleproto";
-import type { MTProtoSender } from "../../teleproto/network";
+import { Logger } from "../../teleproto/extensions";
+import type { MTProtoSender, RequestState } from "../../teleproto/network";
 import { MemorySession } from "../../teleproto/sessions";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -246,6 +247,21 @@ test("a busy server at the start does not look like a missing login", async () =
     const token = run([refusal("INTERNAL", undefined, 500)], { botAuthToken: "1:a" });
     await token.started;
     expect(token.bot).toHaveBeenCalledTimes(1);
+});
+
+test.each([undefined, 1, 5])("half a minute of trouble at the start is waited out once, with %s attempts for a request", async (requestRetries) => {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", { requestRetries, baseLogger: new Logger("none" as never) });
+    const refuse = (state: RequestState) => state.reject(refusal("INTERNAL", undefined, 500));
+    client._sender = { addStateToQueue: refuse, isConnected: () => true } as unknown as MTProtoSender;
+    client._settings.isStarted = true;
+    client._connectedDeferred.resolve();
+    const flow = vi.spyOn(client, "signInUser").mockResolvedValue(user);
+    const started = client.start({ phoneNumber: "+1", phoneCode: closed, onError: () => {} });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(flow).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await started;
+    expect(flow).toHaveBeenCalledTimes(1);
 });
 
 test("a client stopped at the start asks for nothing", async () => {

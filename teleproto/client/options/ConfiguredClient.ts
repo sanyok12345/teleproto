@@ -7,6 +7,7 @@ import type { PasskeyAuthenticator } from "../../platform";
 import { Session, StoreSession } from "../../sessions";
 import type { Api } from "../../tl";
 import { version } from "../../Version";
+import { RepeatPolicy } from "../rpc/RepeatPolicy";
 import { chooseTransport } from "./chooseTransport";
 import { appParams, describeApp } from "./initConnection";
 import type { TelegramClientParams } from "./TelegramClientParams";
@@ -17,13 +18,11 @@ const defaultParams = {
     useIPV6: false,
     testServers: false,
     timeout: 10,
-    requestRetries: 5,
     connectionRetries: Infinity,
     reconnectRetries: Infinity,
     retryDelay: 1000,
     downloadRetries: 5,
     autoReconnect: true,
-    floodSleepThreshold: 60,
     channelPollInterval: 1000,
     channelPollRequestInterval: 250,
     channelPollConcurrency: 10,
@@ -65,9 +64,7 @@ export abstract class ConfiguredClient<S extends Session = Session> {
     /** @hidden */
     public _entityCache: EntityCache;
     /** @hidden */
-    public _floodSleepThreshold: number;
-    /** @hidden */
-    public _requestRetries: number;
+    readonly _repeatPolicy: RepeatPolicy;
     /** @hidden */
     public _downloadRetries: number;
     /** @hidden */
@@ -115,8 +112,7 @@ export abstract class ConfiguredClient<S extends Session = Session> {
         this.apiHash = apiHash;
         this.passkeyAuthenticator = params.passkeyAuthenticator;
         this._reCaptchaCallback = params.reCaptchaCallback;
-        this._floodSleepThreshold = params.floodSleepThreshold;
-        this._requestRetries = params.requestRetries;
+        this._repeatPolicy = new RepeatPolicy(params);
         this._downloadRetries = params.downloadRetries;
         this._connectionRetries = params.connectionRetries;
         this._reconnectRetries = params.reconnectRetries;
@@ -149,6 +145,24 @@ export abstract class ConfiguredClient<S extends Session = Session> {
      */
     get entityCache(): EntityCache {
         return this._entityCache;
+    }
+
+    /** @hidden */
+    get _requestRetries(): number {
+        return this._repeatPolicy.sends;
+    }
+
+    set _requestRetries(sends: number) {
+        this._repeatPolicy.sends = sends;
+    }
+
+    /** @hidden */
+    get _floodSleepThreshold(): number {
+        return this._repeatPolicy.floodSleepS;
+    }
+
+    set _floodSleepThreshold(seconds: number) {
+        this._repeatPolicy.floodSleepS = seconds;
     }
 
     get floodSleepThreshold() {

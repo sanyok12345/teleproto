@@ -76,6 +76,22 @@ test("the other parts of a failed upload are not repeated", async () => {
     expect(signals.every(({ aborted }) => aborted)).toBe(true);
 });
 
+test("a part Telegram did not save is sent three more times", async () => {
+    const outcome = async (refusals: number) => {
+        const sent: number[] = [];
+        const { client, run } = uploading();
+        run.mockImplementation(async (_kind, _dcId, build) => {
+            const { filePart } = build() as unknown as Api.upload.SaveFilePart;
+            sent.push(filePart);
+            return (filePart !== 2 || refusals-- <= 0) as never;
+        });
+        const result = await client.uploadFile({ file: file() }).then(({ className }) => className, ({ message }) => message);
+        return [result, sent.filter((part) => part === 2).length, new Set(sent).size];
+    };
+    expect(await outcome(3)).toEqual(["InputFile", 4, 16]);
+    expect(await outcome(4)).toEqual(["Telegram refused upload part 2", 4, 16]);
+});
+
 test("a buffer changed during its upload is sent as it was", async () => {
     const content = Buffer.alloc(MB, 7);
     const { client, parts } = uploading();

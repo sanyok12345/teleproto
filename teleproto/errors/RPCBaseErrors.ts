@@ -6,7 +6,7 @@ import { Api } from "../tl";
 export class RPCError extends Error {
     public code: number | undefined;
     public errorMessage: string;
-    /** Set when the same request may succeed a little later. @hidden */
+    /** Set when the same request may succeed a little later; such a request is repeated. @hidden */
     public isTemporary?: boolean;
 
     constructor(message: string, request: Api.AnyRequest, code?: number) {

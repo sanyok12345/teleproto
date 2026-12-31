@@ -130,7 +130,7 @@ export class ServerSettings {
     private async findNearestDc() {
         const { client } = this;
         try {
-            const { country, thisDc, nearestDc } = await client.invoke(new Api.help.GetNearestDc());
+            const { country, thisDc, nearestDc } = await client._ask(new Api.help.GetNearestDc());
             client._log.debug(`Connected to dc ${thisDc} from ${country}, the nearest one is ${nearestDc}`);
         } catch (error) {
             client._log.debug(`help.getNearestDc failed: ${error}`);

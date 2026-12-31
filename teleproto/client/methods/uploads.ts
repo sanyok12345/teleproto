@@ -9,8 +9,7 @@ import * as utils from "../../Utils";
 import { _parseMessageText, _prepareText } from "./messageParse";
 import { send } from "../sending/send";
 import type { BigInteger } from "big-integer";
-import { MediaAbortError, TimedOutError } from "../../errors";
-import { pause } from "../pause";
+import { MediaAbortError } from "../../errors";
 import { CustomFile, isNamedBlob, type NamedBlob } from "../files/CustomFile";
 import { BIG_FILE_SIZE, FileUploader, savePartRequest } from "../files/FileUploader";
 import { findUploads, rememberUpload, type UploadedFile } from "../files/uploadRegistry";
@@ -39,7 +38,6 @@ export interface UploadFileParams {
 }
 
 const MAX_BUFFER_SIZE = 20 * 1024 * 1024 - 1;
-const TIMEOUT_PAUSE_MS = 2000;
 const PHOTO_NAME = /\.(?:jpe?g|png|gif|tif|bmp)$/i;
 
 function origin(file: NamedBlob | CustomFile, size: number, maxBufferSize: number, uploaded?: string): Pick<UploadedFile, "open" | "isUnchanged"> {
@@ -400,17 +398,6 @@ export async function _fileToMedia(
     return { fileHandle, media, image: asImage };
 }
 
-async function registerMedia(client: TelegramClient, request: Api.messages.UploadMedia): Promise<Api.TypeMessageMedia> {
-    for (let attempt = 1; ; attempt++) {
-        try {
-            return await client.invoke(request);
-        } catch (error) {
-            if (!(error instanceof TimedOutError) || attempt >= client._requestRetries) throw error;
-            await pause(client, TIMEOUT_PAUSE_MS);
-        }
-    }
-}
-
 async function uploadMedia(
     client: TelegramClient,
     peer: EntityLike,
@@ -423,7 +410,7 @@ async function uploadMedia(
         media instanceof Api.InputMediaUploadedDocument ||
         media instanceof Api.InputMediaDocumentExternal;
     if (!isUploadable) return media;
-    const result = await registerMedia(client, new Api.messages.UploadMedia({ peer, media }));
+    const result = await client.invoke(new Api.messages.UploadMedia({ peer, media }));
     const { spoiler, ttlSeconds } = params;
     if (result instanceof Api.MessageMediaPhoto) return getInputMedia(result.photo, { spoiler, ttlSeconds });
     return result instanceof Api.MessageMediaDocument ? getInputMedia(result.document, params) : media;

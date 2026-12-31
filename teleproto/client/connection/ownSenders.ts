@@ -39,7 +39,7 @@ export async function connectOwnSender(
     const { cdnKeys, logins } = client._network;
     const dc = client._dcenters.get(dcId);
     const isCdn = client._addresses.isCdn(dcId);
-    const ask = <R extends Api.AnyRequest>(request: R) => client.invokeWithSender(request, sender);
+    const ask = <R extends Api.AnyRequest>(request: R) => client._ask(request, sender);
     try {
         if (isCdn) cdnKeys.prepare(dc);
         const isMedia = isForFiles && !!dc.authKey.getKey();

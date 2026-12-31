@@ -26,5 +26,5 @@ export interface PoolClient<S extends MTProtoSession = MTProtoSession> {
     _makeSession(dc: DcState, options: Partial<SessionOptions>): S;
     _route(dcId: number, options?: RouteOptions): Route;
     invoke<R extends Api.AnyRequest>(request: R): Promise<R["__response"]>;
-    invokeWithSender<R extends Api.AnyRequest>(request: R, lease: SessionLease<S>, options?: Api.ApiCallOptions): Promise<R["__response"]>;
+    _ask<R extends Api.AnyRequest>(request: R, lease: SessionLease<S>, options?: Api.ApiCallOptions): Promise<R["__response"]>;
 }

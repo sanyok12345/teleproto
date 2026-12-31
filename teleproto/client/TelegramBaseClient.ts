@@ -16,6 +16,7 @@ import { ServerClock } from "../network/mtproto/clock/ServerClock";
 import type { Route } from "../network/session/connecting/Route";
 import type { SessionOptions } from "../network/session/SessionOptions";
 import type { ConnectionBreakReason } from "../network/session/SessionStopped";
+import { UpdateConnectionState } from "../network/session/UpdateConnectionState";
 import type { Session } from "../sessions";
 import type { Api } from "../tl";
 import { ClientLifecycle } from "./connection/ClientLifecycle";
@@ -28,10 +29,14 @@ import { FileTransfers } from "./files/FileTransfers";
 import type { ParseInterface } from "./methods/messageParse";
 import { anonymousInitConnection, initConnection } from "./options/initConnection";
 import type { TelegramClientParams } from "./options/TelegramClientParams";
+import { BusinessDcs } from "./rpc/BusinessDcs";
+import { OnlineStatus } from "./rpc/OnlineStatus";
+import { SendOrder } from "./rpc/SendOrder";
 import { ServerSettings, type AppConfig } from "./ServerSettings";
 import type { TelegramClient } from "./TelegramClient";
 import type { ClientUpdates } from "./updates/ClientUpdates";
 import { UpdateDispatcher } from "./updates/delivery/UpdateDispatcher";
+import { updatesOf } from "./updates/state/updateKinds";
 import { UpdateLoop } from "./updates/UpdateLoop";
 import { UpdateManager } from "./updates/UpdateManager";
 
@@ -62,6 +67,12 @@ export abstract class TelegramBaseClient<S extends Session = Session> extends Cl
     public _premium?: boolean;
     /** @hidden */
     public _selfInputPeer?: Api.InputPeerUser;
+    /** @hidden */
+    readonly _onlineStatus = new OnlineStatus(this);
+    /** @hidden */
+    readonly _businessDcs = new BusinessDcs();
+    /** @hidden */
+    readonly _sendOrder = new SendOrder();
 
     /** @hidden */
     public _sender?: MTProtoSender;
@@ -83,7 +94,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> extends Cl
      */
     public readonly _dcenters = new DcenterRegistry(
         (dcId) => this.session.getAuthKey(dcId),
-        () => this._connectionState.saveSoon()
+        () => this._connectionState.saveSoon(),
+        () => (this._config?.tmpSessions ?? 0) > 1 || this._premium
     );
     /** @hidden */
     readonly _serverClock = new ServerClock();
@@ -257,6 +269,17 @@ export abstract class TelegramBaseClient<S extends Session = Session> extends Cl
     /** @hidden */
     _usePfs(): boolean {
         return this._pfs || (this._config?.tmpSessions ?? 0) > 1;
+    }
+
+    /** @hidden */
+    _isOnline(): boolean {
+        return this._onlineStatus.isOnline;
+    }
+
+    /** @hidden */
+    _receiveUpdate(update: Api.TypeUpdates | UpdateConnectionState) {
+        if (!(update instanceof UpdateConnectionState)) this._businessDcs.learnFrom(updatesOf(update));
+        this.updateManager.receive(update);
     }
 
     /** @hidden */

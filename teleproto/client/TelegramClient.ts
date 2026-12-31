@@ -1992,6 +1992,7 @@ export class TelegramClient<
 
     /**
      * Updates your online status (`account.updateStatus`).
+     * While a user is online, the connection is checked by a ping every two seconds instead of every minute.
      *
      * @param online - `true` (the default) to appear online, `false` to go offline immediately.
      * @category Account
@@ -3063,6 +3064,11 @@ export class TelegramClient<
         sender?: MTProtoSender | SessionLease,
         options?: Api.ApiCallOptions
     ): Promise<R["__response"]> {
+        return userMethods.invoke(this, request, undefined, sender, options);
+    }
+
+    /** @hidden */
+    _ask<R extends Api.AnyRequest>(request: R, sender?: MTProtoSender | SessionLease, options?: Api.ApiCallOptions): Promise<R["__response"]> {
         return userMethods.invoke(this, request, undefined, sender, options);
     }
 

@@ -67,7 +67,7 @@ export function makeSession(client: TelegramBaseClient, dc: DcState, options: Pa
         connectTimeout: client._timeout,
         securityChecks: client._securityChecks,
         authKeyCallback: (key, dcId) => client._authKeyCallback(key, dcId),
-        updateCallback: (_client, update) => void (update instanceof UpdateConnectionState || client.updateManager.receive(update)),
+        updateCallback: (_client, update) => void (update instanceof UpdateConnectionState || client._receiveUpdate(update)),
         onUnreadable: () => client._updateMissed(),
         ...options,
     });

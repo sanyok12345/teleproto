@@ -250,6 +250,8 @@ export async function _downloadContact(
 }
 
 const WEB_FILE_PART = 128 * 1024;
+const WEB_FILE_DC_ID = 4;
+const WEB_FILE_DC_ID_TEST = 2;
 
 type WebDocumentParams = Pick<DownloadFileParams, "progressCallback" | "signal">;
 
@@ -265,13 +267,13 @@ async function fetchWebDocument(url: string, target: DownloadTarget, args: WebDo
 }
 
 async function readWebDocument(client: TelegramClient, media: Api.WebDocument, target: DownloadTarget, args: WebDocumentParams): Promise<boolean> {
-    if (!client._config) await client.getDC(client.session.dcId);
-    const dcId = client._config?.webfileDcId ?? client.session.dcId;
+    const dcId = client._config?.webfileDcId || (client._testServers ? WEB_FILE_DC_ID_TEST : WEB_FILE_DC_ID);
+    const kind = transferKindFor(media.size);
     const location = new Api.InputWebFileLocation({ url: media.url, accessHash: media.accessHash });
     let offset = 0;
     for (;;) {
         const nextPart = () => new Api.upload.GetWebFile({ location, offset, limit: WEB_FILE_PART });
-        const { bytes, size } = await client._files.run("download", dcId, nextPart, args.signal);
+        const { bytes, size } = await client._files.run(kind, dcId, nextPart, args.signal);
         if (bytes.length) await target.write(offset, bytes);
         offset += bytes.length;
         await args.progressCallback?.(bigInt(offset), bigInt(size || media.size || offset));

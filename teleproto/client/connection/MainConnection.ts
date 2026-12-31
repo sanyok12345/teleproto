@@ -110,7 +110,7 @@ export class MainConnection {
             limits: dc.limits,
             onAttemptFailed: (error) => this.attemptFailed(error),
             onTemporaryKey: (key, wasRefused) => this.keyOpened(key, wasRefused),
-            updateCallback: (_client, update) => client.updateManager.receive(update),
+            updateCallback: (_client, update) => client._receiveUpdate(update),
             autoReconnectCallback: () => client._handleReconnect(),
             lifecycleCallback: (event) => client._handleConnectionLifecycle(event),
         });
@@ -152,6 +152,6 @@ export class MainConnection {
         const { client } = this;
         if (wasRefused) client.updates._resumeAuthorization();
         const request = new Api.auth.DropTempAuthKeys({ exceptAuthKeys: [keyId!] });
-        client.invoke(request).catch((error) => client._log.debug(`auth.dropTempAuthKeys failed: ${error}`));
+        client._ask(request).catch((error) => client._log.debug(`auth.dropTempAuthKeys failed: ${error}`));
     }
 }

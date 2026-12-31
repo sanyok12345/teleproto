@@ -315,6 +315,20 @@ test("a lost key that cannot be removed from the session does not stop the renew
     await client.destroy();
 });
 
+test("a session that waits for an answer is checked at once when the account comes online", async () => {
+    const telegram = new Telegram((request) => (request instanceof Api.upload.GetFile ? never() : undefined));
+    const client = await telegram.connected();
+    const loading = client._files.run("download", 2, filePart).catch(() => {});
+    await vi.advanceTimersByTimeAsync(500);
+    const server = telegram.at("dc2 media");
+    server.requests.length = 0;
+    client._onlineStatus.set(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(server.names()).toEqual(["PingDelayDisconnect"]);
+    await client.destroy();
+    await loading;
+});
+
 test("an idle session for files does not go on dialing through an outage", async () => {
     const telegram = new Telegram();
     const client = await telegram.connected();

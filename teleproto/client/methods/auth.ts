@@ -1,5 +1,6 @@
 import { Api } from "../../tl";
 import * as utils from "../../Utils";
+import type { RPCError } from "../../errors";
 import { computeCheck } from "../../Password";
 import { KeyDestruction } from "../../network/dc/authorization/KeyDestruction";
 import type { TelegramClient } from "../TelegramClient";
@@ -179,27 +180,23 @@ export interface ApiCredentials {
     apiHash: string;
 }
 
-const START_PAUSE_MS = 1_000;
-const MAX_START_PAUSE_MS = 16_000;
-
-type StartError = Error & { code?: number; seconds?: number };
+const START_PATIENCE_MS = 31_000;
 
 function hasPhoneNumber(authParams?: UserAuthParams | BotAuthParams): authParams is UserAuthParams {
     return !!authParams && "phoneNumber" in authParams;
 }
 
-function isTemporary({ code = 400, seconds }: StartError): boolean {
-    return seconds !== undefined || code < 400 || code >= 500;
-}
-
-async function whyNotSignedIn(client: TelegramClient, authParams?: UserAuthParams | BotAuthParams): Promise<StartError | undefined> {
-    for (let pauseMs = START_PAUSE_MS; ; pauseMs *= 2) {
+async function whyNotSignedIn(client: TelegramClient, authParams?: UserAuthParams | BotAuthParams): Promise<Error | undefined> {
+    const givesUpAt = performance.now() + START_PATIENCE_MS;
+    for (let pauseMs = 1_000; ; pauseMs *= 2) {
         try {
             await client.api.updates.getState();
             return undefined;
         } catch (error) {
-            const canWait = isTemporary(error as StartError) && hasPhoneNumber(authParams) && pauseMs <= MAX_START_PAUSE_MS;
-            if (!canWait) return error as StartError;
+            const { isTemporary, code = 0 } = error as RPCError;
+            const isPassing = isTemporary || code > 500;
+            const canWait = isPassing && hasPhoneNumber(authParams) && performance.now() + pauseMs <= givesUpAt;
+            if (!canWait) return error as Error;
         }
         await pause(client, pauseMs);
     }
@@ -256,6 +253,7 @@ async function forgetAccount(client: TelegramClient) {
     client._dcenters.clear();
     client._selfInputPeer = undefined;
     client._bot = client._premium = client._appConfig = undefined;
+    client._onlineStatus.set(false);
     client.updates._resumeAuthorization();
     await sender?.disconnect();
 }

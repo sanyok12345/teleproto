@@ -122,6 +122,18 @@ test("photos and link previews are read on after their file reference has expire
     }
 });
 
+test("files from the web come from the data center that Telegram names, or from its usual one", async () => {
+    const used = async (options: { testServers?: boolean }, webfileDcId?: number) => {
+        const client = new TelegramClient(new MemorySession(), 1, "hash", options);
+        if (webfileDcId) client._config = { webfileDcId } as Api.Config;
+        const webFile = new Api.upload.WebFile({ size: 1, mimeType: "a/b", fileType: new Api.storage.FileUnknown(), mtime: 1, bytes: Buffer.alloc(1) });
+        const run = vi.spyOn(client._files, "run").mockResolvedValue(webFile as never);
+        await client.downloadMedia(new Api.WebDocument({ url: "https://a.b/c", accessHash: bigInt(1), size: 1, mimeType: "a/b", attributes: [] }) as never);
+        return run.mock.calls[0].slice(0, 2);
+    };
+    expect([await used({}), await used({ testServers: true }), await used({}, 5)]).toEqual([["downloadSmall", 4], ["downloadSmall", 2], ["downloadSmall", 5]]);
+});
+
 test("a file from the web may be cancelled on its way", async () => {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
     client._config = { webfileDcId: 2 } as Api.Config;

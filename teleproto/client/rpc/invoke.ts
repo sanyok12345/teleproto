@@ -1,220 +1,41 @@
-import { Api } from "../../tl";
-import * as errors from "../../errors";
-import * as utils from "../../Utils";
-import { unionId } from "../../Helpers";
-import type { TelegramClient } from "../TelegramClient";
-import { RequestState } from "../../compat/network/RequestState";
 import type { MTProtoSender } from "../../compat/network/MTProtoSender";
-import { MTProtoSession } from "../../network/session/MTProtoSession";
-import { SessionReplacedError } from "../../network/session/SessionStopped";
-import type { SessionLease } from "../../network/dc/pool/SessionPool";
+import { RequestState } from "../../compat/network/RequestState";
+import type { SessionLease } from "../../compat/network/Network";
+import type { Api } from "../../tl";
+import * as utils from "../../Utils";
+import type { TelegramClient } from "../TelegramClient";
+import { acceptAnswer, rememberPeople } from "./acceptAnswer";
+import type { Call } from "./Call";
+import { chainsOf } from "./chainsOf";
+import { mayRepeat } from "./rules";
 import { RpcCallControl } from "./RpcCallControl";
-import { _resaveUploadedParts } from "../methods/uploads";
-import { pause } from "../pause";
-import { learnSelf, rememberSignedIn } from "../rememberSelf";
-import { reCaptchaChallenge } from "./reCaptchaChallenge";
-import { innerRequest, requestChannelId } from "../updates/state/channelIds";
+import { chooseTarget, isRunning, moveToWaitFor, NOT_CONNECTED } from "./targets";
 
-const RETRY_PAUSE_MS = 2000;
-const NOT_CONNECTED = "Cannot send requests while disconnected. Please connect first.";
-const UPDATES_ID = unionId("Updates");
-const AFFECTED_IDS = new Set(["messages.AffectedMessages", "messages.AffectedHistory", "messages.AffectedFoundMessages"].map(unionId));
-
-type RequestTarget = Pick<MTProtoSession, "addStateToQueue" | "cancelRequest"> & { readonly userDisconnected?: boolean };
-
-interface InvokeAttempt {
-    client: TelegramClient;
-    request: Api.AnyRequest;
-    state: RequestState;
-    dcId?: number;
-    target: RequestTarget;
-    hasOwnSender: boolean;
-    stops: number;
-    control: RpcCallControl;
-    options: Api.ApiCallOptions;
-    resavedPart?: number | "all";
+function send(call: Call): void {
+    const { control, state } = call;
+    const move = moveToWaitFor(call);
+    if (move) return void move.then(() => send(call), state.reject);
+    if (control.aborted) return;
+    try {
+        call.target = chooseTarget(call);
+        call.target.addStateToQueue(state);
+    } catch (error) {
+        state.reject(error);
+    }
 }
 
-type InvokeErrorPolicy = (e: any, ctx: InvokeAttempt) => Promise<boolean>;
-
-function goesToMain({ client, request }: InvokeAttempt, dcId: number | undefined): boolean {
-    if (dcId === undefined) return true;
-    const isRunning = !!client._sender && !client._sender.userDisconnected;
-    return dcId === client.session.dcId && isRunning && !innerRequest(request).className.startsWith("upload.");
-}
-
-async function useDc(ctx: InvokeAttempt, dcId: number | undefined): Promise<void> {
-    const { client, control } = ctx;
-    ctx.dcId = goesToMain(ctx, dcId) ? undefined : dcId;
-    if (!client._sender && !ctx.dcId) await control.wait(client._switching?.task);
-    const target = ctx.dcId ? client._network.getSession(ctx.dcId) : client._sender;
-    if (!target) throw new Error(NOT_CONNECTED);
-    ctx.target = target;
-}
-
-const replacedSession: InvokeErrorPolicy = async (e, ctx) => {
-    const isReplaced = e instanceof SessionReplacedError || (e instanceof errors.RPCError && !!e.isTemporary);
-    if (!isReplaced || ctx.hasOwnSender) return false;
-    await useDc(ctx, ctx.dcId);
-    return true;
-};
-
-const otherDc: InvokeErrorPolicy = async (e, ctx) => {
-    const isOtherUser = e instanceof errors.UserMigrateError && ctx.request instanceof Api.InvokeWithBusinessConnection;
-    if (!(e instanceof errors.StatsMigrateError || isOtherUser)) return false;
-    ctx.client._log.info(`${ctx.request.className} belongs to data center ${e.newDc}`);
-    await useDc(ctx, e.newDc);
-    return true;
-};
-
-const telegramInternalErrors: InvokeErrorPolicy = async (e, ctx) => {
-    if (
-        !(
-            e instanceof errors.ServerError ||
-            e.errorMessage === "RPC_CALL_FAIL" ||
-            e.errorMessage === "RPC_MCGET_FAIL"
-        )
-    ) {
-        return false;
-    }
-    ctx.client._log.warn(
-        `Telegram is having internal issues ${e.constructor.name}`
-    );
-    await pause(ctx.client, RETRY_PAUSE_MS, ctx.control.signal);
-    return true;
-};
-
-function isFloodWait(e: unknown): e is errors.FloodWaitError | errors.FloodTestPhoneWaitError {
-    return e instanceof errors.FloodWaitError || e instanceof errors.FloodTestPhoneWaitError;
-}
-
-const floodWait: InvokeErrorPolicy = async (e, ctx) => {
-    if (!isFloodWait(e)) return false;
-    if (e.seconds > (ctx.options.floodSleepThreshold ?? ctx.client.floodSleepThreshold)) {
-        throw e;
-    }
-    ctx.client._log.info(
-        `Sleeping for ${e.seconds}s on flood wait (Caused by ${ctx.request.className})`
-    );
-    await pause(ctx.client, e.seconds * 1000, ctx.control.signal);
-    return true;
-};
-
-const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
-    if (
-        !(
-            e instanceof errors.PhoneMigrateError ||
-            e instanceof errors.NetworkMigrateError ||
-            e instanceof errors.UserMigrateError
-        )
-    ) {
-        return false;
-    }
-    if (
-        e instanceof errors.UserMigrateError &&
-        (ctx.dcId !== undefined || ctx.hasOwnSender) &&
-        e.newDc === ctx.client.session.dcId
-    ) {
-        ctx.client._log.info(
-            `Request must run on the home DC ${e.newDc}; rerouting to the main sender`
-        );
-        await useDc(ctx, undefined);
-        return true;
-    }
-    ctx.client._log.info(`Migrating to data center ${e.newDc}`);
-    const shouldRaise =
-        e instanceof errors.PhoneMigrateError ||
-        e instanceof errors.NetworkMigrateError;
-    if (shouldRaise && (await ctx.control.wait(ctx.client.isUserAuthorized()))) {
-        throw e;
-    }
-    ctx.control.check();
-    if (ctx.stops !== ctx.client._stops) throw new Error(NOT_CONNECTED);
-    await ctx.control.wait(ctx.client._switchDC(e.newDc));
-    ctx.control.check();
-    await useDc(ctx, ctx.dcId);
-    return true;
-};
-
-function isMsgWait(e: unknown, { state }: InvokeAttempt): boolean {
-    return e instanceof errors.MsgWaitError || (e instanceof errors.MsgWaitTimeoutError && !!state.after);
-}
-
-const msgWait: InvokeErrorPolicy = async (e, ctx) => {
-    if (!isMsgWait(e, ctx)) return false;
-    await ctx.control.wait(ctx.state.isReady());
-    ctx.state.after = undefined;
-    return true;
-};
-
-const reCaptcha: InvokeErrorPolicy = async (e, ctx) => {
-    if (
-        !(
-            e.errorMessage &&
-            e.errorMessage.startsWith("RECAPTCHA_CHECK_") &&
-            ctx.client._reCaptchaCallback
-        )
-    ) {
-        return false;
-    }
-    const challenge = reCaptchaChallenge(e);
-    if (!challenge) {
-        throw e;
-    }
-    const token = await ctx.control.wait(ctx.client._reCaptchaCallback(...challenge));
-    ctx.control.check();
-    const newRequest = new Api.InvokeWithReCaptcha({
-        token: token,
-        query: ctx.request,
-    });
-    await ctx.control.wait(newRequest.resolve(ctx.client, utils));
-    ctx.control.check();
-    ctx.state.request = newRequest;
-    ctx.state.data = newRequest.getBytes();
-    return true;
-};
-
-const missingFileParts: InvokeErrorPolicy = async (e, ctx) => {
-    const all = e.errorMessage === "MD5_CHECKSUM_INVALID" || e.errorMessage === "FILE_PART_0_MISSING";
-    const part = all ? "all" : e instanceof errors.FilePartMissingError ? e.value : undefined;
-    if (part === undefined || part === ctx.resavedPart) return false;
-    ctx.resavedPart = part;
-    return ctx.control.wait(_resaveUploadedParts(ctx.client, ctx.request, part));
-};
-
-const INVOKE_ERROR_POLICIES: InvokeErrorPolicy[] = [
-    replacedSession,
-    otherDc,
-    msgWait,
-    telegramInternalErrors,
-    floodWait,
-    dcMigration,
-    reCaptcha,
-    missingFileParts,
-];
-
-async function recover(e: unknown, ctx: InvokeAttempt): Promise<boolean> {
-    for (const policy of INVOKE_ERROR_POLICIES) {
-        if (await policy(e, ctx)) return true;
-    }
-    return false;
-}
-
-function handToClient({ client, request }: InvokeAttempt, result: unknown, authorizationError?: Error): void {
-    const isWrapped = result instanceof Api.auth.LoginTokenSuccess || result instanceof Api.auth.SentCodeSuccess;
-    const signedIn = isWrapped ? result.authorization : result;
-    if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) rememberSignedIn(client, signedIn.user);
-    learnSelf(client, result);
-    const isStillBlocked = authorizationError !== undefined && authorizationError === client.updates.authorizationError;
-    if (signedIn instanceof Api.auth.Authorization || (result instanceof Api.updates.State && isStillBlocked)) {
-        client.updates._resumeAuthorization();
-    }
-    const kind = (result as { SUBCLASS_OF_ID?: number } | undefined)?.SUBCLASS_OF_ID ?? 0;
-    if (kind === UPDATES_ID) {
-        client.updateManager.onUpdates(result as Api.TypeUpdates, true, request);
-    } else if (AFFECTED_IDS.has(kind)) {
-        const { pts, ptsCount } = result as { pts: number; ptsCount: number };
-        if (ptsCount > 0) client.updateManager.applyAffected(pts, ptsCount, requestChannelId(request));
+async function answerTo(call: Call): Promise<unknown> {
+    const { control, state, turn } = call;
+    for (;;) {
+        control.check();
+        turn.whenTaken(() => send(call));
+        try {
+            return await control.wait(state.promise);
+        } catch (error) {
+            control.check();
+            if (!(await mayRepeat(error, call))) throw error;
+        }
+        state.resetPromise();
     }
 }
 
@@ -241,59 +62,35 @@ export async function invoke<R extends Api.AnyRequest>(
     otherSender?: MTProtoSender | SessionLease,
     options: Api.ApiCallOptions = {}
 ): Promise<R["__response"]> {
-    if (request.classType !== "request") {
-        throw new Error("You can only invoke MTProtoRequests");
-    }
+    if (request.classType !== "request") throw new Error("You can only invoke MTProtoRequests");
     const control = new RpcCallControl(options);
-    const authorizationError = client.updates.authorizationError;
-    const ctx: InvokeAttempt = {
-        client, request, state: undefined!, target: undefined!, hasOwnSender: otherSender !== undefined, stops: client._stops, control, options,
-    };
+    const { _stops: stops, _sender: main, updates: { authorizationError } } = client;
+    const ownTarget = otherSender && ("sender" in otherSender ? otherSender.sender : otherSender);
+    let call: Call | undefined;
     try {
         control.check();
-        if (otherSender !== undefined) ctx.target = otherSender instanceof MTProtoSession ? otherSender : otherSender.sender;
-        else await useDc(ctx, dcId);
-        control.check();
-        if (ctx.target.userDisconnected) throw new Error(NOT_CONNECTED);
+        const canSend = ownTarget ? !ownTarget.userDisconnected : !!dcId || isRunning(client);
+        if (!canSend) throw new Error(NOT_CONNECTED);
         client._needConnection();
         await control.wait(client._connectedDeferred.promise);
         control.check();
         await control.wait(request.resolve(client, utils));
         control.check();
         client._lastRequest = Date.now();
+        const repeats = client._repeatPolicy.ofRequest(options, client._bot);
         const state = new RequestState(request);
-        ctx.state = state;
-        const attempts = options.maxRetryCount === undefined ? client._requestRetries : options.maxRetryCount + 1;
-        let attempt: number = 0;
-        for (attempt = 0; attempt < attempts; attempt++) {
-            control.check();
-            ctx.target.addStateToQueue(state);
-
-            try {
-                const result = await control.wait(state.promise);
-                state.finished.resolve();
-                try {
-                    await client.session.processEntities(result);
-                } catch (err) {
-                    client._log.warn(`session.processEntities failed: ${err}`);
-                }
-                client._entityCache.add(result);
-                if (!ctx.dcId && !ctx.hasOwnSender) handToClient(ctx, result, authorizationError);
-                return result;
-            } catch (e) {
-                control.check();
-                if (isFloodWait(e) && client.updateManager.handleChannelFloodWait(request, e.seconds)) throw e;
-                if (isMsgWait(e, ctx) && state.after) attempt--;
-                if (attempt + 1 >= attempts || !(await recover(e, ctx))) throw e;
-            }
-            state.resetPromise();
-        }
-        throw new Error(`Request was unsuccessful ${attempt} time(s)`);
+        const turn = client._sendOrder.join(state, chainsOf(client, request));
+        call = { client, request, options, control, repeats, state, turn, stops, main, dcId: dcId || client._businessDcs.of(request), ownTarget };
+        const answer = await answerTo(call);
+        turn.leave();
+        const isForClient = !otherSender && call.target === call.main;
+        await rememberPeople(client, answer);
+        if (isForClient) acceptAnswer(client, request, answer, authorizationError);
+        return answer;
     } finally {
-        if (ctx.state) {
-            if (control.aborted) ctx.target.cancelRequest(ctx.state, control.signal.reason);
-            ctx.state.finished.resolve();
-        }
+        if (control.aborted) call?.target?.cancelRequest(call.state, control.signal.reason);
+        call?.turn.leave();
+        call?.state.finished.resolve();
         control.dispose();
     }
 }

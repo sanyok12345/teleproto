@@ -3,6 +3,7 @@ import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
 import { CustomFile } from "../../teleproto/client/methods/uploads";
 import { RPCMessageToError } from "../../teleproto/errors";
+import type { MTProtoSender, RequestState } from "../../teleproto/network";
 import { MemorySession } from "../../teleproto/sessions";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -14,7 +15,15 @@ const refusal = new Api.RpcError({ errorCode: 400, errorMessage: "MEDIA_INVALID"
 const chat = new Api.InputPeerUser({ userId: bigInt(9), accessHash: bigInt(1) });
 const file = (name: string) => new CustomFile(name, 1000, "", Buffer.alloc(1000));
 
-function sending(failing?: string, error = refusal, times = Infinity) {
+function sentAlbum({ multiMedia }: Api.messages.SendMultiMedia): Api.Updates {
+    const updates = multiMedia.flatMap(({ randomId }, index) => {
+        const message = new Api.Message({ id: index + 1, peerId: new Api.PeerUser({ userId: bigInt(9) }), date: 1, message: "", out: true });
+        return [new Api.UpdateMessageID({ id: index + 1, randomId: randomId! }), new Api.UpdateNewMessage({ message, pts: 0, ptsCount: 0 })];
+    });
+    return new Api.Updates({ updates, users: [], chats: [], date: 1, seq: 0 });
+}
+
+function sending(failing?: string) {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
     client._selfInputPeer = chat;
     const seen: any[] = [];
@@ -22,18 +31,11 @@ function sending(failing?: string, error = refusal, times = Infinity) {
         seen.push(build());
         return true as never;
     });
-    const sent = (request: Api.messages.SendMultiMedia) => {
-        const updates = request.multiMedia.flatMap(({ randomId }, index) => {
-            const message = new Api.Message({ id: index + 1, peerId: new Api.PeerUser({ userId: bigInt(9) }), date: 1, message: "", out: true });
-            return [new Api.UpdateMessageID({ id: index + 1, randomId: randomId! }), new Api.UpdateNewMessage({ message, pts: 0, ptsCount: 0 })];
-        });
-        return new Api.Updates({ updates, users: [], chats: [], date: 1, seq: 0 });
-    };
     vi.spyOn(client, "invoke").mockImplementation(async (request: any) => {
         seen.push(request);
         await new Promise((resolve) => setTimeout(resolve, 100));
-        if (request.media?.file?.name === failing && failing && times-- > 0) throw RPCMessageToError(error, request);
-        return (request instanceof Api.messages.UploadMedia ? new Api.MessageMediaDocument({ document }) : sent(request)) as never;
+        if (request.media?.file?.name === failing && failing) throw RPCMessageToError(refusal, request);
+        return (request instanceof Api.messages.UploadMedia ? new Api.MessageMediaDocument({ document }) : sentAlbum(request)) as never;
     });
     const names = () => seen.map(({ className }) => className).filter((name) => name !== "help.GetAppConfig");
     const media = () => seen.filter((request) => request instanceof Api.messages.UploadMedia).map(({ media }) => media);
@@ -70,14 +72,23 @@ test("an album ends with the first file that is refused", async () => {
 });
 
 test("a timeout of Telegram does not end an album", async () => {
+    const { client } = sending();
+    vi.mocked(client.invoke).mockRestore();
     const timeout = new Api.RpcError({ errorCode: -503, errorMessage: "Timeout" });
-    const outcome = async (times: number) => {
-        const { client, names } = sending("2.bin", timeout, times);
-        const album = client.sendFile(chat, { file: [file("1.bin"), file("2.bin")] }).then(() => "sent", (error) => error.errorMessage);
-        await vi.advanceTimersByTimeAsync(20_000);
-        return [await album, names().filter((name) => name === "messages.UploadMedia").length, names().filter((name) => name === "upload.SaveFilePart").length];
+    const asked: string[] = [];
+    const addStateToQueue = ({ request, resolve, reject }: RequestState) => {
+        const { className } = request as Api.AnyRequest;
+        asked.push(className);
+        if (className !== "messages.UploadMedia") return resolve(sentAlbum(request as Api.messages.SendMultiMedia));
+        if (asked.length === 2) reject(RPCMessageToError(timeout, request as Api.AnyRequest));
+        else resolve(new Api.MessageMediaDocument({ document }));
     };
-    expect([await outcome(1), await outcome(4), await outcome(5)]).toEqual([["sent", 3, 2], ["sent", 6, 2], ["Timeout", 6, 2]]);
+    client._sender = { addStateToQueue, cancelRequest() {} } as unknown as MTProtoSender;
+    client._connectedDeferred.resolve();
+    const album = client.sendFile(chat, { file: [file("1.bin"), file("2.bin")] });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await album).toHaveLength(2);
+    expect(asked).toEqual([...Array(3).fill("messages.UploadMedia"), "messages.SendMultiMedia"]);
 });
 
 test("a thumbnail may be given as a file of one's own", async () => {

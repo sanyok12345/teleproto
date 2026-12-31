@@ -10,6 +10,7 @@ import type { UploadedFile } from "./uploadRegistry";
 import { Buffer } from "../../platform";
 
 export const BIG_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_REFUSALS_OF_PART = 3;
 
 type UploadIdentity = Pick<UploadedFile, "fileId" | "partCount" | "isBig">;
 
@@ -36,6 +37,7 @@ export class FileUploader implements ResourceConsumer {
     readonly isBig: boolean;
     private readonly manager: ResourceManager;
     private readonly done = new Deferred<void>();
+    private readonly refusals = new Map<number, number>();
     private inflight = 0;
     private finished = false;
 
@@ -90,7 +92,7 @@ export class FileUploader implements ResourceConsumer {
             const request = () => savePartRequest({ fileId, partCount, isBig }, part.id, bytes);
             const ok = await this.transfers.run("upload", dcId, request, signal);
             if (this.finished) return;
-            if (ok !== true) throw new Error(`Telegram refused upload part ${part.id}`);
+            if (ok !== true) return this.refused(part);
             this.parts.onPartOk(part, bytes.length);
             this.opts.onPart?.();
         } catch (error) {
@@ -102,6 +104,13 @@ export class FileUploader implements ResourceConsumer {
             this.manager.update();
             this.loop();
         }
+    }
+
+    private refused(part: Part) {
+        const count = (this.refusals.get(part.id) ?? 0) + 1;
+        if (count > MAX_REFUSALS_OF_PART) throw new Error(`Telegram refused upload part ${part.id}`);
+        this.refusals.set(part.id, count);
+        this.parts.onPartFailed(part);
     }
 
     private finish() {

@@ -1,6 +1,7 @@
 import { Api } from "../tl";
 
-import { RPCError } from "./RPCBaseErrors";
+import { isTemporary } from "./isTemporary";
+import { RPCError, ServerError } from "./RPCBaseErrors";
 import { rpcErrorsDict, rpcErrorsRe, baseErrors } from "./RPCErrorList";
 
 function knownError(message: string, request: Api.AnyRequest): RPCError | undefined {
@@ -23,6 +24,7 @@ export function RPCMessageToError(rpcError: Api.RpcError, request: Api.AnyReques
     const Base = baseErrors.get(Math.abs(rpcError.errorCode)) ?? RPCError;
     const error = knownError(message, request) ?? new Base(message, request, rpcError.errorCode);
     error.errorMessage = message;
+    if (isTemporary(rpcError) || error instanceof ServerError) error.isTemporary = true;
     return error;
 }
 

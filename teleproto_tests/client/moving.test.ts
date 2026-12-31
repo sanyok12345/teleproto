@@ -47,6 +47,21 @@ test("a request that moves with the account goes out once at its new data center
     await client.destroy();
 });
 
+test("a move does not ask for the settings again, but takes a waiting question along", async () => {
+    let isSilent = false;
+    const telegram = new Telegram((request) => (request instanceof Api.help.GetConfig && isSilent ? never() : undefined));
+    const client = await telegram.connected();
+    await after(100, client._switchDC(4));
+    expect([telegram.askedSince(/Config/), telegram.dialed]).toEqual([[], ["dc2", "dc4"]]);
+    isSilent = true;
+    const reloading = client._reloadConfig();
+    await vi.advanceTimersByTimeAsync(100);
+    isSilent = false;
+    await after(2000, Promise.all([client._switchDC(2), reloading]));
+    expect(telegram.askedSince(/Config/)).toEqual(["help.GetConfig at dc4", "help.GetConfig at dc2"]);
+    await client.destroy();
+});
+
 test("sessions for files stay open while the account moves", async () => {
     let send!: () => void;
     const telegram = new Telegram((request) => (request instanceof Api.upload.GetFile ? new Promise((resolve) => (send = () => resolve(fileBytes()))) : undefined));
@@ -117,5 +132,16 @@ test("a client stopped just before a move does not connect again", async () => {
     await client.disconnect();
     expect(await after(1000, asked)).toContain("while disconnected");
     expect([telegram.dialed, client.session.dcId]).toEqual([["dc2"], 2]);
+    await client.destroy();
+});
+
+test("a move that cannot be saved is made all the same", async () => {
+    const client = await new Telegram().connected();
+    const warn = vi.spyOn(client._log, "warn").mockImplementation(() => {});
+    vi.spyOn(client.session, "save").mockImplementationOnce((async () => {
+        throw new Error("EROFS");
+    }) as never);
+    expect(await after(100, client._switchDC(4))).toBe(true);
+    expect([client.session.dcId, warn.mock.calls.flat()]).toEqual([4, ["Failed to save the move to dc 4: Error: EROFS"]]);
     await client.destroy();
 });

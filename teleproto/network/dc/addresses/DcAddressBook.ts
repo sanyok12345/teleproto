@@ -33,6 +33,12 @@ export interface PickedAddress {
     needsCheck: boolean;
 }
 
+export interface Wish {
+    first?: DcAddress;
+    isOwn?: boolean;
+    isLast?: boolean;
+}
+
 type Endpoint = Pick<DcAddress, "ipAddress" | "port">;
 
 const isIpv6 = ({ ipAddress }: Endpoint) => ipAddress.includes(":");
@@ -41,6 +47,10 @@ const isIpv4 = (address: Endpoint) => !isIpv6(address);
 function keyOf({ ipAddress, port }: Endpoint): string {
     const [address] = ipAddress.split("%");
     return `${net.isIP(address) === 6 ? new URL(`http://[${address}]`).hostname : ipAddress}:${port}`;
+}
+
+function isSame(one: Endpoint, other: Endpoint): boolean {
+    return keyOf(one) === keyOf(other);
 }
 
 function prefer<T>(items: T[], passes: (item: T) => unknown): T[] {
@@ -73,12 +83,14 @@ export class DcAddressBook {
         return this.options.some((option) => option.id === dcId && option.cdn);
     }
 
-    pick(dcId: number, media = false, saved?: DcAddress, isLast = false): PickedAddress {
+    pick(dcId: number, media = false, { first, isOwn, isLast }: Wish = {}): PickedAddress {
         const addresses = this.candidates(dcId, media);
-        const isListed = this.hasConfig && addresses.some((address) => saved && keyOf(address) === keyOf(saved));
-        if (saved?.id === dcId && !isListed) addresses.unshift(saved);
-        const main = isLast ? saved ?? this.seed(dcId) : undefined;
-        const address = (main && addresses.find((address) => keyOf(address) === keyOf(main))) ?? this.best(dcId, addresses);
+        const wished = first?.id === dcId ? first : undefined;
+        const isKnown = !!wished && addresses.some((address) => isSame(address, wished));
+        if (wished && !(isKnown && this.hasConfig)) addresses.unshift(wished);
+        const comesFirst = !!wished && (isOwn || !isKnown) && this.healthOf(wished).mayComeFirst;
+        const main = isLast || comesFirst ? wished ?? this.seed(dcId) : undefined;
+        const address = (main && addresses.find((address) => isSame(address, main))) ?? this.best(dcId, addresses);
         const health = this.healthOf(address);
         return { address, health, needsCheck: !health.isGood || addresses.some((address) => this.healthOf(address).failedRecently) };
     }
@@ -88,7 +100,7 @@ export class DcAddressBook {
     }
 
     needsSecret(address: Endpoint): boolean {
-        return this.options.some((option) => !!option.secret?.length && keyOf(option) === keyOf(address));
+        return this.options.some((option) => !!option.secret?.length && isSame(option, address));
     }
 
     seed(dcId: number, ipv6 = this.env.ipv6()): DcAddress | undefined {
@@ -124,7 +136,13 @@ export class DcAddressBook {
         const usable = this.env.ipv6()
             ? this.whileReachable(isIpv6, this.forRoute(known, false))
             : this.whileReachable(isIpv4, this.forRoute(known, this.env.proxied));
-        return prefer(usable, ({ mediaOnly }) => mediaOnly);
+        return this.preferFileServers(usable);
+    }
+
+    private preferFileServers(usable: DcAddress[]): DcAddress[] {
+        const fileServers = usable.filter(({ mediaOnly }) => mediaOnly);
+        const isAnyReachable = fileServers.some((address) => this.healthOf(address).mayComeFirst);
+        return isAnyReachable ? fileServers : usable;
     }
 
     private forRoute(known: DcAddress[], proxied: boolean): DcAddress[] {

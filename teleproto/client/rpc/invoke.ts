@@ -11,7 +11,7 @@ import type { SessionLease } from "../../network/dc/pool/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
 import { pause } from "../pause";
-import { rememberSignedIn } from "../rememberSelf";
+import { learnSelf, rememberSignedIn } from "../rememberSelf";
 import { reCaptchaChallenge } from "./reCaptchaChallenge";
 import { innerRequest, requestChannelId } from "../updates/state/channelIds";
 
@@ -204,6 +204,7 @@ function handToClient({ client, request }: InvokeAttempt, result: unknown, autho
     const isWrapped = result instanceof Api.auth.LoginTokenSuccess || result instanceof Api.auth.SentCodeSuccess;
     const signedIn = isWrapped ? result.authorization : result;
     if (signedIn instanceof Api.auth.Authorization && signedIn.user instanceof Api.User) rememberSignedIn(client, signedIn.user);
+    learnSelf(client, result);
     const isStillBlocked = authorizationError !== undefined && authorizationError === client.updates.authorizationError;
     if (signedIn instanceof Api.auth.Authorization || (result instanceof Api.updates.State && isStillBlocked)) {
         client.updates._resumeAuthorization();

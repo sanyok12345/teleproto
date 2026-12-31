@@ -83,6 +83,23 @@ test("an account moves to another data center even if the session cannot be save
     const { client, logs } = await connected(session);
     failures = 1;
     await timeOf(client._switchDC(4), 2000);
-    expect([session.dcId, client.connected, logs]).toEqual([4, true, ["warn: Failed to save the session: Error: the database is down"]]);
+    expect([session.dcId, client.connected, logs]).toEqual([4, true, ["warn: Failed to save the move to dc 4: Error: the database is down"]]);
+    await client.destroy();
+});
+
+test("a session is saved before it is asked for the state of the updates", async () => {
+    const calls: string[] = [];
+    class WatchedSession extends BaseSession {
+        save() {
+            calls.push("save");
+        }
+
+        getUpdateState() {
+            calls.push("updates");
+            return super.getUpdateState();
+        }
+    }
+    const { client } = await connected(new WatchedSession());
+    expect(calls.slice(0, 2)).toEqual(["save", "updates"]);
     await client.destroy();
 });

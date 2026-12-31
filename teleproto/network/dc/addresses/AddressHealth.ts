@@ -7,16 +7,21 @@ export class AddressHealth {
     private verdict: Exclude<State, "checking"> = "good";
     private isChecking = false;
     private failedAt = -Infinity;
+    private hasWorked = false;
+    private wasReached = false;
 
     worked() {
         this.verdict = "good";
         this.isChecking = false;
+        this.hasWorked = true;
     }
 
-    failed() {
+    failed(hasAnswered = false) {
         this.verdict = "failed";
         this.isChecking = false;
         this.failedAt = performance.now();
+        this.wasReached = hasAnswered || this.hasWorked;
+        this.hasWorked = false;
     }
 
     checking() {
@@ -37,6 +42,10 @@ export class AddressHealth {
 
     get failedRecently() {
         return performance.now() - this.failedAt < RECENTLY_MS;
+    }
+
+    get mayComeFirst() {
+        return this.wasReached || !this.failedRecently;
     }
 
     isBetterThan(other: AddressHealth): boolean {

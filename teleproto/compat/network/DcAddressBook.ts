@@ -23,7 +23,7 @@ export class DcAddressBook extends AddressBook {
     }
 
     next(dcId: number, current: string): DcAddress {
-        this.pick(dcId, false, { id: dcId, ipAddress: current, port: DC_PORT }, true).health.failed();
+        this.pick(dcId, false, { first: { id: dcId, ipAddress: current, port: DC_PORT }, isLast: true }).health.failed();
         return this.resolve(dcId);
     }
 

@@ -23,6 +23,10 @@ export class AccountDifference {
         await this.task;
     }
 
+    async whenIdle(): Promise<void> {
+        await this.task;
+    }
+
     fetchLater(): void {
         const { box } = this.host;
         if (box.isDifferencePlanned) return;

@@ -37,6 +37,8 @@ test("new settings are read however the server announces them", async () => {
     fake.client._reloadConfig = reload;
     fake.manager.receive(short(new Api.UpdateConfig()));
     fake.manager.receive(short(new Api.UpdateDcOptions({ dcOptions: [] })));
+    assert.equal(reload.mock.calls.length, 1);
+    fake.manager.receive(short(new Api.UpdateDcOptions({ dcOptions: [new Api.DcOption({ id: 2, ipAddress: "10.0.0.2", port: 443 })] })));
     fake.manager.receive(new Api.Updates({ updates: [new Api.UpdateConfig()], users: [], chats: [], date: 1, seq: 0 }));
     assert.equal(reload.mock.calls.length, 3);
 });

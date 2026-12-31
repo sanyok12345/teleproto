@@ -43,10 +43,10 @@ export { NetSocket } from "./transport/socket/NetSocket";
 export { WebSocketSocket } from "./transport/socket/WebSocketSocket";
 export type { SocketInterface, SocketFactory, PacketReader } from "./transport/socket/types";
 
-export { SessionSlot, SessionSlot as SenderSlot, SlotRemovedError } from "./dc/pool/SessionSlot";
-export type { SenderSlotState, SenderSlotDeathReason, SenderSlotOptions } from "./dc/pool/SessionSlot";
-export { SessionPool, SessionPool as Network } from "./dc/pool/SessionPool";
-export type { NetworkOptions, SessionLease } from "./dc/pool/SessionPool";
+export { SessionSlot, SenderSlot, SlotRemovedError } from "../compat/network/SenderSlot";
+export type { SenderSlotState, SenderSlotDeathReason, SenderSlotOptions } from "../compat/network/SenderSlot";
+export { SessionPool, Network } from "../compat/network/Network";
+export type { NetworkOptions, SessionLease } from "../compat/network/Network";
 export { ConnectThrottle } from "../compat/network/ConnectThrottle";
 export { DcState, DcState as Dcenter, DcStateRegistry, DcStateRegistry as DcenterRegistry } from "../compat/network/Dcenter";
 export { DcAddressBook } from "../compat/network/DcAddressBook";

@@ -290,6 +290,7 @@ test("another account does not go on from the state of the one before", async ()
     const authorization = (id: number) => new Api.auth.Authorization({ user: new Api.User({ id: bigInt(id), accessHash: bigInt(1), self: true }) });
     for (const [next, isKept] of [[5, true], [6, false]] as const) {
         const { client, send } = answering(authorization(5), authorization(next));
+        vi.spyOn(client, "_reloadConfig").mockResolvedValue();
         await invoke(client, new Api.auth.ImportLoginToken({ token: Buffer.alloc(1) }));
         const reset = vi.spyOn(client.updateManager, "reset");
         client._entityCache.add([new Api.User({ id: bigInt(9), accessHash: bigInt(1) })]);

@@ -76,7 +76,6 @@ export class FileTransfers {
     private readonly operations = new Map<string, OperationQueue>();
     private readonly answeredAt = new Map<string, number>();
     private speedLimitLogged = false;
-    private configRefresh?: Promise<void>;
     private cdnPausedUntil = 0;
 
     constructor(
@@ -111,15 +110,10 @@ export class FileTransfers {
         return typeof value === "number" && value > 0 ? value : fallback;
     }
 
-    private refreshConfig(): Promise<void> {
-        this.configRefresh ??= this.client._reloadConfig().finally(() => (this.configRefresh = undefined));
-        return this.configRefresh;
-    }
-
     async cdnReachable(dcId: number): Promise<boolean> {
-        if (this.client._addresses.isCdn(dcId)) return true;
-        await this.refreshConfig();
-        return this.client._addresses.isCdn(dcId);
+        const { _addresses, _settings } = this.client;
+        if (!_addresses.isCdn(dcId)) await _settings.refresh();
+        return _addresses.isCdn(dcId);
     }
 
     maxUploadParts(): Promise<number> {
@@ -134,7 +128,6 @@ export class FileTransfers {
     }
 
     async takeDownloadPlace(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<DownloadPlace> {
-        void this.client._getAppConfig();
         const large = size !== undefined && size > SMALL_QUEUE_FILE_SIZE;
         const limit = large
             ? this.knownAppNumber("large_queue_max_active_operations_count", DEFAULT_LARGE_QUEUE)
@@ -222,7 +215,7 @@ export class FileTransfers {
                 const error = reason as Error & TransferError;
                 const seconds = retries.pauseAfter(error, this.answeredAt.get(queue));
                 if (seconds === undefined) throw error;
-                if (isWrongAddress(error)) await this.leaveAddress(slot);
+                if (isWrongAddress(error)) await this.leaveAddress(dcId);
                 if (!seconds) continue;
                 if (isSpeedLimit(error)) this.reportSpeedLimit(kind, seconds);
                 else _log.debug(`${kind} part on dc ${dcId} retries in ${seconds}s: ${error.message}`);
@@ -237,10 +230,9 @@ export class FileTransfers {
         this.client._log.info(`Telegram limits ${kind} speed for accounts without Premium, waiting ${seconds}s between parts`);
     }
 
-    private async leaveAddress(slot: SessionSlot) {
-        this.client._log.info(`The address of dc ${slot.dcId} serves no files any more, asking for the current one`);
-        await this.refreshConfig();
-        await slot.markDead("disconnected");
+    private async leaveAddress(dcId: number) {
+        this.client._log.info(`The address of dc ${dcId} serves no files any more, asking for the current one`);
+        await this.client._renewSessions();
     }
 
     reset() {

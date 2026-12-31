@@ -1,7 +1,9 @@
 import { Api } from "../../tl";
 import * as utils from "../../Utils";
 import { computeCheck } from "../../Password";
+import { KeyDestruction } from "../../network/dc/authorization/KeyDestruction";
 import type { TelegramClient } from "../TelegramClient";
+import { savedAddress } from "../connection/savedSession";
 import { beforeRetry } from "../beforeRetry";
 import { pause } from "../pause";
 import { rememberSelf } from "../rememberSelf";
@@ -208,9 +210,7 @@ export async function start(
     client: TelegramClient,
     authParams?: UserAuthParams | BotAuthParams
 ) {
-    if (!client.connected || !client._connectedDeferred.isResolved) {
-        await client.connect();
-    }
+    if (!client.connected || !client._mainConnection.isStarted) await client.connect();
     const reason = await whyNotSignedIn(client, authParams);
     if (!reason) return;
     const isStopped = client._destroyed || client._sender?.userDisconnected;
@@ -238,16 +238,26 @@ export async function logOut(client: TelegramClient): Promise<boolean> {
         client._log.warn("auth.LogOut failed: " + (e as Error).message);
         success = false;
     }
+    const keys = new KeyDestruction(client, savedAddress(client));
     await client.disconnect();
     await client.session.delete();
+    await forgetAccount(client);
+    if (client._destroyed) return success;
+    const stopWatching = client.onDestroy(() => keys.stop());
+    await keys.run().finally(stopWatching);
+    return success;
+}
+
+async function forgetAccount(client: TelegramClient) {
+    const sender = client._sender;
+    client._sender = undefined;
     client.updateManager.reset();
     client._entityCache.clear();
     client._dcenters.clear();
-    client._sender = undefined;
     client._selfInputPeer = undefined;
-    client._bot = undefined;
+    client._bot = client._premium = client._appConfig = undefined;
     client.updates._resumeAuthorization();
-    return success;
+    await sender?.disconnect();
 }
 
 /** @hidden */

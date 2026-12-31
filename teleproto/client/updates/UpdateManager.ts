@@ -1,6 +1,7 @@
 import { UpdateConnectionState } from "../../network";
 import type { EntityMap } from "../../peers/entityMap";
 import { Api } from "../../tl";
+import { learnSelf } from "../rememberSelf";
 import type { UpdateState } from "./state/MessageBox";
 import { isSequenced, updatesOf } from "./state/updateKinds";
 import { UpdateSync } from "./UpdateSync";
@@ -15,7 +16,7 @@ export interface DispatchPayload {
 }
 
 function changesConfig(update: Api.TypeUpdate): boolean {
-    return update instanceof Api.UpdateConfig || update instanceof Api.UpdateDcOptions;
+    return update instanceof Api.UpdateConfig || (update instanceof Api.UpdateDcOptions && update.dcOptions.length > 0);
 }
 
 export class UpdateManager extends UpdateSync {
@@ -69,6 +70,7 @@ export class UpdateManager extends UpdateSync {
             if (updatesOf(update).some((item) => item instanceof Api.UpdatePtsChanged)) this.forgetState();
             if (request === undefined) {
                 this.client._entityCache.add(update as never);
+                learnSelf(this.client, update);
                 void this.saveEntities(update);
             }
             this.deliver(this.box.process(update, { noDispatch, request }));

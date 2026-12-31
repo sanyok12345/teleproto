@@ -4,6 +4,7 @@ import { AttemptLimits } from "../../session/connecting/AttemptLimits";
 import type { MTProtoSession } from "../../session/MTProtoSession";
 import type { Rest, SessionPurpose } from "../../session/SessionOptions";
 import { SessionReplacedError, type ConnectionBreakReason } from "../../session/SessionStopped";
+import type { DcAddress } from "../addresses/builtInAddresses";
 import { AuthorizationTransfer } from "../authorization/AuthorizationTransfer";
 import { CdnKeys } from "../authorization/CdnKeys";
 import { bareDcId, isDownloadDcId, isDownloadSmallDcId, isMediaDcId, type ShiftedDcId } from "../dcId";
@@ -25,16 +26,16 @@ function needsStart({ lifecycle }: MTProtoSession): boolean {
     return lifecycle === "disconnected" || lifecycle === "dead";
 }
 
-export class SessionPool {
+export class SessionPool<S extends MTProtoSession = MTProtoSession> {
     readonly logins: AuthorizationTransfer;
     readonly cdnKeys: CdnKeys;
-    private readonly slots = new Map<ShiftedDcId, SessionSlot>();
+    private readonly slots = new Map<ShiftedDcId, SessionSlot<S>>();
     private readonly limits = new Map<ShiftedDcId, AttemptLimits>();
     private readonly startedAt = new Map<ShiftedDcId, number>();
     private isClosed = false;
 
     constructor(
-        private readonly client: PoolClient,
+        private readonly client: PoolClient<S>,
         private readonly options: NetworkOptions
     ) {
         this.logins = new AuthorizationTransfer(client, (dcId) => (request) => this.askWithoutLogin(dcId, request));
@@ -45,14 +46,14 @@ export class SessionPool {
         return this.client._dcenters.get(dcId);
     }
 
-    getSession(id: ShiftedDcId): SessionSlot {
+    getSession(id: ShiftedDcId): SessionSlot<S> {
         if (this.isClosed) throw new Error("Network is closed");
         let slot = this.slots.get(id);
         if (!slot || slot.state === "dead") this.slots.set(id, (slot = this.createSlot(id)));
         return slot;
     }
 
-    async lease(id: ShiftedDcId): Promise<SessionLease> {
+    async lease(id: ShiftedDcId): Promise<SessionLease<S>> {
         const slot = this.getSession(id);
         const lease = slot.lease();
         try {
@@ -110,12 +111,14 @@ export class SessionPool {
         await Promise.all(slots.map((slot) => slot?.markDead(reason, error)));
     }
 
-    private createSlot(id: ShiftedDcId): SessionSlot {
+    private createSlot(id: ShiftedDcId): SessionSlot<S> {
         const { client } = this;
         const dc = this.dcenter(bareDcId(id));
         const { dcId } = dc;
         const purpose = this.purposeOf(id);
         const isForFiles = purpose === "download" || purpose === "upload";
+        const isMedia = purpose === "download";
+        let ownAddress: DcAddress | undefined;
         const session = client._makeSession(dc, {
             purpose,
             limits: this.limitsAt(id),
@@ -124,12 +127,12 @@ export class SessionPool {
             onConnectionBreak: (_dcId, reason) => this.sessionEnded(dc, reason),
         });
         const prepare = async () => {
-            if (needsStart(session)) await client.getDC(dcId, false);
             if (purpose === "content") this.cdnKeys.prepare(dc);
+            else if (needsStart(session)) ownAddress = await client._ownAddress(dcId, isMedia);
             await this.logins.ensure(dc);
             if (needsStart(session)) await this.pauseBeforeStart(id);
         };
-        return new SessionSlot({ dcId, session, route: client._route(dcId, purpose === "download"), prepare });
+        return new SessionSlot({ dcId, session, route: client._route(dcId, { isMedia, wanted: () => ownAddress }), prepare });
     }
 
     private purposeOf(id: ShiftedDcId): SessionPurpose {

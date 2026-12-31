@@ -2,7 +2,7 @@ import type { Connection } from "../../connection/Connection";
 
 export interface Health {
     worked(): void;
-    failed(): void;
+    failed(hasAnswered?: boolean): void;
     checking(): void;
     checked(): void;
 }

@@ -1,76 +1,44 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
-import { MTProtoSender } from "../../teleproto/network";
+import { UpdateConnectionState, type MTProtoSender } from "../../teleproto/network";
 import { MemorySession } from "../../teleproto/sessions";
 import { NewMessage, Raw } from "../../teleproto/events";
-import { FakeServer, clientOf, config as serverConfig } from "../network/fakeServer";
+import { Telegram, after, countNewKeys, ownUser, question, refusal } from "../network/dc/telegram";
+import { knownKey } from "../network/fakeServer";
 
-const config = { date: 1000, expires: 4600, dcOptions: [] } as unknown as Api.Config;
-
-function connected() {
-    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
-    const sender = {
-        userDisconnected: false,
-        isConnected: () => !sender.userDisconnected,
-        disconnect: async () => void (sender.userDisconnected = true),
-    };
-    client._sender = sender as unknown as MTProtoSender;
-    const warn = vi.spyOn(client._log, "warn").mockImplementation(() => {});
-    return { client, warn };
-}
-
-beforeEach(() => void vi.useFakeTimers());
+beforeEach(() => {
+    vi.useFakeTimers();
+    countNewKeys();
+});
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
 });
 
-function online(answers: (() => unknown)[] = []) {
-    let status = "disconnected";
-    vi.spyOn(MTProtoSender.prototype, "isConnected").mockImplementation(() => status === "connected");
-    vi.spyOn(MTProtoSender.prototype, "connect").mockImplementation(async () => Boolean((status = "connected")));
-    vi.spyOn(MTProtoSender.prototype, "disconnect").mockImplementation(async () => void (status = "dead"));
-    vi.spyOn(MTProtoSender.prototype, "send").mockImplementation(async () => (answers.shift() ?? (() => config))() as never);
+function connected() {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    client._log.setLevel("none" as never);
+    client._sender = { userDisconnected: false, isConnected: () => true } as unknown as MTProtoSender;
+    return { client };
 }
 
 class SlowSession extends MemorySession {
-    loaded: (() => void)[] = [];
+    readonly loaded: (() => void)[] = [];
 
-    load() {
-        return new Promise<void>((resolve) => this.loaded.push(resolve));
+    async load() {
+        await new Promise<void>((resolve) => this.loaded.push(resolve));
+        this.setAuthKey(knownKey(), 2);
     }
 }
 
-test("a disconnected client leaves no timer behind", async () => {
-    const { client, warn } = connected();
-    client._setConfig(config);
-    expect(vi.getTimerCount()).toBe(1);
-    await client.disconnect();
-    expect(vi.getTimerCount()).toBe(0);
-    client._setConfig(config);
-    await client._reloadConfig();
-    expect([vi.getTimerCount(), warn.mock.calls]).toEqual([0, []]);
-});
-
-test("a config request cut off by disconnect is not repeated", async () => {
-    const { client, warn } = connected();
-    vi.spyOn(client, "invoke").mockImplementation(async () => {
-        await client.disconnect();
-        throw new Error("Disconnected from dc 2");
-    });
-    await client._reloadConfig();
-    expect([vi.getTimerCount(), warn.mock.calls]).toEqual([0, []]);
-});
-
-test("a failed config request is repeated while the client is connected", async () => {
-    const { client } = connected();
-    const invoke = vi.spyOn(client, "invoke").mockRejectedValueOnce(new Error("busy")).mockResolvedValue(config);
-    await client._reloadConfig();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(invoke).toHaveBeenCalledTimes(2);
-    expect(vi.getTimerCount()).toBe(1);
-});
+function slowlyStarting() {
+    const telegram = new Telegram();
+    const session = new SlowSession();
+    const client = telegram.client({}, session);
+    session.setAuthKey(undefined, 2);
+    return { telegram, client, load: () => session.loaded.forEach((loaded) => loaded()) };
+}
 
 test("the own account is asked for once however many updates wait for it", async () => {
     const { client } = connected();
@@ -85,7 +53,7 @@ test("the own account is asked for once however many updates wait for it", async
     }
     await vi.advanceTimersByTimeAsync(0);
     expect(invoke).toHaveBeenCalledTimes(1);
-    answer([new Api.User({ id: bigInt(1), accessHash: bigInt(1), self: true })]);
+    answer([ownUser()]);
     await vi.advanceTimersByTimeAsync(0);
     expect(seen).toHaveLength(50);
 });
@@ -93,7 +61,7 @@ test("the own account is asked for once however many updates wait for it", async
 test("handlers of every kind get the first updates in order", async () => {
     for (const builder of [undefined, new Raw({}), new NewMessage({})]) {
         const { client } = connected();
-        vi.spyOn(client, "invoke").mockResolvedValue([new Api.User({ id: bigInt(1), accessHash: bigInt(1), self: true })] as never);
+        vi.spyOn(client, "invoke").mockResolvedValue([ownUser()] as never);
         const seen: number[] = [];
         client.addEventHandler(({ message }: any) => void seen.push(message.id), builder);
         for (let id = 1; id <= 5; id++) {
@@ -117,127 +85,191 @@ test("a lost question about the own account holds updates back for five seconds 
     expect(seen).toHaveBeenCalledTimes(1);
 });
 
+test("a program hears of the life of a client in the order of 1.237.1", async () => {
+    const telegram = new Telegram();
+    const client = telegram.client();
+    const heard: string[] = [];
+    for (const name of ["Connecting", "Connect", "Disconnect", "Reconnecting", "Reconnect", "Destroy"] as const) client[`on${name}`](() => void heard.push(name));
+    client._selfInputPeer = new Api.InputPeerUser({ userId: bigInt(1), accessHash: bigInt(1) });
+    client.addEventHandler((update: unknown) => void (update instanceof UpdateConnectionState && heard.push(`state ${update.state}`)));
+    const hears = async (task: () => unknown) => {
+        const result = await after(2000, Promise.resolve(task()));
+        return [result, ...heard.splice(0)];
+    };
+    expect(await hears(() => client.connect())).toEqual([true, "Connecting", "Connect", "state 1"]);
+    expect(await hears(() => client.connect())).toEqual([false]);
+    expect(await hears(() => telegram.at("dc2").drop())).toEqual([undefined, "Disconnect", "state -1", "Reconnecting", "Connect", "state 1", "Reconnect"]);
+    expect(await hears(() => client._switchDC(4))).toEqual([true, "Disconnect", "state -1", "Connecting", "Connect", "state 1"]);
+    expect(await hears(() => client.disconnect())).toEqual([undefined, "Disconnect", "state -1"]);
+    expect(await hears(() => client.disconnect())).toEqual([undefined]);
+    expect(await hears(() => Promise.all([client.connect(), client.connect()]))).toEqual([[true, true], "Connecting", "Connect", "state 1"]);
+    expect(await hears(() => client.destroy())).toEqual([undefined, "Disconnect", "Destroy"]);
+    await expect(client.connect()).rejects.toThrow("Cannot connect a destroyed client");
+    expect(() => client.onConnect(() => {})).toThrow("Cannot subscribe to a destroyed client");
+});
+
+test("connect() on a client that is reconnecting waits until it is back", async () => {
+    const telegram = new Telegram();
+    const client = await telegram.connected();
+    telegram.accept = () => {
+        throw new Error("ECONNREFUSED");
+    };
+    telegram.at("dc2").drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    const connecting = client.connect().then((isNew) => [isNew, client.connected]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await Promise.race([connecting, "waits"])).toBe("waits");
+    telegram.accept = () => {};
+    expect(await after(20_000, connecting)).toEqual([true, true]);
+    await client.destroy();
+});
+
+test("connect() on a client that is reconnecting fails when the client gives up", async () => {
+    const telegram = new Telegram();
+    const client = await telegram.connected({ reconnectRetries: 5 });
+    telegram.accept = () => {
+        throw new Error("ECONNREFUSED");
+    };
+    telegram.at("dc2").drop();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(client._sender!.lifecycle).toBe("reconnecting");
+    await expect(after(60_000, client.connect())).rejects.toThrow("ECONNREFUSED");
+    await client.destroy();
+});
+
+test("a client whose parts a program has replaced can be destroyed", async () => {
+    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
+    Object.assign(client, { _connectedDeferred: { promise: Promise.resolve() }, _sender: undefined });
+    expect(await client.destroy()).toBeUndefined();
+});
+
+test("a lifecycle handler that fails is reported and does not disturb the others", async () => {
+    const client = new Telegram().client();
+    const errors: string[] = [];
+    client.onError = async ({ message }) => void errors.push(message);
+    const connected = vi.fn();
+    client.onConnect(async () => {
+        throw new Error("careless");
+    });
+    client.onConnect(connected);
+    const unsubscribed = vi.fn();
+    client.onConnect(unsubscribed)();
+    expect(() => client.onConnect("handler" as never)).toThrow("Lifecycle handler must be a function");
+    expect(await after(100, client.connect())).toBe(true);
+    expect([errors, connected.mock.calls.length, unsubscribed.mock.calls.length]).toEqual([["careless"], 1, 0]);
+    await client.destroy();
+});
+
 test("a client stopped before its session is loaded does not connect", async () => {
-    online();
-    const session = new SlowSession();
-    const client = new TelegramClient(session, 1, "hash", {});
+    const { telegram, client, load } = slowlyStarting();
     const connecting = expect(client.connect()).rejects.toThrow("Connection attempt cancelled");
     await client.disconnect();
-    session.loaded[0]();
+    load();
     await connecting;
-    expect([client._sender, client.connected]).toEqual([undefined, undefined]);
+    expect([telegram.dialed, client._sender, client.connected]).toEqual([[], undefined, undefined]);
+    await client.destroy();
 });
 
 test("a client started again while its session is loading connects once", async () => {
-    online();
-    const session = new SlowSession();
-    const client = new TelegramClient(session, 1, "hash", {});
+    const { telegram, client, load } = slowlyStarting();
     const first = client.connect();
     await client.disconnect();
     const second = client.connect();
-    for (const loaded of session.loaded) loaded();
-    expect(await Promise.all([first, second])).toEqual([true, true]);
-    expect(MTProtoSender.prototype.connect).toHaveBeenCalledTimes(1);
+    load();
+    expect(await after(100, Promise.all([first, second]))).toEqual([true, true]);
+    expect(telegram.dialed).toEqual(["dc2"]);
     await client.destroy();
 });
 
-test("a failed first request does not leave the client half connected", async () => {
-    const refusal = new Error("500: INTERNAL");
-    online([
-        () => {
-            throw refusal;
-        },
-    ]);
-    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
-    await expect(client.connect()).rejects.toBe(refusal);
-    expect(await client.connect()).toBe(true);
-    await client._connectedDeferred.promise;
-    expect(await client.connect()).toBe(false);
+test("a start whose settings are refused is no start, and the next one asks again", async () => {
+    let refusals = 1;
+    const client = new Telegram((request) => (request instanceof Api.help.GetConfig && refusals-- > 0 ? refusal(400, "CONNECTION_API_ID_INVALID") : undefined)).client();
+    await expect(after(100, client.connect())).rejects.toMatchObject({ errorMessage: "CONNECTION_API_ID_INVALID" });
+    expect(client.updateManager.isRunning).toBe(false);
+    expect([await after(100, client.connect()), await after(100, client.connect()), client.updateManager.isRunning]).toEqual([true, false, true]);
     await client.destroy();
 });
 
-test("reconnections share one request for the own account", async () => {
-    const { client } = connected();
-    vi.spyOn(client.updateManager, "catchUp").mockResolvedValue();
-    let answer!: (users: Api.User[]) => void;
-    const invoke = vi.spyOn(client, "invoke").mockImplementation(() => new Promise((resolve) => (answer = resolve as never)) as never);
-    const handled = [client._handleReconnect(), client._handleReconnect(), client._handleReconnect()];
-    expect(invoke).toHaveBeenCalledTimes(1);
-    answer([new Api.User({ id: bigInt(1), accessHash: bigInt(1), self: true })]);
-    await Promise.all(handled);
-    void client._handleReconnect();
-    expect(invoke).toHaveBeenCalledTimes(2);
-    await client.destroy();
-});
-
-test("a reconnection whose question about the own account is lost still catches up", async () => {
-    const { client } = connected();
-    const catchUp = vi.spyOn(client.updateManager, "catchUp").mockResolvedValue();
-    const invoke = vi.spyOn(client, "invoke").mockReturnValue(new Promise(() => {}) as never);
-    const handled = [client._handleReconnect(), client._handleReconnect()];
+test("a client that is connected again asks for nothing by itself and says so after the first answer", async () => {
+    const telegram = new Telegram();
+    const client = await telegram.connected();
+    const returned = vi.fn();
+    client.onReconnect(returned);
+    const server = telegram.at("dc2");
+    server.delayMs = 500;
+    server.drop();
+    await vi.advanceTimersByTimeAsync(1400);
+    expect([client.connected, returned.mock.calls.length]).toEqual([true, 0]);
     await vi.advanceTimersByTimeAsync(5000);
-    await Promise.all(handled);
-    expect([invoke.mock.calls.length, catchUp.mock.calls.length]).toEqual([1, 2]);
+    expect([telegram.asked, returned.mock.calls.length]).toEqual([[], 1]);
     await client.destroy();
 });
 
-test("the session follows the client to another address, and only once that has answered", async () => {
-    const server = new FakeServer();
-    const self = new Api.User({ id: bigInt(1), accessHash: bigInt(1), self: true });
-    const answers = (request: unknown) => {
-        if (request instanceof Api.help.GetConfig) return serverConfig();
-        return request instanceof Api.users.GetUsers ? { getBytes: () => Buffer.concat([Buffer.from("15c4b51c01000000", "hex"), self.getBytes()]) } : undefined;
+test("a client that Telegram has forgotten meanwhile first asks for the updates it missed", async () => {
+    let answer!: (difference: Api.updates.DifferenceEmpty) => void;
+    const telegram = new Telegram((request) => (request instanceof Api.updates.GetDifference ? new Promise((resolve) => (answer = resolve)) : undefined));
+    const client = await telegram.connected();
+    const returned = vi.fn();
+    client.onReconnect(returned);
+    const server = telegram.at("dc2");
+    server.delayMs = 100;
+    server.drop();
+    await vi.advanceTimersByTimeAsync(250);
+    server.push(new Api.NewSessionCreated({ firstMsgId: server.nextId(), uniqueId: bigInt(5), serverSalt: bigInt(0) }).getBytes());
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([telegram.asked, returned.mock.calls.length]).toEqual([["updates.GetDifference at dc2"], 0]);
+    answer(new Api.updates.DifferenceEmpty({ date: 1, seq: 1 }));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(returned).toHaveBeenCalledTimes(1);
+    await client.destroy();
+});
+
+test("a stopped client leaves no timer and no connection behind, whatever it was doing", async () => {
+    for (const stopAfterMs of [0, 1, 2, 3, 5, 10, 50, 1000]) {
+        for (const stop of ["disconnect", "destroy"] as const) {
+            const telegram = new Telegram();
+            const client = telegram.client();
+            client.addEventHandler(() => {}, new Raw({}));
+            const connecting = client.connect().catch((error) => error.message);
+            client.invoke(question(), 4).catch(() => {});
+            await vi.advanceTimersByTimeAsync(stopAfterMs);
+            await client[stop]();
+            await vi.advanceTimersByTimeAsync(0);
+            expect([await connecting, vi.getTimerCount()]).toEqual([expect.toBeOneOf([true, "Connection attempt cancelled", "Disconnected from dc 2"]), 0]);
+            await client.destroy();
+        }
+    }
+});
+
+test("the next attempt waits for the error handler, unless the program connects again", async () => {
+    const telegram = new Telegram();
+    telegram.accept = () => {
+        throw new Error("ECONNREFUSED");
     };
-    server.answer = answers;
-    const client = clientOf(server);
-    client._log.setLevel("none" as never);
-    const address = () => `${client.session.serverAddress}:${client.session.port}`;
+    const client = telegram.client();
+    client.onError = () => new Promise((resolve) => setTimeout(resolve, 100_000));
+    const attemptsIn = async (seconds: number) => {
+        telegram.dialed.length = 0;
+        await vi.advanceTimersByTimeAsync(seconds * 1000);
+        return telegram.dialed.length;
+    };
     const connecting = client.connect();
-    await vi.advanceTimersByTimeAsync(100);
-    await connecting;
-    expect(address()).toBe("10.0.0.1:8443");
-    server.accept = (at) => {
-        if (at === "10.0.0.1:8443") throw new Error("ECONNREFUSED");
-    };
-    server.answer = () => undefined;
-    server.drop();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect([client._sender!.isConnected(), address()]).toEqual([true, "10.0.0.1:8443"]);
-    server.answer = answers;
-    server.drop();
-    await vi.advanceTimersByTimeAsync(10_000);
-    const { ip: ipAddress, port } = client._sender!.connection!;
-    expect([address(), ipAddress]).toEqual([`${ipAddress}:${port}`, expect.stringMatching(/^(149|95)\./)]);
-    await client.destroy();
-});
-
-test("a server too busy to send its configuration does not stop the start", async () => {
-    const busy = Object.assign(new Error("INTERNAL"), { code: 500 });
-    online([
-        () => {
-            throw busy;
-        },
-    ]);
-    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
-    vi.spyOn(client._log, "warn").mockImplementation(() => {});
-    const invoke = vi.spyOn(client, "invoke").mockResolvedValue(config);
-    expect(await client.connect()).toBe(true);
-    invoke.mockClear();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(invoke.mock.calls.map(([request]) => request.className)).toContain("help.GetConfig");
+    expect([await attemptsIn(99), await attemptsIn(2), await attemptsIn(50)]).toEqual([1, 1, 0]);
+    telegram.accept = () => {};
+    expect([await after(10_000, client.connect()), await connecting, telegram.dialed.length]).toEqual([true, true, 1]);
     await client.destroy();
 });
 
 test("an error handler may use the client that is connecting", async () => {
-    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
-    client._sender = { userDisconnected: false } as MTProtoSender;
-    client.onError = async () => void (await client.getMe());
-    await client._reportFailedConnection(new Error("refused"));
-    let ended = false;
-    client.onError = () => new Promise((resolve) => setTimeout(resolve, 20_000));
-    const reported = client._reportFailedConnection(new Error("refused")).then(() => (ended = true));
-    await vi.advanceTimersByTimeAsync(19_999);
-    expect(ended).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await reported;
+    const telegram = new Telegram();
+    let refusals = 1;
+    telegram.accept = () => {
+        if (refusals-- > 0) throw new Error("ECONNREFUSED");
+    };
+    const client = telegram.client();
+    const answers: unknown[] = [];
+    client.onError = async () => void answers.push(await client.invoke(question()));
+    expect(await after(5000, client.connect())).toBe(true);
+    expect(answers).toEqual([expect.any(Api.NearestDc)]);
+    await client.destroy();
 });

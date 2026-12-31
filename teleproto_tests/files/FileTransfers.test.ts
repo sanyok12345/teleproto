@@ -58,24 +58,6 @@ test("a part whose connection dies while it is sent is repeated", async () => {
     expect(sent).toHaveLength(2);
 });
 
-test("an address that serves files no more is replaced by the current one", async () => {
-    const used: SessionSlot[] = [];
-    const { client, run } = transferring((state, slot) => {
-        if (used.push(slot) === 1) refuse(400, "MTPROTO_CLUSTER_INVALID")(state, slot);
-        else state.resolve("done");
-    });
-    const reload = vi.spyOn(client, "_reloadConfig").mockResolvedValue();
-    expect(await run()).toBe("done");
-    expect([reload.mock.calls.length, ...used.map(({ state }) => state)]).toEqual([1, "dead", "ready"]);
-});
-
-test("a data center that refuses every address ends the transfer", async () => {
-    const { client, run, sent } = transferring(refuse(400, "MTPROTO_CLUSTER_INVALID"));
-    vi.spyOn(client, "_reloadConfig").mockResolvedValue();
-    await expect(run()).rejects.toMatchObject({ errorMessage: "MTPROTO_CLUSTER_INVALID" });
-    expect(sent).toHaveLength(6);
-});
-
 test("a pause between two attempts ends with the client", async () => {
     vi.useFakeTimers();
     const { client, run, sent } = transferring(refuse(420, "FLOOD_WAIT_25"));
@@ -123,20 +105,12 @@ test("short flood waits end a part only when no other part arrives either", asyn
     expect(ends).toEqual(["complete", "FLOOD_WAIT_3"]);
 });
 
-test("a refused request for the settings is not repeated", async () => {
-    const bot = transferring(() => {}).client;
-    const refused = vi.spyOn(bot, "invoke").mockRejectedValue(Object.assign(new Error("BOT_METHOD_INVALID"), { code: 400 }));
-    for (let i = 0; i < 3; i++) {
-        await bot._files.acquireDownload(2, 1);
-        await bot._getAppConfig();
-    }
-    expect(refused).toHaveBeenCalledTimes(1);
-});
-
 test("the first download does not wait for the settings, later ones follow them", async () => {
     const { client } = transferring(() => {});
     let answer!: (settings: Api.help.AppConfig) => void;
     vi.spyOn(client, "invoke").mockReturnValue(new Promise((resolve) => (answer = resolve as never)));
+    client._bot = false;
+    client._settings.askForAppConfig();
     const start = () => {
         const started = client._files.acquireDownload(2, 1).then(() => "started");
         return Promise.race([started, new Promise((resolve) => setTimeout(resolve, 5, "waiting"))]);
@@ -196,6 +170,15 @@ test("an older transfer keeps its share of the window when newer ones start", as
         shares.push(active.map(({ activeLimit }) => activeLimit));
     }
     expect(shares).toEqual([[8], [4, 4], [2, 3, 3]]);
+});
+
+test("the settings are asked for when they do not name a content server", async () => {
+    const { client } = transferring(() => {});
+    const server = new Api.DcOption({ id: 203, ipAddress: "10.0.2.3", port: 443, cdn: true });
+    const refresh = vi.spyOn(client._settings, "refresh").mockImplementation(async () => client._addresses.setOptions([server]));
+    const isReachable = (dcId: number) => client._files.cdnReachable(dcId);
+    expect([await isReachable(203), await isReachable(203), refresh.mock.calls.length]).toEqual([true, true, 1]);
+    expect([await isReachable(204), refresh.mock.calls.length]).toEqual([false, 2]);
 });
 
 test("content servers are not used over WebSocket unless it is asked for", () => {

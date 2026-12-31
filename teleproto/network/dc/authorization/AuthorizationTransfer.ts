@@ -33,6 +33,14 @@ export class AuthorizationTransfer {
         }
     }
 
+    renewAll() {
+        const { session, _dcenters } = this.client;
+        for (const dc of _dcenters.values()) {
+            dc.authorized = dc.dcId === session.dcId;
+            if (dc.authKey.getKey()) this.ensureSoon(dc);
+        }
+    }
+
     async forget(dc: DcState) {
         dc.unauthorize();
         dc.salts = [];

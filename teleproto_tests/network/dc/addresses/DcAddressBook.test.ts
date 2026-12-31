@@ -22,7 +22,7 @@ const name = ({ ipAddress, port }: DcAddress) => `${ipAddress}:${port}`;
 
 function triedWhileAllFail(addresses: DcAddressBook, count: number, media = false, saved?: DcAddress) {
     return Array.from({ length: count }, () => {
-        const { address, health } = addresses.pick(2, media, saved);
+        const { address, health } = addresses.pick(2, media, { first: saved });
         health.failed();
         vi.advanceTimersByTime(1);
         return name(address);
@@ -81,8 +81,8 @@ test("an address with a secret keeps it and is named to nobody who would lose it
 });
 
 test("a failed address waits until the others have failed as well", () => {
-    const addresses = book([{ ip: "10.0.0.1", mediaOnly: true }, { ip: "10.0.0.3", mediaOnly: true }]);
-    const pick = () => addresses.pick(2, true);
+    const addresses = book([{ ip: "10.0.0.1" }, { ip: "10.0.0.3" }], {}, false);
+    const pick = () => addresses.pick(2);
     const [first, second] = [pick(), (pick().health.failed(), pick())];
     expect([name(first.address), name(second.address)]).toEqual(["10.0.0.1:443", "10.0.0.3:443"]);
     vi.advanceTimersByTime(1000);
@@ -114,11 +114,18 @@ test("the ways to write an IPv6 address share what is known about it", () => {
     expect(triedWhileAllFail(addresses, 3)).toEqual(["2001:67c:4e8:f002::a:443", `${IPV6}:80`, `${IPV6}:5222`]);
 });
 
-test("files come from the addresses that serve only files", () => {
-    const addresses = book([{ ip: "10.0.0.1" }, { ip: "10.0.1.1", mediaOnly: true }]);
-    expect(triedWhileAllFail(addresses, 2, true)).toEqual(["10.0.1.1:443", "10.0.1.1:443"]);
-    expect(addresses.resolve(2, true).mediaOnly).toBe(true);
-    expect(name(addresses.resolve(2))).toBe("10.0.0.1:443");
+test("files come from the addresses that serve only files, and from others while none of those can be reached", () => {
+    const addresses = book([{ ip: "10.0.0.1" }, { ip: "10.0.1.1", mediaOnly: true }], {}, false);
+    const pick = () => addresses.pick(2, true);
+    const server = () => name(pick().address);
+    expect([name(addresses.resolve(2)), server(), addresses.resolve(2, true).mediaOnly]).toEqual(["10.0.0.1:443", "10.0.1.1:443", true]);
+    pick().health.worked();
+    pick().health.failed();
+    expect(server()).toBe("10.0.1.1:443");
+    pick().health.failed();
+    expect(server()).toBe("10.0.0.1:443");
+    vi.advanceTimersByTime(10_000);
+    expect(server()).toBe("10.0.1.1:443");
 });
 
 test("a SOCKS proxy is asked for the addresses meant for proxies", () => {
@@ -157,6 +164,28 @@ test("a saved address that fails comes back with its port when the others have f
     const saved = { id: 2, ipAddress: "10.0.0.7", port: 8443 };
     const list = triedWhileAllFail(book(), 11, false, saved);
     expect([list[0], list[10], new Set(list).size]).toEqual(["10.0.0.7:8443", "10.0.0.7:8443", 10]);
+});
+
+test("an address that only the program knows comes back at once when it is lost, and after ten seconds when it cannot be reached", () => {
+    const own = { id: 2, ipAddress: "10.0.0.7", port: 8443 };
+    const addresses = book([{ ip: "10.0.0.1" }]);
+    const pick = () => addresses.pick(2, false, { first: own });
+    const isOwn = () => pick().address === own;
+    pick().health.worked();
+    pick().health.failed();
+    expect([isOwn(), pick().needsCheck]).toEqual([true, true]);
+    pick().health.failed();
+    expect(isOwn()).toBe(false);
+    vi.advanceTimersByTime(10_000);
+    expect(isOwn()).toBe(true);
+    pick().health.failed(true);
+    expect(isOwn()).toBe(true);
+});
+
+test("an address that Telegram names as well comes first only if the program insists on it", () => {
+    const first = { id: 2, ipAddress: "10.0.0.2", port: 443 };
+    const chosen = (isOwn: boolean) => book([{ ip: "10.0.0.1", tcpoOnly: true }, { ip: "10.0.0.2" }], { obfuscated: true }).pick(2, false, { first, isOwn }).address.ipAddress;
+    expect([chosen(false), chosen(true)]).toEqual(["10.0.0.1", "10.0.0.2"]);
 });
 
 test("a content server has addresses of its own", () => {

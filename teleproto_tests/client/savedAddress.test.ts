@@ -41,6 +41,23 @@ test("an address is saved once a connection to it is up", async () => {
     await client.destroy();
 });
 
+test("the session follows the client to another address, and only once that has answered", async () => {
+    const server = serverThat();
+    const client = quietClient(server);
+    await after(100, client.connect());
+    expect(savedAddress(client)).toBe("10.0.0.1:8443");
+    server.accept = (address) => void (address === "10.0.0.1:8443" && refuse());
+    const silence = vi.spyOn(server, "push").mockReturnValue();
+    server.drop();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([client.connected, savedAddress(client)]).toEqual([true, "10.0.0.1:8443"]);
+    silence.mockRestore();
+    server.drop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([savedAddress(client), savedAddress(client)]).toEqual([usedAddress(client), expect.stringMatching(BUILT_IN)]);
+    await client.destroy();
+});
+
 test("a session that is stored only by save() gets the working address", async () => {
     const client = quietClient(serverThat((address) => address === "10.0.0.1:8443"));
     const stored: string[] = [];
@@ -57,6 +74,32 @@ test("the address of a proxy is not saved as the address of the data center", as
     await after(100, client.connect());
     expect([usedAddress(client), savedAddress(client)]).toEqual(["proxy.example.org:8888", "10.0.0.1:8443"]);
     await client.destroy();
+});
+
+test.each([
+    ["dials another address", (server: FakeServer) => server.connection("relay.example.org", 8888)],
+    ["does not say what it dials", (server: FakeServer) => Object.assign(server.connection(), { ip: undefined, port: undefined })],
+])("the session keeps the address of the data center when a connection of the program %s", async (_what, connectionTo) => {
+    const server = serverThat();
+    const client = quietClient(server);
+    vi.mocked(client._createConnection).mockImplementation(() => connectionTo(server));
+    expect([await after(100, client.connect()), savedAddress(client)]).toEqual([true, "10.0.0.1:8443"]);
+    await client.destroy();
+});
+
+test("an address that needs a secret is not saved, because a session has no place for the secret", async () => {
+    for (const [secret, saved] of [[Buffer.alloc(16), "10.0.0.1:8443"], [undefined, "10.0.0.7:443"]] as const) {
+        const settings = config([{ id: 2, ip: "10.0.0.7" }]);
+        Object.assign(settings.dcOptions[0], { secret });
+        const server = serverThat(undefined, settings);
+        const client = quietClient(server);
+        await after(100, client.connect());
+        server.accept = (address) => void (address !== "10.0.0.7:443" && refuse());
+        server.drop();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect([usedAddress(client), savedAddress(client)]).toEqual(["10.0.0.7:443", saved]);
+        await client.destroy();
+    }
 });
 
 test("an address that cannot be saved does not stop the connection", async () => {

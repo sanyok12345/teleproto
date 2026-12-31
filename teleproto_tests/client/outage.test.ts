@@ -69,6 +69,23 @@ test("a client with few attempts has as much patience with silent addresses as w
     await client.destroy();
 });
 
+test("an address that only the program knows is used again as soon as its connection is lost", async () => {
+    const server = new FakeServer();
+    server.answer = (request) => (request instanceof Api.help.GetConfig ? config([{ id: 2, ip: "149.154.167.51" }]) : undefined);
+    const client = clientOf(server);
+    client._log.setLevel("none" as never);
+    const connecting = client.connect();
+    await vi.advanceTimersByTimeAsync(100);
+    await connecting;
+    for (let cut = 0; cut < 3; cut++) {
+        server.drop();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(client.connected).toBe(true);
+    }
+    expect(server.dialed).toEqual(Array(4).fill("10.0.0.1:8443"));
+    await client.destroy();
+});
+
 test("a lost connection is replaced by one to another address that has answered", async () => {
     const { client, server, connecting } = started();
     server.accept = () => {};

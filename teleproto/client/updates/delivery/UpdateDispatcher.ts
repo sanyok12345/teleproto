@@ -25,7 +25,7 @@ export class UpdateDispatcher {
 
     dispatch(update: DispatchedUpdate): Promise<void> {
         const { client } = this;
-        if (client._destroyed || this.firstHandler.keep(update)) return Promise.resolve();
+        if (client._destroyed || this.firstHandler.keep(update, client._isStarting)) return Promise.resolve();
         const mode = client._sequentialUpdates;
         if (!mode) return this.deliver(update);
         return this.lanes.add(mode === "chat" ? laneOf(update) : "", () => this.deliver(update));

@@ -105,6 +105,10 @@ export class UpdateSync {
         else void this.ensureState();
     }
 
+    whenCaughtUp(): Promise<void> {
+        return this.difference.whenIdle();
+    }
+
     ensureState(): Promise<void> {
         return this.loader.load();
     }

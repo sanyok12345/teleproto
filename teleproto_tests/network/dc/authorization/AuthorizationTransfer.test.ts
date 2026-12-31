@@ -89,6 +89,18 @@ test("a session that cannot store a key does not hold up the login", async () =>
     await client.destroy();
 });
 
+test("a new account becomes known at every data center that was used before its sign-in", async () => {
+    const telegram = new Telegram((request) => (request instanceof Api.auth.CheckPassword ? signedIn() : undefined));
+    const client = await telegram.connected();
+    await after(1000, client.invoke(question(), 4));
+    await after(1000, client._switchDC(4));
+    telegram.asked.length = 0;
+    await after(1000, client.invoke(new Api.auth.CheckPassword({ password: new Api.InputCheckPasswordEmpty() })));
+    expect(telegram.askedSince(/auth/)).toEqual(["auth.CheckPassword at dc4", "auth.ExportAuthorization at dc4", "auth.ImportAuthorization at dc2"]);
+    expect([4, 2].map((dcId) => client._dcenters.get(dcId).authorized)).toEqual([true, true]);
+    await client.destroy();
+});
+
 test("only the main session makes the key of the home data center, files wait for it", async () => {
     const telegram = new Telegram();
     const client = telegram.client();

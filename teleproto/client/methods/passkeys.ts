@@ -20,6 +20,8 @@ interface PasskeyLogin {
     authKeyId?: bigInt.BigInteger;
 }
 
+const FOLLOWS_ONE_MOVE: Api.ApiCallOptions = { maxRetryCount: 1 };
+
 const logins = new WeakMap<TelegramClient, PasskeyLogin>();
 
 function authenticatorOf(client: TelegramClient): PasskeyAuthenticator {
@@ -43,16 +45,7 @@ function parseOptions(options: Api.TypeDataJSON) {
     return parsed?.publicKey ?? parsed;
 }
 
-function userDcId(userHandle: Buffer): number | undefined {
-    const match = /^(\d+):-?\d+$/.exec(userHandle.toString("utf8"));
-    return match ? Number(match[1]) : undefined;
-}
-
-function currentLogin({ session }: TelegramClient): PasskeyLogin {
-    return { dcId: session.dcId, authKeyId: session.authKey?.keyId };
-}
-
-function loginCredential({ id, rawId, response }: PasskeyAssertionJSON, userHandle: Buffer) {
+function loginCredential({ id, rawId, response }: PasskeyAssertionJSON) {
     return new Api.InputPasskeyCredentialPublicKey({
         id,
         rawId,
@@ -60,7 +53,7 @@ function loginCredential({ id, rawId, response }: PasskeyAssertionJSON, userHand
             clientData: clientData(response.clientDataJSON),
             authenticatorData: bytes(response.authenticatorData),
             signature: bytes(response.signature),
-            userHandle: userHandle as unknown as string,
+            userHandle: bytes(response.userHandle ?? "") as unknown as string,
         }),
     });
 }
@@ -82,7 +75,7 @@ export async function initPasskeyLogin(client: TelegramClient): Promise<PasskeyR
     const { options } = await client.invoke(
         new Api.auth.InitPasskeyLogin({ apiId: client.apiId, apiHash: client.apiHash })
     );
-    logins.set(client, currentLogin(client));
+    logins.set(client, { dcId: client.session.dcId, authKeyId: client.session.authKey?.keyId });
     return parseOptions(options);
 }
 
@@ -92,20 +85,15 @@ export async function finishPasskeyLogin(
     assertion: PasskeyAssertionJSON,
     authParams: PasskeyAuthParams = {}
 ): Promise<Api.User> {
-    const init = logins.get(client) ?? currentLogin(client);
-    const { response } = assertion;
-    const userHandle = bytes(response.userHandle ?? "");
-    const dcId = userDcId(userHandle) ?? client.session.dcId;
-    if (dcId !== client.session.dcId) await client._switchDC(dcId);
-    const from: Partial<PasskeyLogin> = dcId === init.dcId ? {} : init;
+    const start = logins.get(client);
+    const request = new Api.auth.FinishPasskeyLogin({
+        credential: loginCredential(assertion),
+        fromDcId: start?.dcId,
+        fromAuthKeyId: start?.authKeyId,
+    });
+    const options = client._requestRetries <= 1 ? FOLLOWS_ONE_MOVE : undefined;
     try {
-        const authorization = await client.invoke(
-            new Api.auth.FinishPasskeyLogin({
-                credential: loginCredential(assertion, userHandle),
-                fromDcId: from.dcId,
-                fromAuthKeyId: from.authKeyId,
-            })
-        );
+        const authorization = await client.invoke(request, undefined, options);
         if (authorization instanceof Api.auth.AuthorizationSignUpRequired) {
             throw new Error("The account bound to this passkey does not exist");
         }

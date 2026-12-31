@@ -4,6 +4,7 @@ import { Api } from "../../tl";
 import type { ApiCredentials, QrCodeAuthParams } from "../methods/auth";
 import type { TelegramClient } from "../TelegramClient";
 import { untilAborted } from "../../extensions/untilAborted";
+import { rememberSignedIn } from "../rememberSelf";
 import { errorMessageOf } from "./failures";
 
 const CODE_LIFETIME_MS = 30_000;
@@ -11,6 +12,11 @@ const RETRY_PAUSE_MS = 5_000;
 
 function abortError(): Error {
     return Object.assign(new Error("QR login aborted"), { name: "AbortError" });
+}
+
+function selfIn(authorization: Api.auth.TypeAuthorization): Api.User | undefined {
+    const user = authorization instanceof Api.auth.Authorization ? authorization.user : undefined;
+    return user instanceof Api.User ? user : undefined;
 }
 
 export class QrCodeSignIn {
@@ -72,9 +78,27 @@ export class QrCodeSignIn {
         const { apiId, apiHash } = apiCredentials;
         const request = new Api.auth.ExportLoginToken({ apiId: Number(apiId), apiHash, exceptIds: [] });
         const answer = await this.unlessAborted(client.invoke(request));
-        if (!(answer instanceof Api.auth.LoginTokenMigrateTo)) return answer;
-        await this.unlessAborted(client._switchDC(answer.dcId));
-        return client.invoke(new Api.auth.ImportLoginToken({ token: answer.token }));
+        return answer instanceof Api.auth.LoginTokenMigrateTo ? this.unlessAborted(this.importToken(answer)) : answer;
+    }
+
+    private async importToken({ dcId, token }: Api.auth.LoginTokenMigrateTo): Promise<Api.auth.TypeLoginToken> {
+        const { client, abortSignal } = this;
+        try {
+            const answer = await client._network.askWithoutLogin(dcId, new Api.auth.ImportLoginToken({ token }), { abortSignal });
+            const self = answer instanceof Api.auth.LoginTokenSuccess ? selfIn(answer.authorization) : undefined;
+            if (self) await this.moveTo(dcId, self);
+            return answer;
+        } catch (error) {
+            if (errorMessageOf(error) === "SESSION_PASSWORD_NEEDED") await client._switchDC(dcId);
+            throw error;
+        }
+    }
+
+    private async moveTo(dcId: number, self: Api.User) {
+        const { client } = this;
+        await client._switchDC(dcId);
+        rememberSignedIn(client, self);
+        client.updates._resumeAuthorization();
     }
 
     private async show({ token, expires }: Api.auth.LoginToken): Promise<void> {

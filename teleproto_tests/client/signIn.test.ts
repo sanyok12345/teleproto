@@ -19,6 +19,7 @@ function signingIn(answer: (request: Api.AnyRequest) => unknown = () => sentCode
     client._sender = { userDisconnected: false, disconnect: async () => {} } as unknown as MTProtoSender;
     vi.spyOn(client, "invoke").mockImplementation(async (request) => {
         if (client._sender?.userDisconnected) throw new Error("Cannot send requests while disconnected");
+        if (request instanceof Api.help.GetConfig) return new Promise(() => {});
         return answer(request) as never;
     });
     const failures: string[] = [];
@@ -114,7 +115,12 @@ function scanning(...answers: unknown[]) {
         if (answer instanceof Error && !(request instanceof Api.account.GetPassword)) throw answer;
         return answer;
     });
-    const switched = vi.spyOn(signing.client, "_switchDC").mockResolvedValue(true);
+    const steps: string[] = [];
+    vi.spyOn(signing.client._network, "askWithoutLogin").mockImplementation((dcId, request) => {
+        steps.push(`${request.className} at ${dcId}`);
+        return signing.client.invoke(request);
+    });
+    vi.spyOn(signing.client, "_switchDC").mockImplementation(async (dcId) => Boolean(steps.push(`moved to ${dcId}`)));
     const times: number[] = [];
     const startedAt = Date.now();
     const qrCode = async () => void times.push((Date.now() - startedAt) / 1000);
@@ -122,16 +128,13 @@ function scanning(...answers: unknown[]) {
     const controller = new AbortController();
     const login = signing.client.signInUserWithQrCode(signing.api, { qrCode, onError: signing.onError, abortSignal: controller.signal });
     login.catch(() => {});
-    return { ...signing, login, times, switched, password, controller };
+    return { ...signing, login, times, steps, password, controller };
 }
 
 test("a confirmation is noticed without an update about it", async () => {
     const plain = scanning(token(), success);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await plain.login).toBe(user);
-    const moved = scanning(token(), new Api.auth.LoginTokenMigrateTo({ dcId: 4, token: Buffer.alloc(1) }), success);
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect([await moved.login, moved.switched.mock.calls]).toEqual([user, [[4]]]);
     const secured = scanning(token(), refusal("SESSION_PASSWORD_NEEDED", undefined, 401));
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await secured.login).toBe(user);
@@ -147,25 +150,18 @@ test("a question about a shown code is repeated after an error of the server", a
     await expect(refused.login).rejects.toMatchObject({ errorMessage: "API_ID_INVALID" });
 });
 
-test("a second step that fails shows a new code", async () => {
-    const { login, times } = scanning(token(), new Api.auth.LoginTokenMigrateTo({ dcId: 4, token: Buffer.alloc(1) }), refusal("AUTH_TOKEN_EXPIRED"), token(), success);
+test("an account of another data center signs in there before the client moves", async () => {
+    const migrate = new Api.auth.LoginTokenMigrateTo({ dcId: 4, token: Buffer.alloc(1) });
+    const imported = "auth.ImportLoginToken at 4";
+    const moved = scanning(token(), migrate, success);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([await moved.login, moved.steps, moved.client._selfInputPeer?.userId.toString()]).toEqual([user, [imported, "moved to 4"], "1"]);
+    const secured = scanning(token(), migrate, refusal("SESSION_PASSWORD_NEEDED", undefined, 401));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([await secured.login, secured.steps, secured.password.mock.calls.length]).toEqual([user, [imported, "moved to 4"], 1]);
+    const expired = scanning(token(), migrate, refusal("AUTH_TOKEN_EXPIRED"), token(), success);
     await vi.advanceTimersByTimeAsync(70_000);
-    expect([await login, times]).toEqual([user, [0, 35]]);
-});
-
-test("a QR sign-in aborted while the data center changes does not sign in", async () => {
-    const asked: string[] = [];
-    const { client, onError, api } = signingIn((request) => {
-        asked.push(request.className);
-        return new Api.auth.LoginTokenMigrateTo({ dcId: 4, token: Buffer.alloc(4) });
-    });
-    vi.spyOn(client, "_switchDC").mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 500, true)));
-    const controller = new AbortController();
-    const login = client.signInUserWithQrCode(api, { qrCode: async () => {}, onError, abortSignal: controller.signal }).catch(({ name }) => name);
-    await vi.advanceTimersByTimeAsync(100);
-    controller.abort();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect([await login, asked]).toEqual(["AbortError", ["auth.ExportLoginToken"]]);
+    expect([await expired.login, expired.steps, expired.times]).toEqual([user, [imported], [0, 35]]);
 });
 
 test("a final answer of Telegram ends the QR sign-in", async () => {
@@ -226,7 +222,7 @@ test("a busy server at the start does not look like a missing login", async () =
             if (request instanceof Api.updates.GetState && failures.length) throw failures.shift();
             return sentCode;
         });
-        client._connectedDeferred.resolve();
+        client._mainConnection.isStarted = true;
         Object.assign(client._sender!, { isConnected: () => true });
         const flow = vi.spyOn(client, "signInUser").mockResolvedValue(user);
         const bot = vi.spyOn(client, "signInBot").mockResolvedValue(user);
@@ -256,7 +252,7 @@ test("a client stopped at the start asks for nothing", async () => {
     const { client } = signingIn(() => {
         throw refusal("INTERNAL", undefined, 500);
     });
-    client._connectedDeferred.resolve();
+    client._mainConnection.isStarted = true;
     Object.assign(client._sender!, { isConnected: () => true });
     const phoneNumber = vi.fn(async () => "+1");
     const started = expect(client.start({ phoneNumber, phoneCode: closed, onError: () => {} })).rejects.toMatchObject({ errorMessage: "INTERNAL" });

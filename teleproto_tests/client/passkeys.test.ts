@@ -33,18 +33,16 @@ async function connected(passkeyAuthenticator?: PasskeyAuthenticator) {
     session.setAuthKey(key);
     const client = new TelegramClient(session, 5, "api-hash", { passkeyAuthenticator });
     const requests: Api.AnyRequest[] = [];
-    const dcs: number[] = [];
     const responses = new Map<string, (request: Api.AnyRequest) => unknown>();
     client.invoke = (async (request: Api.AnyRequest) => {
         requests.push(request);
-        dcs.push(client.session.dcId);
         const respond = responses.get(request.className);
         if (!respond) throw new Error(`Unexpected ${request.className}`);
         return respond(request);
     }) as unknown as TelegramClient["invoke"];
     const switchDC = vi.fn(async (dcId: number) => client.session.setDC(dcId, "149.154.175.100", 443));
     client._switchDC = switchDC as unknown as TelegramClient["_switchDC"];
-    return { client, key, requests, dcs, responses, switchDC };
+    return { client, key, requests, responses, switchDC };
 }
 
 function sent(request: Api.auth.FinishPasskeyLogin) {
@@ -56,7 +54,7 @@ function sent(request: Api.auth.FinishPasskeyLogin) {
 
 test("signInWithPasskey signs with the client authenticator and the client credentials", async () => {
     const getAssertion = vi.fn(async () => assertion);
-    const { client, requests, responses, switchDC } = await connected({ getAssertion, createCredential: vi.fn() });
+    const { client, key, requests, responses, switchDC } = await connected({ getAssertion, createCredential: vi.fn() });
     const request = { challenge: "AAEC", rpId: "telegram.org", userVerification: "required" };
     responses.set("auth.InitPasskeyLogin", () => new Api.auth.PasskeyLoginOptions({ options: options({ publicKey: request }) }));
     responses.set("auth.FinishPasskeyLogin", () => new Api.auth.Authorization({ user }));
@@ -73,30 +71,11 @@ test("signInWithPasskey signs with the client authenticator and the client crede
     expect([...response.authenticatorData]).toEqual([1, 2, 3, 250]);
     expect([...response.signature]).toEqual([0xff, 0xfe, 0x00, 0x3e, 0x3f]);
     expect(response.userHandle).toBe("2:42");
-    expect(login.fromDcId).toBeNull();
-    expect(login.fromAuthKeyId).toBeNull();
+    expect(login.fromDcId).toBe(2);
+    expect(BigInt.asUintN(64, BigInt(login.fromAuthKeyId!.toString()))).toBe(BigInt(key.keyId!.toString()));
     expect(switchDC).not.toHaveBeenCalled();
     expect(client._selfInputPeer?.userId.toJSNumber()).toBe(42);
     expect(client._premium).toBe(true);
-});
-
-test("finishPasskeyLogin goes to the DC of the user handle and names the login DC", async () => {
-    const { client, key, requests, dcs, responses, switchDC } = await connected();
-    responses.set("auth.InitPasskeyLogin", () => new Api.auth.PasskeyLoginOptions({ options: options({ challenge: "AAEC" }) }));
-    responses.set("auth.FinishPasskeyLogin", () => new Api.auth.Authorization({ user }));
-    const initKeyId = key.keyId!;
-
-    await expect(client.initPasskeyLogin()).resolves.toEqual({ challenge: "AAEC" });
-    await client.finishPasskeyLogin({ ...assertion, response: { ...assertion.response, userHandle: base64url("4:42") } });
-
-    expect(switchDC).toHaveBeenCalledWith(4);
-    expect(dcs).toEqual([2, 4]);
-    const finish = requests[1] as Api.auth.FinishPasskeyLogin;
-    expect(finish.fromDcId).toBe(2);
-    expect(finish.fromAuthKeyId).toBe(initKeyId);
-    const { login } = sent(finish);
-    expect(login.fromDcId).toBe(2);
-    expect(BigInt.asUintN(64, BigInt(login.fromAuthKeyId!.toString()))).toBe(BigInt(initKeyId.toString()));
 });
 
 test("finishPasskeyLogin passes an unknown user handle through and stays on the current DC", async () => {

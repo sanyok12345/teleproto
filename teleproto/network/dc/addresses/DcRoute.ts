@@ -13,6 +13,7 @@ export interface ConnectionFactory {
 export interface RouteOptions {
     readonly isMedia?: boolean;
     saved?(): DcAddress | undefined;
+    wanted?(): DcAddress | undefined;
 }
 
 export class DcRoute implements Route {
@@ -28,8 +29,9 @@ export class DcRoute implements Route {
     }
 
     next(isLast: boolean): Candidate {
-        const { factory, options: { isMedia, saved } } = this;
-        const { address, health, needsCheck } = this.addresses.pick(this.dcId, isMedia, saved?.(), isLast);
+        const { factory, options: { isMedia, saved, wanted } } = this;
+        const own = wanted?.();
+        const { address, health, needsCheck } = this.addresses.pick(this.dcId, isMedia, { first: own ?? saved?.(), isOwn: !!own, isLast });
         const hasFakeTls = !!address.secret && !!readProxySecret(address.secret).fakeTlsDomain;
         return { connection: factory.create(address), health, needsCheck: needsCheck && !factory.hidesAddress, isDirect: !factory.isProxied && !hasFakeTls };
     }

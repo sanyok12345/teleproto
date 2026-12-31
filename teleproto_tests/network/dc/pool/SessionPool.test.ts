@@ -37,6 +37,24 @@ test("the first request opens the session, brings the login, and all others shar
     expect(vi.getTimerCount()).toBe(0);
 });
 
+test("sessions go where a program sends them with a getDC() of its own, also after a cut", async () => {
+    const telegram = new Telegram();
+    const client = await telegram.connected({ downloadPool: { sessions: 1 } });
+    vi.spyOn(client, "getDC").mockImplementation(async (id, isMedia) => ({ id, ipAddress: isMedia ? `files of ${id}` : `relay to ${id}`, port: 443 }));
+    await after(100, client.invoke(question(), 4));
+    await after(100, client._files.run("download", 2, filePart));
+    await after(100, client._files.run("upload", 4, question));
+    expect(telegram.dialed.splice(0)).toEqual(["dc2", "relay to 4", "files of 2", "relay to 4"]);
+    telegram.at("files of 2").drop();
+    await after(1000, client._files.run("download", 2, filePart));
+    expect(telegram.dialed.splice(0)).toEqual(["files of 2"]);
+    const sender = client._makeSender(4, () => {});
+    await after(100, client._connectSender(sender, 4));
+    expect(telegram.dialed).toEqual(["relay to 4"]);
+    await sender.disconnect();
+    await client.destroy();
+});
+
 test("a request cancelled before the login is there is never sent and leaves no load", async () => {
     const telegram = new Telegram();
     const client = await telegram.connected();

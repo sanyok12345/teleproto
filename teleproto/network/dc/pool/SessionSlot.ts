@@ -8,9 +8,9 @@ export type SenderSlotState = "idle" | "connecting" | "ready" | "dead";
 
 export type SenderSlotDeathReason = "auth-broken" | "disconnected" | "manual" | "pool-closed";
 
-export interface SenderSlotOptions {
+export interface SenderSlotOptions<S extends MTProtoSession = MTProtoSession> {
     readonly dcId: number;
-    readonly session: MTProtoSession;
+    readonly session: S;
     readonly route: Route;
     prepare(): Promise<void>;
 }
@@ -22,16 +22,16 @@ export class SlotRemovedError extends Error {
     }
 }
 
-export class SessionSlot {
+export class SessionSlot<S extends MTProtoSession = MTProtoSession> {
     readonly dcId: number;
-    readonly sender: MTProtoSession;
+    readonly sender: S;
     private users = 0;
     private dead?: SenderSlotDeathReason;
     private preparing?: Promise<void>;
     private readonly life = new AbortController();
     private readonly deathListeners = new Set<(reason: SenderSlotDeathReason) => void>();
 
-    constructor(private readonly options: SenderSlotOptions) {
+    constructor(private readonly options: SenderSlotOptions<S>) {
         this.dcId = options.dcId;
         this.sender = options.session;
     }
@@ -55,7 +55,7 @@ export class SessionSlot {
         if (this.users > 0) this.users--;
     }
 
-    lease(): SessionLease {
+    lease(): SessionLease<S> {
         let release = () => {
             release = () => {};
             this.leave();
@@ -64,7 +64,7 @@ export class SessionSlot {
         return { sender: this.sender, release: () => release() };
     }
 
-    async ensureConnected(): Promise<MTProtoSession> {
+    async ensureConnected(): Promise<S> {
         await this.prepare();
         try {
             await this.connect();

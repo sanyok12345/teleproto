@@ -55,8 +55,8 @@ export class Dialer {
 
     blame({ health }: Candidate, error: unknown) {
         if (this.options.signal.aborted) return;
-        if (!(error as { proxyFailed?: boolean } | undefined)?.proxyFailed) health.failed();
         const reason = reasonOf(error);
+        if (!(error as { proxyFailed?: boolean } | undefined)?.proxyFailed) health.failed(reason === "bad-key" || reason === "flood");
         if (reason === "flood") this.options.limits.flooded();
         if (reason === "lost") this.dropSpares(({ open }) => open.health === health);
     }

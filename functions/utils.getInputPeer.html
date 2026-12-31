@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>getInputPeer | teleproto - v1.237.1</title><meta name="description" content="Documentation for teleproto"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="https://docs.teleproto.dev" class="title">teleproto - v1.237.1</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>getInputPeer | teleproto - v1.238.0</title><meta name="description" content="Documentation for teleproto"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="https://docs.teleproto.dev" class="title">teleproto - v1.238.0</a>
 <div id="tsd-toolbar-links"><a href="https://github.com/sanyok12345/teleproto">GitHub</a><a href="https://www.npmjs.com/package/teleproto">npm</a><a href="https://github.com/sanyok12345/teleproto/issues">Issues</a></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -16,36 +16,23 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="getinputpeer"><span class="tsd-kind-call-signature">getInputPeer</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">entity</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">allowSelf</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">checkHash</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/Api.TypeInputPeer.html" class="tsd-signature-type tsd-kind-type-alias">TypeInputPeer</a><a href="#getinputpeer" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Gets the input peer for the given &quot;entity&quot; (user, chat or channel).</p>
-<p>A <code>TypeError</code> is raised if the given entity isn't a supported type
-or if <code>check_hash is True</code> but the entity's <code>accessHash is None</code>
-<em>or</em> the entity contains <code>min</code> information. In this case, the hash
-cannot be used for general purposes, and thus is not returned to avoid
-any issues which can derive from invalid access hashes.</p>
-<p>Note that <code>checkHash</code> <strong>is ignored</strong> if an input peer is already
-passed since in that case we assume the user knows what they're doing.
-This is key to getting entities by explicitly passing <code>hash = 0</code>.</p>
-<ul>
-<li></li>
-</ul>
+<div class="tsd-comment tsd-typography"><p>Gets the input peer for the given entity (user, chat or channel).</p>
+<p>Throws if the entity is of another kind. Also throws if <code>checkHash</code> is set and the access hash of the user or
+channel is missing or belongs to <code>min</code> information, because such a hash cannot be used for general purposes.</p>
+<p><code>checkHash</code> is ignored for an input peer, which is returned as it is. This is the way to get entities with an
+access hash of 0.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">entity</span>: <span class="tsd-signature-type">any</span></span>
-<div class="tsd-comment tsd-typography"><ul>
-<li></li>
-</ul>
-</div></li>
+<li><span><span class="tsd-kind-parameter">entity</span>: <span class="tsd-signature-type">any</span></span></li>
 <li><span><span class="tsd-kind-parameter">allowSelf</span>: <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol"> = true</span></span>
-<div class="tsd-comment tsd-typography"><ul>
-<li></li>
-</ul>
+<div class="tsd-comment tsd-typography"><p>whether your own account becomes <a href="../classes/Api.InputPeerSelf.html" class="tsd-kind-class">Api.InputPeerSelf</a></p>
 </div></li>
 <li><span><span class="tsd-kind-parameter">checkHash</span>: <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol"> = true</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../types/Api.TypeInputPeer.html" class="tsd-signature-type tsd-kind-type-alias">TypeInputPeer</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/sanyok12345/teleproto/blob/main/teleproto/Utils.ts#L129">teleproto/Utils.ts:129</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/sanyok12345/teleproto/blob/main/teleproto/peers/inputPeers.ts#L21">teleproto/peers/inputPeers.ts:21</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -58,7 +45,7 @@ This is key to getting entities by explicitly passing <code>hash = 0</code>.</p>
 <div class="tsd-theme-toggle"><label class="settings-label" for="tsd-theme">Theme</label><select id="tsd-theme"><option value="os">OS</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div></details></div></div>
 <div class="site-menu">
 <nav id="tsd-sidebar-links" class="tsd-navigation"><a href="https://github.com/sanyok12345/teleproto" class="tsd-nav-link">GitHub</a><a href="https://www.npmjs.com/package/teleproto" class="tsd-nav-link">npm</a><a href="https://github.com/sanyok12345/teleproto/issues" class="tsd-nav-link">Issues</a></nav>
-<nav class="tsd-navigation"><a href="../modules.html">teleproto - v1.237.1</a>
+<nav class="tsd-navigation"><a href="../modules.html">teleproto - v1.238.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer></footer>
 <div class="overlay"></div></body></html>

@@ -31,10 +31,6 @@
     --dark-hl-14: #CE9178;
     --light-hl-15: #000000;
     --dark-hl-15: #D7BA7D;
-    --light-hl-16: #CD3131;
-    --dark-hl-16: #F44747;
-    --light-hl-17: #000000;
-    --dark-hl-17: #C8C8C8;
     --light-code-background: #FFFFFF;
     --dark-code-background: #1E1E1E;
 }
@@ -56,8 +52,6 @@
     --hl-13: var(--light-hl-13);
     --hl-14: var(--light-hl-14);
     --hl-15: var(--light-hl-15);
-    --hl-16: var(--light-hl-16);
-    --hl-17: var(--light-hl-17);
     --code-background: var(--light-code-background);
 } }
 
@@ -78,8 +72,6 @@
     --hl-13: var(--dark-hl-13);
     --hl-14: var(--dark-hl-14);
     --hl-15: var(--dark-hl-15);
-    --hl-16: var(--dark-hl-16);
-    --hl-17: var(--dark-hl-17);
     --code-background: var(--dark-code-background);
 } }
 
@@ -100,8 +92,6 @@
     --hl-13: var(--light-hl-13);
     --hl-14: var(--light-hl-14);
     --hl-15: var(--light-hl-15);
-    --hl-16: var(--light-hl-16);
-    --hl-17: var(--light-hl-17);
     --code-background: var(--light-code-background);
 }
 
@@ -122,8 +112,6 @@
     --hl-13: var(--dark-hl-13);
     --hl-14: var(--dark-hl-14);
     --hl-15: var(--dark-hl-15);
-    --hl-16: var(--dark-hl-16);
-    --hl-17: var(--dark-hl-17);
     --code-background: var(--dark-code-background);
 }
 
@@ -143,6 +131,4 @@
 .hl-13 { color: var(--hl-13); }
 .hl-14 { color: var(--hl-14); }
 .hl-15 { color: var(--hl-15); }
-.hl-16 { color: var(--hl-16); }
-.hl-17 { color: var(--hl-17); }
 pre, code, math[display='block'] { background: var(--code-background); }

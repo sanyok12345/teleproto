@@ -84,7 +84,7 @@ export class TelegramClient<
     }
 
     /**
-     * @param session - Where the login and the known users and chats are kept. A name stands for a {@link StoreSession}, for your own storage use a {@link KeyValueSession}.
+     * @param session - Where the login and the known users and chats are kept. A name stands for a `StoreSession`, for your own storage use a `KeyValueSession`.
      * @param apiId - The API ID you obtained from https://my.telegram.org.
      * @param apiHash - The API hash you obtained from https://my.telegram.org.
      * @param clientParams - see {@link TelegramClientParams}

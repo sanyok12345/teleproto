@@ -99,7 +99,7 @@
         "generate:entity-tests": "tsx teleproto_generator/harvest-entity-tests.ts",
         "generate": "npm run generate:tl && npm run generate:errors",
         "publish:dist-manifest": "tsx teleproto_generator/manifest.ts",
-        "publish:prepare": "npm run clean && npm run generate:tl && npm run generate:errors && npm run build && npm run typecheck && npm test && npm run publish:dist-manifest && cp README.md LICENSE dist/",
+        "publish:prepare": "npm run clean && npm run generate:tl && npm run generate:errors && npm run build && npm run typecheck && npm run docs && npm test && npm run publish:dist-manifest && cp README.md LICENSE dist/",
         "publish:check": "npm run publish:prepare && npm pack ./dist --dry-run",
         "publish:latest": "npm run publish:prepare && npm publish ./dist --tag latest",
         "publishOnly": "npm run publish:latest",

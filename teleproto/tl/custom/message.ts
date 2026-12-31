@@ -925,7 +925,7 @@ export class CustomMessage extends SenderGetter {
     }
 
     /**
-     * Clicks a button of this message, see {@link MessageButton.click}, or votes in its poll.
+     * Clicks a button of this message, see `MessageButton.click`, or votes in its poll.
      *
      * Does nothing if the message has neither, or if no button matches. In a poll, a choice that matches no answer takes
      * your vote back.

@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { expect, test } from "vitest";
-import { DownloadPlaces, type DownloadPlace } from "../../teleproto/client/files/DownloadPlaces";
+import { DownloadPlaces, type DownloadPlace } from "../../teleproto/client/files/download/DownloadPlaces";
 import { MediaAbortError } from "../../teleproto/errors";
 
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));

@@ -1,4 +1,4 @@
-import type { Buffer } from "../../platform";
+import type { Buffer } from "../../../platform";
 import type { PartSink } from "./FileDownloader";
 
 export class ChunkQueue implements PartSink {

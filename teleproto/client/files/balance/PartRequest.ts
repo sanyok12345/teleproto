@@ -1,9 +1,9 @@
-import { MediaAbortError, RPCError } from "../../errors";
-import { untilAborted } from "../../extensions/untilAborted";
-import type { SessionSlot } from "../../network/dc/pool/SessionSlot";
-import type { MTProtoSession } from "../../network/session/MTProtoSession";
-import { RequestState } from "../../network/session/requests/RequestState";
-import type { Api } from "../../tl";
+import { MediaAbortError, RPCError } from "../../../errors";
+import { untilAborted } from "../../../extensions/untilAborted";
+import type { SessionSlot } from "../../../network/dc/pool/SessionSlot";
+import type { MTProtoSession } from "../../../network/session/MTProtoSession";
+import { RequestState } from "../../../network/session/requests/RequestState";
+import type { Api } from "../../../tl";
 
 export class PartRequest {
     isCutOff = false;

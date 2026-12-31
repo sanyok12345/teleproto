@@ -109,6 +109,16 @@ test("a client stopped while the account moves refuses what was asked", async ()
     expect(vi.getTimerCount()).toBe(0);
 });
 
+test("a stopped client goes where a program has moved its session", async () => {
+    const telegram = new Telegram();
+    const client = await telegram.connected();
+    await client.disconnect();
+    client.session.setDC(4, "10.0.0.4", 443);
+    await after(1000, client.connect());
+    expect([(await after(100, client.invoke(question()))).thisDc, client._sender!.dcId, telegram.dialed]).toEqual([4, 4, ["dc2", "dc4"]]);
+    await client.destroy();
+});
+
 test("a client stopped before it knows the new address does not connect there", async () => {
     const telegram = new Telegram();
     const client = await telegram.connected();
@@ -132,6 +142,37 @@ test("a client stopped just before a move does not connect again", async () => {
     await client.disconnect();
     expect(await after(1000, asked)).toContain("while disconnected");
     expect([telegram.dialed, client.session.dcId]).toEqual([["dc2"], 2]);
+    await client.destroy();
+});
+
+test("a move does not wait for settings that the data center before it owes", async () => {
+    const telegram = new Telegram((request, place) => (request instanceof Api.help.GetConfig && place === "dc2" ? never() : undefined));
+    const client = telegram.client();
+    const connecting = client.connect();
+    await vi.advanceTimersByTimeAsync(10);
+    telegram.accept = (place) => {
+        if (place !== "dc4") throw new Error("refused");
+    };
+    telegram.at("dc2").drop();
+    await vi.advanceTimersByTimeAsync(10);
+    vi.spyOn(client, "getDC").mockResolvedValue({ id: 4, ipAddress: "10.0.0.4", port: 443 });
+    expect(await after(1000, client._switchDC(4))).toBe(true);
+    expect([await connecting, client.session.dcId, (await after(100, client.invoke(question()))).thisDc]).toEqual([true, 4, 4]);
+    await client.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a move stopped before it knows the new address leaves the next connection alone", async () => {
+    const client = await new Telegram().connected();
+    let find!: () => void;
+    vi.spyOn(client, "getDC").mockReturnValueOnce(new Promise((resolve) => (find = () => resolve({ id: 4, ipAddress: "10.0.0.4", port: 443 }))));
+    const moving = expect(client._switchDC(4)).rejects.toThrow("Connection attempt cancelled");
+    await client.disconnect();
+    const connecting = client.connect();
+    find();
+    await moving;
+    await after(100, connecting);
+    expect([client.connected, client.session.dcId]).toEqual([true, 2]);
     await client.destroy();
 });
 

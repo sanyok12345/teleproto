@@ -12,6 +12,7 @@ const CANCELLED = "Connection attempt cancelled";
 export interface Move {
     readonly dcId: number;
     readonly task: Promise<boolean>;
+    readonly opened: Deferred<void>;
 }
 
 export class MainConnection {
@@ -40,8 +41,12 @@ export class MainConnection {
         const task = this.reopenAt(dcId).finally(() => {
             if (this.move?.task === task) this.move = undefined;
         });
-        this.move = { dcId, task };
+        this.move = { dcId, task, opened: new Deferred() };
         return task;
+    }
+
+    nextSession({ task, opened }: Move): Promise<unknown> {
+        return opened.isResolved ? task : Promise.race([task, opened.promise]);
     }
 
     need() {
@@ -64,7 +69,9 @@ export class MainConnection {
         }
         const isNew = !client.session.getAuthKey(client.session.dcId)?.getKey();
         if (isNew) client._premium ??= false;
+        if (client._sender?.userDisconnected && client._sender.dcId !== client.session.dcId) client._sender = undefined;
         const sender = (client._sender ??= this.makeSession());
+        this.move?.opened.resolve();
         const isOpen = sender.isConnected();
         if (isOpen && this.isStarted) {
             client._updateLoop.start();
@@ -80,9 +87,10 @@ export class MainConnection {
     }
 
     private async reopenAt(dcId: number): Promise<boolean> {
-        const { client, stops } = this;
+        const { client, stops, task: connecting } = this;
         client._log.info(`Reconnecting to new data center ${dcId}`);
         const { ipAddress, port } = await client.getDC(dcId);
+        if (stops !== this.stops) throw new Error(CANCELLED);
         client.session.setDC(dcId, ipAddress, port);
         void this.saveMove(dcId);
         const previous = client._sender;
@@ -90,6 +98,7 @@ export class MainConnection {
         client._updateLoop.stop();
         await previous?.disconnect(new SessionReplacedError(`The account moves to dc ${dcId}`));
         if (stops !== this.stops && !this.task && !client.connected) throw new Error(CANCELLED);
+        if (this.task === connecting) this.task = undefined;
         return client.connect();
     }
 

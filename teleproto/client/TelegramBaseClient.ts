@@ -184,6 +184,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> extends Cl
     private async _destroy() {
         await this.disconnect();
         await this._network.close();
+        this._connectedDeferred.resolve?.();
         this._eventBuilders = [];
         this._updates?._destroy();
         this._endLifecycle();

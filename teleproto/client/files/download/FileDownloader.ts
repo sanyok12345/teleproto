@@ -1,13 +1,13 @@
 import bigInt = require("big-integer");
-import { Api } from "../../tl";
-import { CdnRedirectError, FileMigrateError, MediaAbortError } from "../../errors";
-import { CdnReader } from "./CdnReader";
-import Deferred from "../../extensions/Deferred";
-import type { FileTransfers, TransferKind } from "./FileTransfers";
-import { PartsManager, type Part } from "./PartsManager";
-import { ResourceState } from "./ResourceState";
-import type { ResourceConsumer, ResourceManager } from "./ResourceManager";
-import { Buffer } from "../../platform";
+import { Api } from "../../../tl";
+import { CdnRedirectError, FileMigrateError, MediaAbortError } from "../../../errors";
+import { CdnReader } from "../cdn/CdnReader";
+import Deferred from "../../../extensions/Deferred";
+import type { FileTransfers, TransferKind } from "../FileTransfers";
+import { PartsManager, type Part } from "../balance/PartsManager";
+import { ResourceState } from "../balance/ResourceState";
+import type { ResourceConsumer, ResourceManager } from "../balance/ResourceManager";
+import { Buffer } from "../../../platform";
 
 const STAGGER_START_MS = 50;
 const STAGGER_MIN_MS = 3;

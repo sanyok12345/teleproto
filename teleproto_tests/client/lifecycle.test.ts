@@ -241,6 +241,17 @@ test("a stopped client leaves no timer and no connection behind, whatever it was
     }
 });
 
+test("whoever waits for the first connection of a client learns of its end", async () => {
+    const telegram = new Telegram();
+    telegram.accept = () => new Promise(() => {});
+    const client = telegram.client();
+    const waiting = [client.connect(), client.invoke(question()), client.invoke(question(), 4)].map((task) => task.catch(({ message }) => message));
+    await vi.advanceTimersByTimeAsync(1000);
+    await after(0, client.destroy());
+    expect(await Promise.all(waiting)).toEqual(["Connection attempt cancelled", expect.stringContaining("disconnected"), expect.stringContaining("disconnected")]);
+    expect(vi.getTimerCount()).toBe(0);
+});
+
 test("the next attempt waits for the error handler, unless the program connects again", async () => {
     const telegram = new Telegram();
     telegram.accept = () => {

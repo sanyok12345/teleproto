@@ -1,4 +1,4 @@
-import type { Buffer } from "../../platform";
+import type { Buffer } from "../../../platform";
 
 export interface NamedBlob {
     name: string;

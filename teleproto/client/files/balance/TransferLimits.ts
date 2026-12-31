@@ -1,4 +1,4 @@
-import type { TelegramBaseClient } from "../TelegramBaseClient";
+import type { TelegramBaseClient } from "../../TelegramBaseClient";
 import { MAX_PART_SIZE } from "./PartsManager";
 
 export type TransferKind = "download" | "downloadSmall" | "upload" | "cdn";

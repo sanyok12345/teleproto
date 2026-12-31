@@ -4,13 +4,13 @@ import type { SessionSlot } from "../../network/dc/pool/SessionSlot";
 import type { Api } from "../../tl";
 import { pause } from "../pause";
 import type { TelegramBaseClient } from "../TelegramBaseClient";
-import { DownloadPlaces, type DownloadPlace } from "./DownloadPlaces";
-import { isSpeedLimit, isWrongAddress, PartRepeats, type PartError } from "./PartRepeats";
-import { PartRequest } from "./PartRequest";
-import { ResourceManager } from "./ResourceManager";
-import { TransferLimits, type FileTransferOptions, type TransferKind } from "./TransferLimits";
+import { DownloadPlaces, type DownloadPlace } from "./download/DownloadPlaces";
+import { isSpeedLimit, isWrongAddress, PartRepeats, type PartError } from "./balance/PartRepeats";
+import { PartRequest } from "./balance/PartRequest";
+import { ResourceManager } from "./balance/ResourceManager";
+import { TransferLimits, type FileTransferOptions, type TransferKind } from "./balance/TransferLimits";
 
-export type { FileTransferOptions, TransferBalance, TransferKind } from "./TransferLimits";
+export type { FileTransferOptions, TransferBalance, TransferKind } from "./balance/TransferLimits";
 
 const SMALL_FILE_SIZE = 20 * 1024;
 const LARGE_FILE_SIZE = 20 * 1024 * 1024;

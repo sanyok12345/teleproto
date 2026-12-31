@@ -26,8 +26,9 @@ function survivesStop({ client, stops, main, dcId }: Call): boolean {
 }
 
 export function moveToWaitFor(call: Call): Promise<unknown> | undefined {
-    const { _sender, _switching } = call.client;
-    return _sender || call.ownTarget || !isForHome(call) ? undefined : _switching?.task;
+    const { _sender, _switching, _mainConnection } = call.client;
+    if (!_switching || _sender || call.ownTarget || !isForHome(call)) return undefined;
+    return _mainConnection.nextSession(_switching);
 }
 
 export function chooseTarget(call: Call): RequestTarget {

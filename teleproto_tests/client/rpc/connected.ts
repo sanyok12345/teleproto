@@ -3,6 +3,7 @@ import { Api, TelegramClient } from "../../../teleproto";
 import type { TelegramClientParams } from "../../../teleproto/client/TelegramBaseClient";
 import { RPCMessageToError } from "../../../teleproto/errors";
 import { Logger } from "../../../teleproto/extensions";
+import Deferred from "../../../teleproto/extensions/Deferred";
 import type { MTProtoSender, RequestState } from "../../../teleproto/network";
 import { MemorySession } from "../../../teleproto/sessions";
 
@@ -23,7 +24,7 @@ export function connected(options: TelegramClientParams = {}) {
 export function startMove(client: TelegramClient, dcId: number, reached: () => MTProtoSender, ms: number) {
     client._sender = undefined;
     const task = new Promise<boolean>((resolve) => setTimeout(() => ((client._sender = reached()), resolve(true)), ms));
-    client._mainConnection.move = { dcId, task };
+    client._mainConnection.move = { dcId, task, opened: new Deferred() };
 }
 
 export function answering(...answers: unknown[]) {

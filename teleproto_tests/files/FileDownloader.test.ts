@@ -2,10 +2,10 @@ import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
-import { FileDownloader, type PartSink } from "../../teleproto/client/files/FileDownloader";
+import { FileDownloader, type PartSink } from "../../teleproto/client/files/download/FileDownloader";
 import type { FileTransfers } from "../../teleproto/client/files/FileTransfers";
-import { ResourceManager } from "../../teleproto/client/files/ResourceManager";
-import { OrderedSink } from "../../teleproto/client/files/sinks";
+import { ResourceManager } from "../../teleproto/client/files/balance/ResourceManager";
+import { OrderedSink } from "../../teleproto/client/files/download/sinks";
 import { MemorySession } from "../../teleproto/sessions";
 
 const MB = 1024 * 1024;

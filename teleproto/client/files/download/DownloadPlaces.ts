@@ -1,4 +1,4 @@
-import { MediaAbortError } from "../../errors";
+import { MediaAbortError } from "../../../errors";
 
 interface Queue {
     active: number;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { ResourceManager } from "../../teleproto/client/files/ResourceManager";
-import { ResourceState } from "../../teleproto/client/files/ResourceState";
+import { ResourceManager } from "../../teleproto/client/files/balance/ResourceManager";
+import { ResourceState } from "../../teleproto/client/files/balance/ResourceState";
 
 test("a transfer larger than the whole window goes on one request at a time", async () => {
     const manager = new ResourceManager(64, "baseline");

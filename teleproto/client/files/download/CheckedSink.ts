@@ -1,7 +1,7 @@
 import bigInt = require("big-integer");
-import { Buffer, crypto } from "../../platform";
-import { Api } from "../../tl";
-import type { TelegramClient } from "../TelegramClient";
+import { Buffer, crypto } from "../../../platform";
+import { Api } from "../../../tl";
+import type { TelegramClient } from "../../TelegramClient";
 import type { PartSink } from "./FileDownloader";
 import { OrderedSink } from "./sinks";
 

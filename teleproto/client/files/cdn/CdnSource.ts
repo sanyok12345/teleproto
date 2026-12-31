@@ -1,5 +1,5 @@
-import { Api } from "../../tl";
-import { Buffer, crypto } from "../../platform";
+import { Api } from "../../../tl";
+import { Buffer, crypto } from "../../../platform";
 
 interface BlockHash {
     limit: number;

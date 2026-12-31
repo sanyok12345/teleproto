@@ -1,5 +1,5 @@
-import type { FileLike } from "../../define";
-import { Buffer, fs } from "../../platform";
+import type { FileLike } from "../../../define";
+import { Buffer, fs } from "../../../platform";
 import { CustomFile, isNamedBlob, type NamedBlob } from "./CustomFile";
 import type { UploadSource } from "./uploadRegistry";
 

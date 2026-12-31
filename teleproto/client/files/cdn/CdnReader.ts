@@ -1,8 +1,8 @@
 import bigInt = require("big-integer");
-import { Api } from "../../tl";
-import type { Buffer } from "../../platform";
+import { Api } from "../../../tl";
+import type { Buffer } from "../../../platform";
 import { CdnSource } from "./CdnSource";
-import type { FileTransfers } from "./FileTransfers";
+import type { FileTransfers } from "../FileTransfers";
 import { SilenceTimer } from "./SilenceTimer";
 
 const HASHED_BLOCK_SIZE = 128 * 1024;

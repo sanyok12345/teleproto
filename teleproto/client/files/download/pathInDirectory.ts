@@ -1,4 +1,4 @@
-import { fs } from "../../platform";
+import { fs } from "../../../platform";
 
 const MAX_REMEMBERED = 1000;
 

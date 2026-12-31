@@ -1,6 +1,6 @@
-import type { RPCError } from "../../errors";
-import { SessionReplacedError } from "../../network/session/SessionStopped";
-import { fixedPause, type Repeats } from "../rpc/Repeats";
+import type { RPCError } from "../../../errors";
+import { SessionReplacedError } from "../../../network/session/SessionStopped";
+import { fixedPause, type Repeats } from "../../rpc/Repeats";
 
 const MAX_LOST_SESSIONS = 5;
 

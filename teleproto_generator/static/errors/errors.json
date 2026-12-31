@@ -6657,7 +6657,7 @@
         "BOT_POLLS_DISABLED": "You cannot create polls under a bot account",
         "CHANNEL_BANNED": "The channel is banned",
         "CHP_CALL_FAIL": "The statistics cannot be retrieved at this time",
-        "ENCRYPTION_OCCUPY_FAILED": "TDLib developer claimed it is not an error while accepting secret chats and 500 is used instead of 420",
+        "ENCRYPTION_OCCUPY_FAILED": "The secret chat cannot be accepted right now, try again later.",
         "FIELD_NAME_EMPTY": "The field with the name FIELD_NAME is missing",
         "FIELD_NAME_INVALID": "The field with the name FIELD_NAME is invalid",
         "FILE_PART_0_MISSING": "File part 0 missing",

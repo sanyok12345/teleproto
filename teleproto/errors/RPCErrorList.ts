@@ -8022,10 +8022,10 @@ export class ChpCallFailError extends ServerError {
     }
 }
 
-/** TDLib developer claimed it is not an error while accepting secret chats and 500 is used instead of 420 */
+/** The secret chat cannot be accepted right now, try again later. */
 export class EncryptionOccupyFailedError extends ServerError {
     constructor(args: ErrorArgs) {
-        const message = "TDLib developer claimed it is not an error while accepting secret chats and 500 is used instead of 420" + RPCError._fmtRequest(args.request);
+        const message = "The secret chat cannot be accepted right now, try again later." + RPCError._fmtRequest(args.request);
         super(message, args.request);
         this.message = message;
         this.errorMessage = "ENCRYPTION_OCCUPY_FAILED";

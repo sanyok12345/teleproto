@@ -109,6 +109,12 @@ describe("markdown syntax", () => {
         for (const [source, text, entities] of cases) assert.deepEqual(plain(markdown.parse(source)), { text, entities }, source);
     });
 
+    test("the number of entities has no limit", () => {
+        const code = "`a` ".repeat(150000);
+        assert.equal(parseMarkdown({ text: `${code}[a](t.me)`, entities: [] }).entities.length, 150001);
+        assert.equal(parseMarkdown({ text: `**a \`b\` c** ${"**a** ".repeat(150000)}**a \`b\` c**`, entities: [] }).entities.length, 150004);
+    });
+
     test("stray markers around code stay in the text", () => {
         for (const source of ["2 ** 3 `a` 4 ** 5", "5** `a` **b", "**a `b` c", "a `b` c**", "**a `b` **c"]) {
             const { text, entities } = plain(markdown.parse(source));
@@ -140,5 +146,70 @@ describe("markdown syntax", () => {
 
     test("keeps the formatting of a text that looks like Markdown", () => {
         assert.equal(markdown.render({ text: "Title\na || b || c", entities: [toEntity(["Bold", 0, 5])] }), "**Title**\na || b || c");
+    });
+});
+
+describe("entities a program passes itself", () => {
+    test("overlapping entities of one kind keep their ranges around a link", () => {
+        const url = "http://t.me/";
+        const cases: [string, EntityTuple[], string, EntityTuple[]][] = [
+            ["ab [cd](t.me) ef", [["Bold", 0, 16], ["Bold", 4, 1]], "ab cd ef", [["Bold", 0, 3], ["TextUrl", 3, 2, url], ["Bold", 3, 2], ["Bold", 3, 1], ["Bold", 5, 3]]],
+            ["ab [cd](t.me) ef", [["Bold", 0, 5], ["Bold", 1, 15]], "ab cd ef", [["Bold", 0, 3], ["Bold", 1, 2], ["TextUrl", 3, 2, url], ["Bold", 3, 2], ["Bold", 3, 1], ["Bold", 5, 3]]],
+            ["[cd](t.me) @abcd e", [["Bold", 0, 18], ["Bold", 1, 16], ["Mention", 11, 5]], "cd @abcd e", [["TextUrl", 0, 2, url], ["Bold", 0, 2], ["Bold", 0, 2], ["Bold", 2, 1], ["Bold", 2, 1], ["Bold", 3, 7], ["Bold", 3, 6], ["Mention", 3, 5]]],
+        ];
+        for (const [text, given, expected, entities] of cases) {
+            assert.deepEqual(plain(parseMarkdown({ text, entities: given.map(toEntity) })), { text: expected, entities });
+        }
+    });
+
+    test("overlapping code and quotes and styles over code keep their ranges", () => {
+        const cases: [string, EntityTuple[], string, EntityTuple[]][] = [
+            ["0123456789abcdef", [["Code", 0, 10], ["Pre", 5, 10]], "0123456789abcdef", [["Code", 0, 10], ["Pre", 5, 10]]],
+            ["0123456789 **ab**", [["Bold", 0, 11], ["Code", 5, 3]], "0123456789 ab", [["Bold", 0, 11], ["Code", 5, 3], ["Bold", 11, 2]]],
+            ["0123 **ab** 45", [["Italic", 0, 14], ["Code", 1, 2]], "0123 ab 45", [["Italic", 0, 10], ["Code", 1, 2], ["Bold", 5, 2]]],
+            ["01 **ab** 23", [["BlockQuote", 0, 3], ["BlockQuote", 1, 11]], "01 ab 23", [["BlockQuote", 0, 3], ["BlockQuote", 1, 7], ["Bold", 3, 2]]],
+        ];
+        for (const [text, given, expected, entities] of cases) {
+            assert.deepEqual(plain(parseMarkdown({ text, entities: given.map(toEntity) })), { text: expected, entities });
+        }
+    });
+
+    test("a text without markup keeps them as they are", () => {
+        const entities: EntityTuple[] = [["Bold", 0, 17], ["TextUrl", 0, 11, "http://t.me/"], ["BlockQuote", 6, 5]];
+        assert.deepEqual(plain(parseMarkdown({ text: "hello quote world", entities: entities.map(toEntity) })), { text: "hello quote world", entities });
+    });
+
+    test("they end with the text", () => {
+        const given: EntityTuple[] = [["Bold", 0, 1000], ["BlockQuote", 6, 1000], ["Code", 1000000000, 1]];
+        assert.deepEqual(plain(parseMarkdown({ text: "hello **[a](t.me)**", entities: given.map(toEntity) })), {
+            text: "hello a",
+            entities: [["Bold", 0, 6], ["BlockQuote", 6, 1], ["TextUrl", 6, 1, "http://t.me/"], ["Bold", 6, 1], ["Bold", 6, 1]],
+        });
+    });
+
+    test("no character gains or loses a given entity, whatever overlaps", () => {
+        const random = seededRandom(11);
+        const kinds: EntityTuple[] = [["Bold", 0, 0], ["Italic", 0, 0], ["Spoiler", 0, 0], ["Mention", 0, 0], ["PreCode", 0, 0, "given"], ["TextUrl", 0, 0, "https://given.example/"], ["BlockQuote", 0, 0]];
+        const covering = (entities: readonly EntityTuple[], index: number) =>
+            kinds
+                .filter(([type, , , argument]) => entities.some(([t, offset, length, a]) => t === type && a === argument && offset <= index && index < offset + length))
+                .map(([type]) => type);
+        for (let n = 0; n < 1000; n++) {
+            let next = 0x4e00;
+            const words = () => Array.from({ length: random(1, 3) }, () => String.fromCharCode(next++)).join("");
+            const text = Array.from({ length: random(1, 8) }, () => [`[${words()}](t.me/1)`, `\`${words()}\``, words(), ` ${words()} `][random(0, 3)]).join("");
+            const given = Array.from({ length: random(1, 6) }, (): EntityTuple => {
+                const [type, , , ...argument] = kinds[random(0, kinds.length - 1)];
+                const offset = random(0, text.length - 1);
+                return [type, offset, random(1, text.length - offset), ...argument];
+            });
+            const parsed = plain(parseMarkdown({ text, entities: given.map(toEntity) }));
+            const characters = [...text].filter((char) => char >= "\u4e00");
+            assert.deepEqual([...parsed.text].filter((char) => char >= "\u4e00"), characters);
+            for (const [, offset, length] of parsed.entities) assert.ok(offset >= 0 && length > 0 && offset + length <= parsed.text.length, JSON.stringify({ text, given }));
+            for (const char of characters) {
+                assert.deepEqual(covering(parsed.entities, parsed.text.indexOf(char)), covering(given, text.indexOf(char)), JSON.stringify({ text, given }));
+            }
+        }
     });
 });

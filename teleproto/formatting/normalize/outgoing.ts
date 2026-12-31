@@ -1,6 +1,6 @@
 import type { TextEntity } from "../model";
 import { isSplittable, isUserEntity, sortEntities } from "../rules";
-import { splitEntities } from "./nesting";
+import { splitEntities } from "./splitEntities";
 
 const MAX_USER_ENTITIES = 100;
 

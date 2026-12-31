@@ -3,7 +3,6 @@ import {
     BLOCKQUOTE_MASK,
     CONTINUOUS_MASK,
     SPLITTABLE_MASK,
-    SPLITTABLE_TYPES,
     entityEnd,
     hasValidArgument,
     isBlockquote,
@@ -14,8 +13,9 @@ import {
     splittableIndex,
     typeMask,
 } from "../rules";
+import { splitEntities } from "./splitEntities";
 
-const INT32_MAX = 2147483647;
+export { splitEntities } from "./splitEntities";
 
 export function removeEmptyEntities(entities: readonly TextEntity[]): TextEntity[] {
     return entities.filter((entity) => entity.length > 0 && hasValidArgument(entity));
@@ -76,64 +76,6 @@ function removeEntitiesIntersectingBlockquote(entities: readonly TextEntity[], b
                 (entity.offset < blockquote.offset && blockquote.offset < entityEnd(entity)))
         );
     });
-}
-
-export function splitEntities(entities: readonly TextEntity[], others: readonly TextEntity[]): TextEntity[] {
-    const beginPos = [0, 0, 0, 0, 0];
-    const endPos = [0, 0, 0, 0, 0];
-    const result: TextEntity[] = [];
-    let current = 0;
-
-    const flush = (offset: number) => {
-        for (const type of SPLITTABLE_TYPES) {
-            const index = splittableIndex(type);
-            if (endPos[index] === 0 || beginPos[index] >= offset) continue;
-            if (endPos[index] <= offset) {
-                result.push({ type, offset: beginPos[index], length: endPos[index] - beginPos[index] });
-                beginPos[index] = 0;
-                endPos[index] = 0;
-            } else {
-                result.push({ type, offset: beginPos[index], length: offset - beginPos[index] });
-                beginPos[index] = offset;
-            }
-        }
-    };
-
-    const add = (endOffset: number) => {
-        while (current < entities.length) {
-            const entity = entities[current];
-            if (entity.offset >= endOffset) break;
-            if (!isSplittable(entity)) throw new Error(`Unexpected ${entity.type} among splittable entities`);
-            const index = splittableIndex(entity.type);
-            if (entity.offset <= endPos[index] && endPos[index] !== 0) {
-                endPos[index] = Math.max(endPos[index], entityEnd(entity));
-            } else {
-                flush(entity.offset);
-                beginPos[index] = entity.offset;
-                endPos[index] = entityEnd(entity);
-            }
-            current++;
-        }
-        flush(endOffset);
-    };
-
-    const stack: TextEntity[] = [];
-    const addOffset = (offset: number) => {
-        while (stack.length && offset >= entityEnd(stack[stack.length - 1])) {
-            const top = stack.pop()!;
-            const size = result.length;
-            add(entityEnd(top));
-            if (isPre(top)) result.length = size;
-        }
-        add(offset);
-    };
-
-    for (const other of others) {
-        addOffset(other.offset);
-        stack.push(other);
-    }
-    addOffset(INT32_MAX);
-    return sortEntities(result);
 }
 
 function resplitEntities(splittable: readonly TextEntity[], entities: TextEntity[]): TextEntity[] {

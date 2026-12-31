@@ -2,6 +2,8 @@ import { utf8Width } from "../unicode";
 import { UNICODE_CATEGORIES } from "./unicodeCategories";
 import { UNICODE_LOWERCASE } from "./unicodeLowercase";
 
+export { toLowerAscii as asciiLowerCase } from "../links/strings";
+
 const CATEGORIES = ["unknown", "letter", "decimalNumber", "number", "separator"] as const;
 
 export type UnicodeCategory = (typeof CATEGORIES)[number];
@@ -50,10 +52,6 @@ function toLowerCodePoint(code: number): number {
 
 export function unicodeLowerCase(text: string): string {
     return Array.from(text, (character) => String.fromCodePoint(toLowerCodePoint(character.codePointAt(0)!))).join("");
-}
-
-export function asciiLowerCase(text: string): string {
-    return text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 }
 
 export function codePoints(characters: string): ReadonlySet<number> {

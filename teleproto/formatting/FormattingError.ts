@@ -6,3 +6,12 @@ export class FormattingError extends Error {
         this.name = "FormattingError";
     }
 }
+
+export function ifValid<T>(read: () => T): T | undefined {
+    try {
+        return read();
+    } catch (error) {
+        if (error instanceof FormattingError) return undefined;
+        throw error;
+    }
+}

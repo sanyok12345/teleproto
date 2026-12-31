@@ -1,7 +1,7 @@
 import type { FormattedText, TextEntity } from "../model";
 import { entityEnd, isSplittable, isUserEntity, sortEntities, withRange } from "../rules";
-import { isHighSurrogate, isLowSurrogate } from "../unicode";
-import { fixEntities, removeEmptyEntities } from "../normalize/nesting";
+import { codePointLength } from "../unicode";
+import { renderableEntities } from "../normalize/renderable";
 import { parseMarkdown } from "./parseMarkdown";
 
 const MARKERS: Partial<Record<TextEntity["type"], string>> = { italic: "__", bold: "**", strike: "~~", spoiler: "||", code: "`" };
@@ -38,41 +38,47 @@ function closing(entity: TextEntity): string | undefined {
     return MARKERS[entity.type];
 }
 
-function insertMarkers(source: string, entities: readonly TextEntity[]): FormattedText {
-    let text = "";
-    const kept: TextEntity[] = [];
-    const open: { entity: TextEntity; addedBefore: number }[] = [];
-    let current = 0;
-    let added = 0;
-    for (let pos = 0; pos <= source.length; pos++) {
-        const continuation = pos > 0 && isLowSurrogate(source.charCodeAt(pos)) && isHighSurrogate(source.charCodeAt(pos - 1));
-        if (!continuation) {
-            for (let i = open.length - 1; i >= 0; i--) {
-                const { entity, addedBefore } = open[i];
-                if (entityEnd(entity) > pos) continue;
-                open.splice(i, 1);
-                const marker = closing(entity);
-                if (marker === undefined) {
-                    kept.push(withRange(entity, entity.offset + addedBefore, entity.length + added - addedBefore));
-                } else {
-                    text += marker;
-                    added += marker.length;
-                }
+class MarkerInserter {
+    private text = "";
+    private readonly kept: TextEntity[] = [];
+    private readonly open: { entity: TextEntity; addedBefore: number }[] = [];
+
+    constructor(private readonly source: string) {}
+
+    insert(entities: readonly TextEntity[]): FormattedText {
+        const { source } = this;
+        let next = 0;
+        for (let pos = 0; pos <= source.length; pos++) {
+            const isInsidePair = codePointLength(source, pos - 1) === 2;
+            if (!isInsidePair) {
+                this.closeAt(pos);
+                while (next < entities.length && entities[next].offset <= pos) this.openAt(pos, entities[next++]);
             }
-            while (current < entities.length && pos >= entities[current].offset) {
-                const entity = entities[current++];
-                const marker = opening(entity, source[pos] ?? "\0");
-                if (marker !== undefined) {
-                    text += marker;
-                    added += marker.length;
-                }
-                open.push({ entity, addedBefore: added });
-            }
+            if (pos < source.length) this.text += source[pos];
         }
-        if (pos === source.length) break;
-        text += source[pos];
+        return { text: this.text, entities: sortEntities(this.kept) };
     }
-    return { text, entities: sortEntities(kept) };
+
+    private openAt(pos: number, entity: TextEntity): void {
+        this.text += opening(entity, this.source[pos]) ?? "";
+        this.open.push({ entity, addedBefore: this.text.length - pos });
+    }
+
+    private closeAt(pos: number): void {
+        for (let i = this.open.length - 1; i >= 0; i--) {
+            const { entity, addedBefore } = this.open[i];
+            if (entityEnd(entity) > pos) continue;
+            this.open.splice(i, 1);
+            const marker = closing(entity);
+            const added = this.text.length - pos;
+            if (marker !== undefined) this.text += marker;
+            else this.kept.push(withRange(entity, entity.offset + addedBefore, entity.length + added - addedBefore));
+        }
+    }
+}
+
+function insertMarkers(source: string, entities: readonly TextEntity[]): FormattedText {
+    return new MarkerInserter(source).insert(entities);
 }
 
 function joinSplitEntities(entities: readonly TextEntity[]): TextEntity[] {
@@ -99,11 +105,7 @@ export function getMarkdown(input: FormattedText): FormattedText {
 
 export function renderMarkdown(formatted: FormattedText): string {
     const { text } = formatted;
-    const entities = fixEntities(
-        removeEmptyEntities(
-            formatted.entities.filter((entity) => entity.offset >= 0 && entityEnd(entity) <= text.length && isUserEntity(entity))
-        )
-    );
+    const entities = renderableEntities(formatted);
     const normalized = { text, entities };
     const markdown = getMarkdown(normalized);
     return markdown === normalized ? insertMarkers(text, joinSplitEntities(entities)).text : markdown.text;

@@ -1,6 +1,6 @@
 import type { TextRange } from "../model";
 import { asciiLowerCase, isDomainLabelCharacter, skipForward, utf8LengthExceeds } from "./characters";
-import { skipUrlPath } from "./urls";
+import { skipUrlPath } from "./matchUrls";
 
 const MAX_DOMAIN_LENGTH = 253;
 

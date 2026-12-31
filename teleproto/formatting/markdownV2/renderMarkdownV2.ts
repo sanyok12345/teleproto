@@ -1,7 +1,7 @@
 import type { FormattedText, TextEntity } from "../model";
-import { entityEnd, isPre, withRange } from "../rules";
+import { entityEnd } from "../rules";
 import { formatDateFormat } from "../links/dateFormat";
-import { fixEntities, removeEmptyEntities } from "../normalize/nesting";
+import { fitQuotesToLines } from "./quotes";
 
 const ESCAPED = new Set("_*[]()~`>#+-=|{}.!\\");
 
@@ -47,58 +47,6 @@ function markers(entity: TextEntity): Markers | undefined {
         default:
             return undefined;
     }
-}
-
-function lineEnd(text: string, offset: number): number {
-    if (offset === 0 || offset === text.length || text[offset - 1] === "\n") return offset;
-    const newline = text.indexOf("\n", offset);
-    return newline < 0 ? text.length : newline + 1;
-}
-
-function mergeQuotes(text: string, entities: readonly TextEntity[]): TextEntity[] {
-    const result: TextEntity[] = [];
-    let quote = -1;
-    for (const entity of entities) {
-        if (entity.type !== "blockquote") {
-            result.push(entity);
-            continue;
-        }
-        const end = lineEnd(text, entityEnd(entity));
-        const previous = result[quote];
-        if (previous?.type === "blockquote" && entityEnd(previous) >= entity.offset) {
-            const length = Math.max(end, entityEnd(previous)) - previous.offset;
-            result[quote] = { ...previous, length, collapsed: entity.collapsed };
-        } else {
-            quote = result.push({ ...entity, length: end - entity.offset }) - 1;
-        }
-    }
-    return result;
-}
-
-function prepare(text: string, input: readonly TextEntity[]): TextEntity[] {
-    const lineStart = (offset: number) => offset === 0 || text[offset - 1] === "\n";
-    const usable = fixEntities(
-        removeEmptyEntities(
-            input.filter(
-                (entity) =>
-                    entity.offset >= 0 &&
-                    entityEnd(entity) <= text.length &&
-                    markers(entity) !== undefined &&
-                    (entity.type !== "blockquote" || lineStart(entity.offset))
-            )
-        )
-    );
-    const entities = fixEntities(mergeQuotes(text, usable));
-    const quotes = entities.filter((entity) => entity.type === "blockquote");
-    if (!quotes.length) return entities;
-    const clamped = entities.map((entity) => {
-        const end = entityEnd(entity);
-        if (entity.type === "blockquote" || text[end - 1] !== "\n") return entity;
-        const isBeforeQuote = isPre(entity) && quotes.some((quote) => quote.offset === end);
-        const isLastInQuote = quotes.some((quote) => quote.offset <= entity.offset && entityEnd(quote) === end);
-        return isBeforeQuote || isLastInQuote ? withRange(entity, entity.offset, entity.length - 1) : entity;
-    });
-    return fixEntities(removeEmptyEntities(clamped));
 }
 
 class MarkdownV2Renderer {
@@ -171,5 +119,5 @@ class MarkdownV2Renderer {
 }
 
 export function renderMarkdownV2(formatted: FormattedText): string {
-    return new MarkdownV2Renderer(formatted.text).render(prepare(formatted.text, formatted.entities));
+    return new MarkdownV2Renderer(formatted.text).render(fitQuotesToLines(formatted));
 }

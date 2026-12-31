@@ -1,7 +1,7 @@
 import type { FormattedText, TextEntity } from "../model";
 import { entityEnd } from "../rules";
 import { formatDateFormat } from "../links/dateFormat";
-import { fixEntities, removeEmptyEntities } from "../normalize/nesting";
+import { renderableEntities } from "../normalize/renderable";
 
 export const HTML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
@@ -50,9 +50,6 @@ export function htmlTags(entity: TextEntity): [string, string] | undefined {
 
 export function renderHtml(formatted: FormattedText): string {
     const { text } = formatted;
-    const renderable = formatted.entities.filter(
-        (entity) => entity.offset >= 0 && entityEnd(entity) <= text.length && htmlTags(entity) !== undefined
-    );
     const stack: { end: number; close: string }[] = [];
     let html = "";
     let pos = 0;
@@ -63,7 +60,7 @@ export function renderHtml(formatted: FormattedText): string {
             pos = top.end;
         }
     };
-    for (const entity of fixEntities(removeEmptyEntities(renderable))) {
+    for (const entity of renderableEntities(formatted)) {
         const tags = htmlTags(entity);
         if (!tags) continue;
         closeUntil(entity.offset);

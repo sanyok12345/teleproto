@@ -47,6 +47,13 @@ describe("parse_markdown_v2", () => {
     for (const c of fixtures.parseMarkdownV2 as MarkdownCase[]) {
         test(`#${c.line} ${JSON.stringify(c.markdown)}`, () => checkCase(c));
     }
+
+    test("a carriage return may stand beside the mark of a collapsed quote", () => {
+        for (const [markdown, text, length] of [[">a||\r\nb", "a\r\nb", 3], [">a\r||\nb", "a\r\nb", 3], [">\r||>\nb", "\r\nb", 2]] as const) {
+            assert.deepEqual(parsed(markdown, true), { text, entities: [["ExpandableBlockQuote", 0, length]] });
+        }
+        assert.throws(() => parsed(">a||\r\r\nb", true), { message: "Can't find end of Spoiler entity at byte offset 2" });
+    });
 });
 
 describe("lenient markdownV2", () => {
@@ -57,6 +64,14 @@ describe("lenient markdownV2", () => {
             assert.equal(parseMarkdownV2(source).text, source);
             assert.ok(performance.now() - started < 2000, JSON.stringify(piece));
         }
+    });
+
+    test("long texts full of quotes are read quickly", () => {
+        const started = performance.now();
+        const { text, entities } = parseMarkdownV2(">a\n\n".repeat(200000));
+        assert.ok(performance.now() - started < 2000);
+        assert.equal(text, "a\n\n".repeat(200000));
+        assert.equal(entities.length, 200000);
     });
 
     test("unescaped reserved characters stay in the text", () => {

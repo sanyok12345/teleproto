@@ -57,6 +57,31 @@ describe("lenient html", () => {
         }
     });
 
+    test("long texts full of tags that close nothing are read quickly", () => {
+        const sources: [string, string, number][] = [
+            ["<b>".repeat(20000) + "</i>".repeat(20000) + "x", "x", 20000],
+            ["<i>".repeat(20000) + "<b>".repeat(20000) + "x" + "</i>".repeat(20000), "x", 40000],
+            ["</".repeat(40000) + "a <b>x</b>", "</".repeat(40000) + "a x", 1],
+        ];
+        for (const [source, text, count] of sources) {
+            const started = performance.now();
+            const result = parseHtml(source);
+            assert.ok(performance.now() - started < 1000, source.slice(0, 20));
+            assert.equal(result.text, text);
+            assert.equal(result.entities.length, count);
+        }
+    });
+
+    test("NUL ends a tag and other spaces only do in lenient HTML", () => {
+        const errors: [string, string][] = [
+            ["<b a=b \0c>x</b>", 'Empty attribute name in the tag "b" at byte offset 0'],
+            ["<b a=b\0>x</b>", "Unclosed start tag at byte offset 0"],
+            ["<b>x</b\u00a0>", 'Unmatched end tag at byte offset 4, expected "</b>", found "</b\u00a0>"'],
+        ];
+        for (const [source, message] of errors) assert.throws(() => parseHtml(source, { strict: true }), { message });
+        assert.deepEqual(parsed("<b>x</b\u00a0>"), { text: "x", entities: [["Bold", 0, 1]] });
+    });
+
     test("comments, declarations and unknown tags are dropped", () => {
         assert.deepEqual(parsed("<b>Report</b><!-- draft <br> --> 2 < 3"), { text: "Report 2 < 3", entities: [["Bold", 0, 6]] });
         assert.deepEqual(parsed("a<!-->b<!--->c<!-- x --!>d"), { text: "abcd", entities: [] });
@@ -115,6 +140,15 @@ describe("lenient html", () => {
         });
         assert.deepEqual(parsed("&amp;nbsp; &nosuch; &mdashx &"), { text: "&nbsp; &nosuch; &mdashx &", entities: [] });
         assert.deepEqual(parsed('<a href="t.me/?a=1&copy=2&amp;q=caf&eacute;">x</a>').entities, [["TextUrl", 0, 1, "http://t.me/?a=1&copy=2&q=café"]]);
+    });
+
+    test("references named like the members of an object stay in the text", () => {
+        for (const name of ["constructor", "toString", "valueOf", "hasOwnProperty"]) {
+            const source = `a &${name}; b &${name} c`;
+            assert.deepEqual(parsed(source), { text: source, entities: [] });
+            assert.deepEqual(parsed(source, true), { text: source, entities: [] });
+            assert.deepEqual(parsed(`<a href="https://t.me/?a=1&${name}=2">x</a>`).entities, [["TextUrl", 0, 1, `https://t.me/?a=1&${name}=2`]]);
+        }
     });
 
     test("strict HTML decodes only the four named references Telegram knows", () => {

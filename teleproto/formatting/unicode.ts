@@ -24,16 +24,16 @@ export function utf8Width(code: number): number {
     return code > 0xffff ? 4 : 3;
 }
 
+export function codePointLength(text: string, index: number): number {
+    return isHighSurrogate(text.charCodeAt(index)) && isLowSurrogate(text.charCodeAt(index + 1)) ? 2 : 1;
+}
+
 export function utf8Length(text: string): number {
     let length = 0;
-    for (let i = 0; i < text.length; i++) {
-        const code = text.charCodeAt(i);
-        if (isHighSurrogate(code) && isLowSurrogate(text.charCodeAt(i + 1))) {
-            length += 4;
-            i++;
-        } else {
-            length += utf8Width(code);
-        }
+    for (let i = 0; i < text.length; ) {
+        const size = codePointLength(text, i);
+        length += size === 2 ? 4 : utf8Width(text.charCodeAt(i));
+        i += size;
     }
     return length;
 }

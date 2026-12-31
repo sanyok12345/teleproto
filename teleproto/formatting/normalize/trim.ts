@@ -1,4 +1,4 @@
-import { MAX_UNIT_BYTES, isHighSurrogate, isLowSurrogate } from "../unicode";
+import { MAX_UNIT_BYTES, codePointLength, utf8Width } from "../unicode";
 
 const TRIMMED = new Set([0x20, 0x09, 0x0d, 0x0a, 0x00, 0x0b]);
 const INVISIBLE = new Set([0x20, 0x0a, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202e, 0xfeff, 0xa0]);
@@ -55,14 +55,12 @@ export function isEmptyString(text: string): boolean {
 export function truncateUtf8(text: string, maxBytes: number): string {
     if (text.length * MAX_UNIT_BYTES <= maxBytes) return text;
     let bytes = 0;
-    let i = 0;
-    while (i < text.length) {
-        const code = text.charCodeAt(i);
-        const pair = isHighSurrogate(code) && isLowSurrogate(text.charCodeAt(i + 1));
-        const width = pair ? 4 : code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
-        if (bytes + width > maxBytes) break;
-        bytes += width;
-        i += pair ? 2 : 1;
+    let end = 0;
+    while (end < text.length) {
+        const size = codePointLength(text, end);
+        bytes += size === 2 ? 4 : utf8Width(text.charCodeAt(end));
+        if (bytes > maxBytes) break;
+        end += size;
     }
-    return text.slice(0, i);
+    return text.slice(0, end);
 }

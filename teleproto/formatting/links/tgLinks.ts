@@ -1,7 +1,7 @@
 import { FormattingError } from "../FormattingError";
 import type { DateFormat } from "../model";
 import { parseDateFormat } from "./dateFormat";
-import { parseInteger, splitParameter, toLowerAscii } from "./strings";
+import { parseInteger, splitParameter, startsWithIgnoreCase, toLowerAscii } from "./strings";
 
 function parameters(query: string): [string, string][] {
     const hash = query.indexOf("#");
@@ -13,9 +13,8 @@ function isHostEnd(url: string, host: string): boolean {
 }
 
 export function linkUserId(link: string): bigint | undefined {
-    let url = toLowerAscii(link);
-    if (!url.startsWith("tg:")) return undefined;
-    url = url.slice(3);
+    if (!startsWithIgnoreCase(link, "tg:")) return undefined;
+    let url = toLowerAscii(link.slice(3));
     if (url.startsWith("//")) url = url.slice(2);
     if (!url.startsWith("user") || !isHostEnd(url, "user")) return undefined;
     url = url.slice(4);

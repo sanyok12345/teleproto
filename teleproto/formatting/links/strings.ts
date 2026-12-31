@@ -32,7 +32,7 @@ export function splitParameter(parameter: string): [string, string] {
 }
 
 export function toLowerAscii(text: string): string {
-    return text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+    return /[A-Z]/.test(text) ? text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase()) : text;
 }
 
 export function startsWithIgnoreCase(text: string, prefix: string): boolean {

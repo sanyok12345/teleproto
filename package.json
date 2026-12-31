@@ -1,6 +1,6 @@
 {
     "name": "teleproto",
-    "version": "1.237.1",
+    "version": "1.238.0",
     "description": "Telegram MTProto client for Node.js and browsers, written in TypeScript",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",

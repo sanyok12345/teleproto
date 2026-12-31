@@ -1,3 +1,4 @@
+import { base64url } from "../../../extensions/base64url";
 import { Buffer, crypto, net } from "../../../platform";
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 45_000;
@@ -39,10 +40,6 @@ export interface WebProxyOptions {
 }
 
 export type RelayOptions = ReturnType<typeof readRelayOptions>;
-
-export function base64url(data: Buffer): string {
-    return data.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 
 function readServer(server: string): { host: string; path: string } {
     const input = server.trim().replace(/^https:\/\//i, "");

@@ -1,4 +1,5 @@
 import { Raw } from "../../events/Raw";
+import { base64url } from "../../extensions/base64url";
 import { timers } from "../../platform";
 import { Api } from "../../tl";
 import type { ApiCredentials, QrCodeAuthParams } from "../methods/auth";
@@ -105,8 +106,9 @@ export class QrCodeSignIn {
         const { authParams } = this;
         this.isShown = true;
         if (this.waiting.signal.aborted) return;
+        const url = `tg://login?token=${base64url(token)}`;
         const isOver = this.pause(CODE_LIFETIME_MS);
-        await this.unlessAborted(Promise.race([authParams.qrCode!({ token, expires }), isOver]));
+        await this.unlessAborted(Promise.race([authParams.qrCode!({ token, expires, url }), isOver]));
         await this.unlessAborted(isOver);
     }
 

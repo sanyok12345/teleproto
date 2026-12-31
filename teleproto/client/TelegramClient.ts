@@ -198,7 +198,7 @@ export class TelegramClient<
 
     /**
      * Logs in with a QR code that is scanned with another app where the user is logged in.
-     * The `qrCode` callback gets the token to show as a QR code.
+     * The `qrCode` callback gets the `url` to show as a QR code.
      *
      * The flow can be cancelled at any time (e.g. the user closed the page) by
      * passing an `abortSignal`; once aborted it stops polling for tokens and
@@ -212,9 +212,9 @@ export class TelegramClient<
      *     const user = await client.signInUserWithQrCode(
      *         { apiId, apiHash },
      *         {
-     *             qrCode: async (code) => {
+     *             qrCode: async ({ url }) => {
      *                 console.log("Convert the next string to a QR code and scan it");
-     *                 console.log(`tg://login?token=${code.token.toString("base64url")}`);
+     *                 console.log(url);
      *             },
      *             password: async (hint) => await input.text(`password (${hint})?`),
      *             onError: async (err) => {

@@ -1,6 +1,7 @@
+import { base64url } from "../../../extensions/base64url";
 import { Buffer } from "../../../platform";
 import { FrameType, readFrames, writeFrame } from "./frames";
-import { base64url, type RelayOptions } from "./relayOptions";
+import type { RelayOptions } from "./relayOptions";
 import type { RelayAnswer, RelayRequests } from "./RelayRequests";
 
 const VERSION = 1;

@@ -100,6 +100,15 @@ export interface SentCodeInfo {
     raw: Api.auth.SentCode;
 }
 
+/** A login token to show as a QR code. */
+export interface LoginQrCode {
+    token: Buffer;
+    /** When the token expires, as a Unix time in seconds. */
+    expires: number;
+    /** The text to put into the QR code. */
+    url: string;
+}
+
 /**
  * Parameters to sign in as a {@link Api.User}, with every step this may need.
  * To stop at any point, throw an error with the message `AUTH_USER_CANCEL`.
@@ -124,7 +133,7 @@ export interface UserAuthParams {
         termsOfService: Api.help.TermsOfService
     ) => Promise<boolean>;
     /** Shows a login token as a QR code, to be scanned with another app where you are signed in. */
-    qrCode?: (qrCode: { token: Buffer; expires: number }) => Promise<void>;
+    qrCode?: (qrCode: LoginQrCode) => Promise<void>;
     /** Called with the error when a step fails. Return `true` to stop, otherwise the step is repeated. */
     onError: (err: Error) => Promise<boolean> | void;
     /** Whether to ask for the code by SMS, if Telegram offers it. */
@@ -155,7 +164,7 @@ export interface QrCodeAuthParams extends UserPasswordAuthParams {
      * Shows a login token as a QR code, to be scanned with another app where you are signed in.
      * Called again with a fresh token until the code is scanned.
      */
-    qrCode?: (qrCode: { token: Buffer; expires: number }) => Promise<void>;
+    qrCode?: (qrCode: LoginQrCode) => Promise<void>;
     /** Called with the error when the password step fails. Return `true` to stop, otherwise the step is repeated. */
     onError: (err: Error) => Promise<boolean> | void;
     /** Cancels the QR login, e.g. when the user closed the page: it rejects with an `AbortError`. */

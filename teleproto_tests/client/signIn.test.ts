@@ -86,7 +86,7 @@ test("an email code that fails at once does not freeze the process", async () =>
     expect(asked).toBe(13);
 });
 
-const token = () => new Api.auth.LoginToken({ expires: 1, token: Buffer.alloc(1) });
+const token = () => new Api.auth.LoginToken({ expires: 1, token: Buffer.from("fbefff01", "hex") });
 
 test.each(["scanned", "aborted"])("a QR sign-in that is %s leaves nothing behind", async (how) => {
     let isScanned = false;
@@ -96,6 +96,7 @@ test.each(["scanned", "aborted"])("a QR sign-in that is %s leaves nothing behind
     const login = client.signInUserWithQrCode(api, { qrCode: shown, onError, abortSignal: controller.signal }).catch((error) => error.name);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(shown).toHaveBeenCalledTimes(3);
+    expect(shown).toHaveBeenCalledWith({ expires: 1, token: token().token, url: "tg://login?token=--__AQ" });
     if (how === "scanned") {
         isScanned = true;
         const [[, scanned]] = client.listEventHandlers();

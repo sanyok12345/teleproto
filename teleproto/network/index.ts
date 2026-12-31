@@ -1,3 +1,4 @@
+export { MTProtoSession } from "./session/MTProtoSession";
 export { Session, Session as MTProtoSender } from "./session/Session";
 export type {
     SessionOptions,

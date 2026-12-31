@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import net, { type AddressInfo, type Server } from "node:net";
+import { PassThrough } from "node:stream";
 import { HttpProxyTransport, SocksTransport, TcpTransport, Transport } from "../../teleproto/network";
 import type { TransportStream } from "../../teleproto/network/transport";
 
@@ -75,4 +76,24 @@ test("a proxy may answer with any status that means success", async () => {
     };
     expect([await dial("200 OK"), await dial("201 Created")]).toEqual(["connected", "connected"]);
     expect(await dial("302 Found")).toContain("refused CONNECT");
+});
+
+test("a socket tells when its last byte came, on both clocks, and that the other side has closed it", async () => {
+    const stream = new PassThrough();
+    class OwnTransport extends Transport {
+        async connect() {
+            return stream;
+        }
+    }
+    const socket = new (new OwnTransport().resolve().socket)();
+    await socket.connect(443, "149.154.167.51");
+    expect([socket.bytesAt, socket.lastDataAt, socket.isClosed]).toEqual([-Infinity, 0, false]);
+    const [now, date] = [performance.now(), Date.now()];
+    stream.write("x");
+    await socket.read(1);
+    expect(socket.bytesAt! - now).toBeGreaterThanOrEqual(0);
+    expect(socket.lastDataAt! - date).toBeGreaterThanOrEqual(0);
+    stream.destroy();
+    await expect(socket.read(1)).rejects.toThrow();
+    expect(socket.isClosed).toBe(true);
 });

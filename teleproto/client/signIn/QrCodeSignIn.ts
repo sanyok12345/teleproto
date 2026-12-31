@@ -3,7 +3,7 @@ import { timers } from "../../platform";
 import { Api } from "../../tl";
 import type { ApiCredentials, QrCodeAuthParams } from "../methods/auth";
 import type { TelegramClient } from "../TelegramClient";
-import { untilAborted } from "../untilAborted";
+import { untilAborted } from "../../extensions/untilAborted";
 import { errorMessageOf } from "./failures";
 
 const CODE_LIFETIME_MS = 30_000;

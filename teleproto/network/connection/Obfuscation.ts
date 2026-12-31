@@ -1,6 +1,7 @@
 import { generateRandomBytes, sha256 } from "../../Helpers";
 import { Connection } from "./Connection";
 import { IntermediatePacketCodec } from "./IntermediateCodec";
+import { serverDcId } from "./serverDcId";
 import { CTR } from "../../crypto/CTR";
 import type { PacketReader, SocketInterface } from "../transport/socket/types";
 import { Buffer } from "../../platform";
@@ -45,8 +46,7 @@ export class ObfuscatedIO implements PacketReader {
     static async create(socket: SocketInterface, params: ObfuscationParams): Promise<ObfuscatedIO> {
         const header = pickHeader(!!params.fakeTls);
         params.protocolTag.copy(header, 56);
-        const dcId = params.testServers ? Math.sign(params.dcId) * (Math.abs(params.dcId) + 10000) : params.dcId;
-        if (dcId !== 0) header.writeInt16LE(dcId, 60);
+        if (params.dcId !== 0) header.writeInt16LE(serverDcId(params.dcId, params.testServers), 60);
         const reversed = Buffer.from(header).reverse();
         const key = async (source: Buffer) =>
             params.secret ? sha256(Buffer.concat([source, params.secret])) : Buffer.from(source);

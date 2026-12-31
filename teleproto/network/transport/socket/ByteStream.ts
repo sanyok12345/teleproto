@@ -85,6 +85,7 @@ export class ByteStream implements PacketReader {
     private readonly readers: PendingRead[] = [];
     private error?: Error;
     lastDataAt = 0;
+    bytesAt = -Infinity;
 
     get closed() {
         return this.error !== undefined;
@@ -93,6 +94,7 @@ export class ByteStream implements PacketReader {
     push(data: Buffer) {
         if (this.error) return;
         this.lastDataAt = Date.now();
+        this.bytesAt = performance.now();
         this.queue.push(data);
         this.drain();
     }

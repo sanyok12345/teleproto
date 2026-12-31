@@ -20,6 +20,7 @@ export class WebSocketSocket implements SocketInterface {
 
     private socket?: WebSocketLike;
     private stream = new ByteStream();
+    private firstBytes?: Buffer;
 
     constructor() {
         this.stream.end();
@@ -27,6 +28,14 @@ export class WebSocketSocket implements SocketInterface {
 
     get lastDataAt() {
         return this.stream.lastDataAt;
+    }
+
+    get bytesAt() {
+        return this.stream.bytesAt;
+    }
+
+    get isClosed() {
+        return this.stream.closed;
     }
 
     protected create(url: string, protocols: string | string[]): WebSocketLike {
@@ -71,9 +80,14 @@ export class WebSocketSocket implements SocketInterface {
         return this.stream.readExactly(n);
     }
 
+    begin(bytes: Buffer) {
+        this.firstBytes = bytes;
+    }
+
     write(data: Buffer) {
         if (this.stream.closed || !this.socket) throw new SocketClosedError("WebSocket was closed");
-        this.socket.send(data);
+        this.socket.send(this.firstBytes ? Buffer.concat([this.firstBytes, data]) : data);
+        this.firstBytes = undefined;
     }
 
     async close() {

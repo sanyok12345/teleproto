@@ -10,7 +10,7 @@ import { ProxyRejectedError, RPCError, TypeNotFoundError } from "../../errors";
 import type { TelegramClient } from "../../client/TelegramClient";
 import type { Connection } from "../connection/Connection";
 import type { DcAddress } from "../dc/DcAddressBook";
-import { serverDcId } from "../dc/dcId";
+import { serverDcId } from "../connection/serverDcId";
 import type { DcState } from "../dc/DcState";
 import { doAuthentication } from "../mtproto/authKeyExchange";
 import { PlainSender } from "../mtproto/PlainSender";

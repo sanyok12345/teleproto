@@ -15,15 +15,17 @@ export class RPCResult {
     constructor(
         readonly reqMsgId: bigInt.BigInteger,
         readonly body?: Buffer,
-        readonly error?: Api.RpcError
+        readonly error?: Api.RpcError,
+        readonly size = 0
     ) { }
 
     static fromReader(reader: Reader): RPCResult {
+        const size = reader.getBuffer().length;
         const reqMsgId = reader.readLong();
         const inner = reader.readInt(false);
-        if (inner === GZIPPacked.CONSTRUCTOR_ID) return new RPCResult(reqMsgId, GZIPPacked.fromReader(reader).data);
+        if (inner === GZIPPacked.CONSTRUCTOR_ID) return new RPCResult(reqMsgId, GZIPPacked.fromReader(reader).data, undefined, size);
         reader.seek(-4);
-        if (inner === RPC_ERROR_ID) return new RPCResult(reqMsgId, undefined, reader.tgReadObject() as Api.RpcError);
-        return new RPCResult(reqMsgId, reader.read());
+        if (inner === RPC_ERROR_ID) return new RPCResult(reqMsgId, undefined, reader.tgReadObject() as Api.RpcError, size);
+        return new RPCResult(reqMsgId, reader.read(), undefined, size);
     }
 }

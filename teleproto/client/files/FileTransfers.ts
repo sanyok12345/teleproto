@@ -2,7 +2,7 @@ import { Api } from "../../tl";
 import { MediaAbortError } from "../../errors";
 import type { TelegramBaseClient } from "../TelegramBaseClient";
 import { pause } from "../pause";
-import { untilAborted } from "../untilAborted";
+import { untilAborted } from "../../extensions/untilAborted";
 import { RequestState } from "../../network/mtproto/RequestState";
 import { SlotRemovedError, type SessionSlot } from "../../network/dc/SessionSlot";
 import { downloadDcId, downloadSmallDcId, uploadDcId } from "../../network/dc/dcId";

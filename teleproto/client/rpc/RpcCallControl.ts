@@ -1,6 +1,6 @@
 import { timers } from "../../platform";
 import type { Api } from "../../tl";
-import { untilAborted } from "../untilAborted";
+import { untilAborted } from "../../extensions/untilAborted";
 
 export class RpcCallControl {
     private controller?: AbortController;

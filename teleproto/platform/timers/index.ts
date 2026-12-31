@@ -1,3 +1,9 @@
+export { onWakeUp } from "./sleepWatch";
+
+const MAX_POLLED_MS = 2;
+const LONGEST_MS = 2 ** 31 - 1;
+const ROUNDING_MS = 1e-3;
+
 export interface SleepOptions {
     signal?: AbortSignal;
     ref?: boolean;
@@ -24,8 +30,43 @@ export function sleep(ms: number, options: SleepOptions = {}): Promise<void> {
     });
 }
 
-export function immediate(callback: () => void): void {
-    const native = (globalThis as { setImmediate?: (callback: () => void) => unknown }).setImmediate;
-    if (native) native(callback);
-    else setTimeout(callback, 0);
+export function immediate(callback: () => void): () => void {
+    if (typeof setImmediate === "function") {
+        const handle = setImmediate(callback);
+        return () => clearImmediate(handle);
+    }
+    if (typeof MessageChannel === "undefined") return after(0, callback);
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+        port1.close();
+        callback();
+    };
+    port2.postMessage(undefined);
+    return () => port1.close();
+}
+
+export function after(ms: number, callback: () => void, ref = true): () => void {
+    if (ms <= MAX_POLLED_MS && isHidden()) return poll(performance.now() + ms, callback);
+    const timer = setTimeout(callback, Math.ceil(ms - ROUNDING_MS));
+    if (!ref) (timer as { unref?: () => void }).unref?.();
+    return () => clearTimeout(timer);
+}
+
+export function at(time: number, callback: () => void, ref = false): () => void {
+    const ms = time - performance.now();
+    if (ms <= 0) return immediate(callback);
+    let cancel = after(Math.min(ms, LONGEST_MS), () => (cancel = at(time, callback, ref)), ref);
+    return () => cancel();
+}
+
+export function isHidden(): boolean {
+    return typeof document !== "undefined" && document.hidden;
+}
+
+function poll(due: number, callback: () => void): () => void {
+    let cancel = immediate(function check() {
+        if (performance.now() < due) cancel = immediate(check);
+        else callback();
+    });
+    return () => cancel();
 }

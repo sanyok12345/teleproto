@@ -25,7 +25,7 @@ import { SessionPool } from "../network/dc/SessionPool";
 import type { SessionLease } from "../network/dc/SessionPool";
 import type { ConnectThrottle } from "../network/session/ConnectThrottle";
 import { DcAddressBook, isTestDcAddress, type DcAddress } from "../network/dc/DcAddressBook";
-import { serverDcId } from "../network/dc/dcId";
+import { serverDcId } from "../network/connection/serverDcId";
 import { FileTransfers, type TransferBalance } from "./files/FileTransfers";
 import { LogLevel } from "../extensions/Logger";
 import Deferred from "../extensions/Deferred";

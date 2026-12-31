@@ -33,7 +33,7 @@ function telegram() {
         if (request instanceof Api.updates.GetDifference) return new Api.updates.DifferenceEmpty({ date: 1, seq: 1 });
         return request instanceof Api.auth.LogOut ? new Api.auth.LoggedOut({}) : undefined;
     };
-    server.futureSalts = () => Array.from({ length: 64 }, (_, i) => saltAt(slot() + i));
+    server.offeredSalts = () => Array.from({ length: 64 }, (_, i) => saltAt(slot() + i));
     return server;
 }
 
@@ -57,7 +57,7 @@ test("the next start uses the saved salts and asks for none", async () => {
     const session = new StoreSession(join(home, "bot"));
     const { client: second, server } = await started(session);
     expect(session.getConnectionState()?.dcs?.[2].salts).toHaveLength(64);
-    expect([questions(server), server.requests[0].salt]).toEqual([0, String(slot())]);
+    expect([questions(server), server.requests[0].salt]).toEqual([0, BigInt(slot())]);
     await second.destroy();
 });
 
@@ -103,7 +103,7 @@ test("the salts of another key are not used", async () => {
     const state = session.getConnectionState()!;
     session.setConnectionState({ ...state, dcs: { 2: { ...state.dcs![2], keyId: "1" } } });
     const { client, server } = await started(session);
-    expect([questions(server), server.requests[0].salt]).toEqual([1, "0"]);
+    expect([questions(server), server.requests[0].salt]).toEqual([1, 0n]);
     await client.destroy();
 });
 

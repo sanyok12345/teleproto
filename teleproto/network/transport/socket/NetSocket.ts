@@ -24,6 +24,14 @@ export class NetSocket implements SocketInterface {
         return this.stream.lastDataAt;
     }
 
+    get bytesAt() {
+        return this.stream.bytesAt;
+    }
+
+    get isClosed() {
+        return this.stream.closed;
+    }
+
     protected async openTunnel(_port: number, _ip: string, _signal?: AbortSignal): Promise<Tunnel | undefined> {
         return undefined;
     }

@@ -2,7 +2,7 @@ import type { Connection, ConnectionInterfaceParams } from "../connection/Connec
 import { ConnectionTCPObfuscated, ObfuscatedIO } from "../connection/Obfuscation";
 import { IntermediatePacketCodec, PaddedIntermediatePacketCodec } from "../connection/IntermediateCodec";
 import { NetSocket } from "./socket/NetSocket";
-import type { SocketInterface } from "./socket/types";
+import { lastBytesAt, type SocketInterface } from "./socket/types";
 import { ByteQueue } from "./socket/ByteStream";
 import { generateRandomBytes } from "../../Helpers";
 import { Buffer, crypto } from "../../platform";
@@ -26,6 +26,10 @@ export function parseProxySecret(input: string): ProxySecret {
     if (/^(?:[0-9a-f]{2})+$/i.test(input)) raw = Buffer.from(input, "hex");
     else if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(input)) raw = Buffer.from(input, "base64");
     else throw new Error("MTProxy: wrong proxy secret");
+    return readProxySecret(raw);
+}
+
+export function readProxySecret(raw: Buffer): ProxySecret {
     if (raw.length > 17 + MAX_DOMAIN_LENGTH) throw new Error("MTProxy: too long secret");
     if (raw.length === 16) return { key: raw, padded: false };
     if (raw.length === 17 && raw[0] === 0xdd) return { key: raw.subarray(1), padded: true };
@@ -169,6 +173,14 @@ class FakeTlsSocket implements SocketInterface {
 
     get lastDataAt(): number | undefined {
         return this.inner.lastDataAt;
+    }
+
+    get bytesAt() {
+        return lastBytesAt(this.inner);
+    }
+
+    get isClosed() {
+        return this.inner.isClosed;
     }
 
     async handshake(): Promise<void> {

@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { expect, test } from "vitest";
-import { untilAborted } from "../../teleproto/client/untilAborted";
+import { untilAborted } from "../../teleproto/extensions/untilAborted";
 
 test("a wait ends as its promise does and removes its listener", async () => {
     const { signal } = new AbortController();

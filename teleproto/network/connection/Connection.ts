@@ -75,7 +75,7 @@ export class Connection {
     }
 
     isConnected() {
-        return this.connected;
+        return this.connected && !this.socket.isClosed;
     }
 
     async send(data: Buffer) {

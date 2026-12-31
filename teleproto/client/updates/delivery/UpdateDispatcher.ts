@@ -1,7 +1,7 @@
 import type { TelegramClient } from "../../TelegramClient";
 import type { UpdateConnectionState } from "../../../network";
 import type { EventBuilder } from "../../../events/common";
-import { timers } from "../../../platform";
+import { withTimeout } from "../../../extensions/withTimeout";
 import { Api } from "../../../tl";
 import { StopPropagation } from "./StopPropagation";
 import { UpdateLanes } from "./UpdateLanes";
@@ -55,9 +55,7 @@ export class UpdateDispatcher {
     }
 
     private async readSelf(): Promise<void> {
-        try {
-            await Promise.race([this.client.getMe(true), timers.sleep(SELF_WAIT_MS, { ref: false })]);
-        } catch {}
+        await withTimeout(this.client.getMe(true), SELF_WAIT_MS, "The own account is not known yet").catch(() => {});
     }
 
     private waitForSelf(): Promise<void> | undefined {

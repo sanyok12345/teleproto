@@ -19,6 +19,8 @@ export class AuthKey {
     private _hash?: Buffer;
     private auxHash?: bigInt.BigInteger;
     keyId?: bigInt.BigInteger;
+    /** When the key was made, in seconds by the clock of the server. 0 if that is not known. */
+    createdAt = 0;
 
     constructor(value?: Buffer, hash?: Buffer) {
         if (!hash || !value) return;
@@ -27,6 +29,7 @@ export class AuthKey {
     }
 
     async setKey(value?: Buffer | AuthKey) {
+        this.createdAt = value instanceof AuthKey ? value.createdAt : 0;
         if (!value || value instanceof AuthKey) {
             this._key = value?._key;
             this._hash = value?._hash;

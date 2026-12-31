@@ -14,14 +14,7 @@ export const kBaseUploadDcShift = 0x20;
 
 export const kBaseDownloadSmallDcShift = 0x30;
 
-const TEST_DC_OFFSET = 10000;
-
 export type ShiftedDcId = number;
-
-export function serverDcId(dcId: number, isTest: boolean, isMedia = false): number {
-    const id = isTest ? dcId + TEST_DC_OFFSET : dcId;
-    return isMedia ? -id : id;
-}
 
 export function bareDcId(shiftedDcId: ShiftedDcId): number {
     return shiftedDcId % kDcShift;

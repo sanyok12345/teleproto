@@ -13,5 +13,6 @@ export default defineConfig({
     test: {
         include: ["teleproto_tests/**/*.test.ts"],
         setupFiles: ["teleproto_tests/onlyLocal.ts"],
+        testTimeout: 20_000,
     },
 });

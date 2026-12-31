@@ -13,7 +13,15 @@ const PAYLOAD_LENGTH = 255;
 const DIGEST_LENGTH = 20;
 const CIPHER_LENGTH = 256;
 
-export type ServerKeys = Map<string, { n: bigInt.BigInteger; e: number }>;
+export interface ServerKey {
+    fingerprint: bigInt.BigInteger;
+    n: bigInt.BigInteger;
+    e: number;
+}
+
+export type ServerKeys = Map<string, Omit<ServerKey, "fingerprint">>;
+
+export type FindServerKey = (offered: bigInt.BigInteger[]) => Promise<ServerKey | undefined>;
 
 export const _serverKeys: ServerKeys = new Map([
     ["-3414540481677951611", {
@@ -39,6 +47,12 @@ export const _serverKeys: ServerKeys = new Map([
         e: 65537,
     }],
 ]);
+
+/** Finds the first known key among the ones that a server offers. */
+export async function findServerKey(offered: bigInt.BigInteger[], known = _serverKeys): Promise<ServerKey | undefined> {
+    const fingerprint = offered.find((value) => known.has(value.toString()));
+    return fingerprint && { fingerprint, ...known.get(fingerprint.toString())! };
+}
 
 /**
  * Encrypts data with the server key of the given fingerprint in the way Telegram requires: `sha1(data) + data + padding`.

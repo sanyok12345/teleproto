@@ -7,9 +7,18 @@ export interface PacketReader {
 
 export interface SocketInterface extends PacketReader {
     connect(port: number, ip: string, testServers?: boolean): Promise<unknown>;
+    /** Takes the first bytes of a connection, which leave together with what is written next. */
+    begin?(bytes: Buffer): void;
     write(data: Buffer): void;
     close(): Promise<void>;
     lastDataAt?: number;
+    readonly bytesAt?: number;
+    readonly isClosed?: boolean;
+}
+
+export function lastBytesAt({ bytesAt, lastDataAt }: Partial<SocketInterface> = {}, now = performance.now()): number {
+    if (bytesAt !== undefined) return bytesAt;
+    return lastDataAt ? Math.min(now, now - (Date.now() - lastDataAt)) : -Infinity;
 }
 
 /** A connected duplex byte stream, such as a `net.Socket`. */

@@ -7,7 +7,8 @@ import { UnknownServerKeyError } from "../mtproto/authKeyExchange";
 import { ConnectThrottle } from "../session/ConnectThrottle";
 import type { DcState } from "./DcState";
 import { SessionSlot } from "./SessionSlot";
-import { bareDcId, isDownloadDcId, isDownloadSmallDcId, isMediaDcId, serverDcId, type ShiftedDcId } from "./dcId";
+import { bareDcId, isDownloadDcId, isDownloadSmallDcId, isMediaDcId, type ShiftedDcId } from "./dcId";
+import { serverDcId } from "../connection/serverDcId";
 
 export interface NetworkOptions {
     idleTimeoutMs: number;

@@ -5,7 +5,7 @@ import * as utils from "../../Utils";
 import { Dialog } from "../../tl/custom/dialog";
 import { DateLike, EntityLike } from "../../define";
 import { TotalList } from "../../Helpers";
-import { collectEntities, type EntityMap } from "../updates/updateKinds";
+import { collectEntities, type EntityMap } from "../../peers/entityMap";
 import bigInt = require("big-integer");
 
 const MAX_CHUNK_SIZE = 100;
@@ -83,6 +83,7 @@ export class _DialogsIter<IncludeCommunities extends boolean = false> extends Re
             request.limit = Math.min(this.left, MAX_CHUNK_SIZE);
             const page = await this.client.invoke(request);
             if (page instanceof Api.messages.DialogsNotModified) return undefined;
+            this.client.updateManager.startChannels(page.dialogs);
             this.total = totalOf(page);
             const entities = collectEntities(page.users, page.chats.filter((chat) => !(chat instanceof Api.ChatEmpty)));
             const messages = await this.readMessages(page.messages, entities);

@@ -2,7 +2,7 @@ import { Api } from "../../../tl";
 import type { MessageIDLike } from "../../../define";
 import { getMessageId } from "../../../Utils";
 import type { TelegramClient } from "../../TelegramClient";
-import { collectEntities, type EntityMap } from "../../updates/updateKinds";
+import { collectEntities, type EntityMap } from "../../../peers/entityMap";
 
 export function messageIdOf(message: MessageIDLike): number {
     const id = getMessageId(message);

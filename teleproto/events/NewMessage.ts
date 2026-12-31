@@ -1,7 +1,7 @@
 import { _intoIdSet, DefaultEventInterface, EventBuilder, EventCommon, finishMessage } from "./common";
 import type { Entity, EntityLike } from "../define";
 import type { TelegramClient } from "../client/TelegramClient";
-import { messageOfShort } from "../client/updates/updateKinds";
+import { messageOfShort } from "../client/updates/delivery/shortMessages";
 import { Api } from "../tl";
 import bigInt from "big-integer";
 

@@ -28,7 +28,7 @@ import { FileTransfers, type TransferBalance } from "./files/FileTransfers";
 import { LogLevel } from "../extensions/Logger";
 import Deferred from "../extensions/Deferred";
 import { UpdateManager } from "./updates/UpdateManager";
-import { UpdateDispatcher } from "./updates/UpdateDispatcher";
+import { UpdateDispatcher } from "./updates/delivery/UpdateDispatcher";
 import { UpdateLoop } from "./updates/UpdateLoop";
 import type { ClientUpdates } from "./updates/ClientUpdates";
 import type { ResolvedTransport, Transport } from "../network/transport/Transport";
@@ -277,7 +277,7 @@ export interface TelegramClientParams {
     channelPollInterval?: number;
     /**
      * Minimum spacing in milliseconds between scheduled channel RPCs. Defaults to 250; not a Telegram rate guarantee.
-     * Missed updates of channels are fetched without it, unless Telegram asked to slow down.
+     * Missed updates of channels are fetched without it, unless Telegram asked to slow down or the spacing is longer than the default.
      */
     channelPollRequestInterval?: number;
     /** Maximum concurrent scheduled channel RPCs. Defaults to 10. More watched channels increase polling latency. */

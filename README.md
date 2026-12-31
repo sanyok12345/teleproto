@@ -158,8 +158,9 @@ const stop = client.updates.watch("durov", (update) => console.log(update.messag
 ```
 
 Updates missed while offline or during a reconnect arrive with
-`update.missed` set, so handlers decide what to do with them. After a restart
-this needs a session that keeps the update state, such as
+`update.missed` set, so handlers decide what to do with them. A channel the
+client had not heard from yet brings what is new among its last 90 updates.
+After a restart this needs a session that keeps the update state, such as
 [`StoreSession`](#sessions). `catchUp: false` in the client options skips them
 at start instead, like the Bot API's `drop_pending_updates`.
 

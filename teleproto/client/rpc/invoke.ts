@@ -12,7 +12,7 @@ import { _resaveUploadedParts } from "../methods/uploads";
 import { pause } from "../pause";
 import { rememberSignedIn } from "../rememberSelf";
 import { reCaptchaChallenge } from "./reCaptchaChallenge";
-import { innerRequest, requestChannelId } from "../updates/updateKinds";
+import { innerRequest, requestChannelId } from "../updates/state/channelIds";
 
 const RETRY_PAUSE_MS = 2000;
 const NOT_CONNECTED = "Cannot send requests while disconnected. Please connect first.";

@@ -2,6 +2,7 @@ import { SenderGetter } from "./senderGetter";
 import type { Entity, EntityLike } from "../../define";
 import { Api } from "../api";
 import type { TelegramClient } from "../../client/TelegramClient";
+import type { EntityCache } from "../../entityCache";
 import { ChatGetter } from "./chatGetter";
 import { getReplyId, isPosted } from "../../messages/messageIds";
 import { getInnerText } from "../../messages/messageText";
@@ -58,6 +59,13 @@ interface MessageBaseInterface {
     invertMedia?: any;
     effect?: any;
     _entities?: Map<string, Entity>;
+}
+
+function rememberStrangers({ id: messageId, peerId, fromId, _inputChat, _inputSender }: CustomMessage, cache: EntityCache): void {
+    const channel = _inputChat instanceof Api.InputPeerChannel ? _inputChat : undefined;
+    if (!_inputChat && peerId instanceof Api.PeerUser) cache.addSeen(peerId.userId, messageId);
+    const isReadable = channel || !(peerId instanceof Api.PeerChannel);
+    if (!_inputSender && fromId instanceof Api.PeerUser && isReadable) cache.addSeen(fromId.userId, messageId, channel);
 }
 
 function chatMessageId(message: CustomMessage): number {
@@ -464,6 +472,7 @@ export class CustomMessage extends SenderGetter {
         if (senderId) [this._sender, this._inputSender] = _getEntityPair(senderId.toString(), entities, cache);
         if (chatId) [this._chat, this._inputChat] = _getEntityPair(chatId.toString(), entities, cache);
         if (inputChat) this._inputChat = inputChat;
+        if (!client._bot && isPosted(this)) rememberStrangers(this, cache);
         if (viaBotId) [this._viaBot, this._viaInputBot] = _getEntityPair(viaBotId.toString(), entities, cache);
         if (fwdFrom) this._forward = new Forward(client, fwdFrom, entities);
         const peerIds = action && peerIdsOf(action);

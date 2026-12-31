@@ -28,3 +28,13 @@ test("keys may be deleted on the way through the map", () => {
     for (const [key] of map) if (key !== "c") map.delete(key);
     expect([keysOf(map), map.size]).toEqual(["c", 1]);
 });
+
+test("lets go of the least recently used key first", () => {
+    const map = mapOf("abc");
+    map.renew("a");
+    map.deleteOldest();
+    expect(keysOf(map)).toBe("ca");
+    map.clear();
+    map.deleteOldest();
+    expect(map.size).toBe(0);
+});

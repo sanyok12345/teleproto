@@ -1,7 +1,9 @@
 import { isArrayLike } from "../../Helpers";
 import { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
-import { collectEntities, isMessage, updatesOf } from "../updates/updateKinds";
+import { isMessage } from "../../messages/messageIds";
+import { collectEntities } from "../../peers/entityMap";
+import { updatesOf } from "../updates/state/updateKinds";
 import { isOfChat } from "./chatPeer";
 import { describeReply } from "./describeReply";
 import { SentMessages } from "./SentMessages";

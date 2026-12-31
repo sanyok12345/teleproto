@@ -3,7 +3,7 @@ import type { EntityLike } from "../../../define";
 import { RequestIter } from "../../../requestIter";
 import { _EntityType, _entityType } from "../../../Helpers";
 import { getPeerId } from "../../../Utils";
-import { collectEntities } from "../../updates/updateKinds";
+import { collectEntities } from "../../../peers/entityMap";
 
 const MAX_CHUNK_SIZE = 100;
 const IDS_WITHOUT_PAUSE = 300;

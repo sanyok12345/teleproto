@@ -2,10 +2,10 @@ import bigInt = require("big-integer");
 import type { BigInteger } from "big-integer";
 import type { EntitiesLike, EntityLike } from "../../../define";
 import { getMinBigInt, TotalList } from "../../../Helpers";
+import { collectEntities, type EntityMap } from "../../../peers/entityMap";
 import { RequestIter } from "../../../requestIter";
 import { Api } from "../../../tl";
 import type { TelegramClient } from "../../TelegramClient";
-import { collectEntities, type EntityMap } from "../../updates/updateKinds";
 
 const MAX_ADMIN_LOG_CHUNK_SIZE = 100;
 

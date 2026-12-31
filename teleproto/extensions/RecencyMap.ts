@@ -44,6 +44,10 @@ export class RecencyMap<T> {
         return this.slots.delete(key);
     }
 
+    deleteOldest(): void {
+        if (this.oldest) this.delete(this.oldest.key);
+    }
+
     clear(): void {
         this.slots.clear();
         this.oldest = this.newest = undefined;

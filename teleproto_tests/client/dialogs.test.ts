@@ -86,3 +86,17 @@ test("a message that cannot be read is reported and does not end the reading", a
     expect(error).toHaveBeenCalledWith("Got error while trying to finish init message with id 4998", expect.any(TypeError));
     expect(client._errorHandler).toHaveBeenCalledTimes(1);
 });
+
+test("channels not heard from yet start where the dialogs show them", async () => {
+    const id = bigInt(7);
+    const channel: Row = {
+        dialog: Object.assign(dialogOf(new Api.PeerChannel({ channelId: id }), 9), { pts: 50 }),
+        chat: new Api.Channel({ id, accessHash: id, title: "channel", photo: new Api.ChatPhotoEmpty(), date: 1 }),
+    };
+    const { client } = answering(() => page([channel, person(3)]));
+    client.updateManager.start();
+    client.updateManager.state = { pts: 1, qts: 1, date: 1, seq: 1 };
+    await client.getDialogs({});
+    expect([client.updateManager.channelPts("7"), client.updateManager.channelPts("3")]).toEqual([50, undefined]);
+    client.updateManager.stop();
+});

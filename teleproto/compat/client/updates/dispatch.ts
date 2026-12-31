@@ -3,7 +3,7 @@ import type { UpdateConnectionState } from "../../../network";
 import type { Api } from "../../../tl";
 
 export { on, addEventHandler, removeEventHandler, listEventHandlers, catchUp } from "../../../client/methods/updates";
-export { StopPropagation } from "../../../client/updates/StopPropagation";
+export { StopPropagation } from "../../../client/updates/delivery/StopPropagation";
 
 /** @hidden @deprecated */
 export function _handleUpdate(

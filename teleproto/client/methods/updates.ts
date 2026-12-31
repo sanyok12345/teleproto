@@ -2,7 +2,7 @@ import type { EventBuilder } from "../../events/common";
 import { Raw } from "../../events/Raw";
 import type { TelegramClient } from "../TelegramClient";
 
-export { StopPropagation } from "../updates/StopPropagation";
+export { StopPropagation } from "../updates/delivery/StopPropagation";
 
 export function on(client: TelegramClient, event?: EventBuilder) {
     return (f: (event: any) => void) => {

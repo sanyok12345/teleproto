@@ -1,5 +1,5 @@
 import type { Api } from "../../tl";
-import { updatesOf } from "../updates/updateKinds";
+import { updatesOf } from "../updates/state/updateKinds";
 
 export function describeReply(reply: Api.TypeUpdates): string {
     const kinds = updatesOf(reply).map(({ className, message }: any) => {

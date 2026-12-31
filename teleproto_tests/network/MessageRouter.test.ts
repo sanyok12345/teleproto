@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
@@ -6,7 +6,9 @@ import { GZIPPacked, MessageContainer, RPCResult, TLMessage } from "../../telepr
 import { Reader } from "../../teleproto/tl/binary/Reader";
 import { Logger } from "../../teleproto/extensions/Logger";
 import { MessageRouter, type RouterHost } from "../../teleproto/network/mtproto/MessageRouter";
+import { PendingRequests } from "../../teleproto/network/mtproto/PendingRequests";
 import { RequestState } from "../../teleproto/network/mtproto/RequestState";
+import { SessionState } from "../../teleproto/network/mtproto/SessionState";
 
 function router() {
     const states: [bigInt.BigInteger, Buffer][] = [];
@@ -127,4 +129,31 @@ test("the binding of a temporary key is not repeated under a refused message ID"
     assert.deepEqual(handled.splice(0), ["new key", "new key"]);
     for (const code of [16, 17]) answerTo(code);
     assert.deepEqual(handled, ["again", "again", "new session"]);
+});
+
+test("notices about a wrong time neither repeat a message ID nor restart a session twice", () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const state = new SessionState(undefined, new Logger("none" as never));
+    const pending = new PendingRequests();
+    const sent = () => {
+        const request = Object.assign(new RequestState(new Api.help.GetConfig()), { msgId: state.newMsgId() });
+        pending.add(request);
+        return request.msgId;
+    };
+    let restarts = 0;
+    const host = { log: new Logger("none" as never), state, pending, ack() {}, requeue() {}, restartSession: () => restarts++ } as unknown as RouterHost;
+    const refuse = (badMsgId: bigInt.BigInteger, errorCode: number) => {
+        const serverMsgId = bigInt(1_800_000_000).shiftLeft(32).add(1);
+        new MessageRouter(host).route(new TLMessage(serverMsgId, 0, new Api.BadMsgNotification({ badMsgId, badMsgSeqno: 1, errorCode })));
+    };
+    const [first, second] = [sent(), sent()];
+    refuse(first, 16);
+    const third = sent();
+    refuse(second, 16);
+    const fourth = sent();
+    assert.equal(new Set([first, second, third, fourth].map(String)).size, 4);
+    refuse(third, 17);
+    refuse(third, 17);
+    assert.equal(restarts, 1);
+    vi.useRealTimers();
 });

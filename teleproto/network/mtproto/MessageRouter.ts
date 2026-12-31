@@ -145,7 +145,8 @@ export class MessageRouter {
         const states = this.host.pending.takeMessage(notice.badMsgId);
         const code = notice.errorCode;
         this.host.log.debug(`bad_msg_notification ${code} for ${notice.badMsgId}`);
-        if (code === 16 || code === 17) this.host.state.updateTimeOffset(bigInt(serverMsgId));
+        if (!states.length) return;
+        if (code === 17) this.host.state.updateTimeOffset(bigInt(serverMsgId));
         const isBinding = states.some((state) => state.forcedMsgId);
         if (isBinding && (RESEND_CODES.has(code) || NEW_SESSION_CODES.has(code))) {
             this.host.tempKeyRejected();

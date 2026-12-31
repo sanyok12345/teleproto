@@ -2,8 +2,8 @@ import { DefaultEventInterface, EventBuilder, EventCommon, finishMessage } from 
 import type { Entity } from "../define";
 import { Api } from "../tl";
 import type { TelegramClient } from "../client/TelegramClient";
-import { StopPropagation } from "../client/updates/StopPropagation";
-import { reportHandlerError } from "../client/updates/reportHandlerError";
+import { StopPropagation } from "../client/updates/delivery/StopPropagation";
+import { reportHandlerError } from "../client/updates/delivery/reportHandlerError";
 
 const ALBUM_DELAY_MS = 500;
 const ids = new WeakMap<object, number>();

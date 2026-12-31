@@ -3,7 +3,7 @@ import type { DateLike, EntityLike, MessageIDLike } from "../../../define";
 import { RequestIter } from "../../../requestIter";
 import { generateRandomBigInt } from "../../../Helpers";
 import * as utils from "../../../Utils";
-import { collectEntities } from "../../updates/updateKinds";
+import { collectEntities } from "../../../peers/entityMap";
 import bigInt = require("big-integer");
 import { finishMessage } from "./messageObjects";
 

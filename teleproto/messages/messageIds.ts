@@ -31,3 +31,8 @@ export function getReplyId(message: MessageIDLike | undefined, shortcut?: unknow
     const { isScheduled, quickReplyShortcutId } = (message ?? {}) as Api.Message;
     return isScheduled || (quickReplyShortcutId && !shortcut) ? undefined : getMessageId(message);
 }
+
+/** @hidden */
+export function isMessage(message: Api.TypeMessage): message is Api.Message | Api.MessageService {
+    return message instanceof Api.Message || message instanceof Api.MessageService;
+}

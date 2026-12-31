@@ -1,7 +1,8 @@
 import type { EntityLike } from "../../define";
 import { Api } from "../../tl";
 import type { TelegramClient } from "../TelegramClient";
-import { collectEntities, isMessage } from "../updates/updateKinds";
+import { isMessage } from "../../messages/messageIds";
+import { collectEntities } from "../../peers/entityMap";
 import { isOfChat } from "./chatPeer";
 
 export type SendRequest =

@@ -1,9 +1,11 @@
-import { findInputPeer, getPeerId } from "./Utils";
-import { returnBigInt } from "./Helpers";
-import { Api } from "./tl";
 import type bigInt from "big-integer";
 import type { EntityLike } from "./define";
 import { RecencyMap } from "./extensions/RecencyMap";
+import { returnBigInt } from "./Helpers";
+import { buildInputPeer, cachedPeerOf, type CachedPeer } from "./peers/cachedPeers";
+import { getPeerId } from "./peers/peerIds";
+import { PeerSegment } from "./peers/PeerSegment";
+import { Api } from "./tl";
 
 export interface CachePolicy {
     /**
@@ -33,64 +35,9 @@ export const ENTITY_CACHE_DEFAULTS = {
 
 type PeerKey = bigInt.BigInteger | string | number;
 
-type CachedPeer =
-    | { readonly kind: "self" }
-    | { readonly kind: "user"; readonly id: bigInt.BigInteger; readonly hash: bigInt.BigInteger }
-    | { readonly kind: "chat"; readonly id: bigInt.BigInteger }
-    | { readonly kind: "channel"; readonly id: bigInt.BigInteger; readonly hash: bigInt.BigInteger }
-    | { readonly kind: "raw"; readonly peer: Api.TypeInputPeer };
-
-interface CacheEntry {
-    peer: CachedPeer;
-    writtenAt: number;
-}
-
-function toCachedPeer(peer: Api.TypeInputPeer): CachedPeer {
-    if (peer instanceof Api.InputPeerUser) {
-        return { kind: "user", id: peer.userId, hash: peer.accessHash };
-    }
-    if (peer instanceof Api.InputPeerChat) {
-        return { kind: "chat", id: peer.chatId };
-    }
-    if (peer instanceof Api.InputPeerChannel) {
-        return { kind: "channel", id: peer.channelId, hash: peer.accessHash };
-    }
-    if (peer instanceof Api.InputPeerSelf) {
-        return { kind: "self" };
-    }
-    return { kind: "raw", peer };
-}
-
-function cachedPeerOf(entity: unknown): CachedPeer | undefined {
-    if (entity instanceof Api.User && !entity.self && entity.accessHash != null && !entity.min) {
-        return { kind: "user", id: entity.id, hash: entity.accessHash };
-    }
-    if (entity instanceof Api.Channel && entity.accessHash != null && !entity.min) {
-        return { kind: "channel", id: entity.id, hash: entity.accessHash };
-    }
-    const peer = findInputPeer(entity);
-    return peer && toCachedPeer(peer);
-}
-
-function buildInputPeer(cached: CachedPeer): Api.TypeInputPeer {
-    switch (cached.kind) {
-        case "self":
-            return new Api.InputPeerSelf();
-        case "user":
-            return new Api.InputPeerUser({ userId: cached.id, accessHash: cached.hash });
-        case "chat":
-            return new Api.InputPeerChat({ chatId: cached.id });
-        case "channel":
-            return new Api.InputPeerChannel({ channelId: cached.id, accessHash: cached.hash });
-        case "raw":
-            return cached.peer;
-        default:
-            return assertNever(cached);
-    }
-}
-
-function assertNever(value: never): never {
-    throw new Error(`Unhandled cached peer: ${JSON.stringify(value)}`);
+interface SeenUser {
+    messageId: number;
+    channel?: CachedPeer;
 }
 
 export function* collectEntities(input: unknown): Generator<unknown> {
@@ -111,16 +58,17 @@ export function* collectEntities(input: unknown): Generator<unknown> {
 export class EntityCache {
     private readonly enabled: boolean;
     private readonly max: number;
-    private readonly ttl: number;
-    private readonly users = new RecencyMap<CacheEntry>();
-    private readonly chats = new RecencyMap<CacheEntry>();
+    private readonly users: PeerSegment;
+    private readonly chats: PeerSegment;
     private readonly pinnedKeys = new Set<string>();
+    private readonly seenUsers = new RecencyMap<SeenUser>();
 
     constructor(options?: EntityCacheOptions) {
         this.enabled = options !== false;
-        const policy = typeof options === "object" ? options : ENTITY_CACHE_DEFAULTS;
-        this.max = Math.max(0, policy.max ?? 0);
-        this.ttl = Math.max(0, policy.ttl ?? 0);
+        const { max = 0, ttl = 0 }: CachePolicy = typeof options === "object" ? options : ENTITY_CACHE_DEFAULTS;
+        this.max = max;
+        this.users = new PeerSegment(max, ttl, this.pinnedKeys);
+        this.chats = new PeerSegment(max, ttl, this.pinnedKeys);
     }
 
     get size(): number {
@@ -132,9 +80,25 @@ export class EntityCache {
         for (const entity of collectEntities(entities)) {
             try {
                 const peer = cachedPeerOf(entity);
-                if (peer) this.write(getPeerId(entity as EntityLike), peer);
+                if (!peer) continue;
+                const key = getPeerId(entity as EntityLike);
+                this.segmentOf(key).write(key, peer);
             } catch { }
         }
+    }
+
+    /** @hidden */
+    addSeen(userId: bigInt.BigInteger, messageId: number, inputChannel?: Api.InputPeerChannel): void {
+        if (!this.enabled) return;
+        const channel = inputChannel && (this.read(getPeerId(inputChannel)) ?? cachedPeerOf(inputChannel));
+        this.seenUsers.set(userId.toString(), { messageId, channel });
+        if (this.max > 0 && this.seenUsers.size > this.max) this.seenUsers.deleteOldest();
+    }
+
+    /** @hidden */
+    getSeen(userId: bigInt.BigInteger): { messageId: number; channel?: Api.TypeInputPeer } | undefined {
+        const seen = this.seenUsers.get(userId.toString());
+        return seen && { messageId: seen.messageId, channel: seen.channel && buildInputPeer(seen.channel) };
     }
 
     get(item: PeerKey | undefined): Api.TypeInputPeer {
@@ -163,7 +127,8 @@ export class EntityCache {
         try {
             for (const key of this.candidateKeys(item)) {
                 this.pinnedKeys.delete(key);
-                if (this.getSegment(key).delete(key)) {
+                this.seenUsers.delete(key);
+                if (this.segmentOf(key).delete(key)) {
                     return true;
                 }
             }
@@ -175,6 +140,7 @@ export class EntityCache {
         this.users.clear();
         this.chats.clear();
         this.pinnedKeys.clear();
+        this.seenUsers.clear();
     }
 
     pin(markedId: PeerKey): void {
@@ -186,48 +152,12 @@ export class EntityCache {
         this.pinnedKeys.delete(markedId.toString());
     }
 
-    private getSegment(key: string): RecencyMap<CacheEntry> {
+    private segmentOf(key: string): PeerSegment {
         return key.startsWith("-") ? this.chats : this.users;
     }
 
-    private write(key: string, peer: CachedPeer): void {
-        const segment = this.getSegment(key);
-        segment.set(key, { peer, writtenAt: this.ttl > 0 ? Date.now() : 0 });
-        this.prune(segment);
-    }
-
     private read(key: string): CachedPeer | undefined {
-        const segment = this.getSegment(key);
-        const entry = segment.get(key);
-        if (!entry) return undefined;
-        if (this.ttl > 0 && this.isExpired(key, entry, Date.now())) {
-            segment.delete(key);
-            return undefined;
-        }
-        segment.renew(key);
-        return entry.peer;
-    }
-
-    private isExpired(key: string, entry: CacheEntry, now: number): boolean {
-        return this.ttl > 0 && now - entry.writtenAt > this.ttl && !this.pinnedKeys.has(key);
-    }
-
-    private prune(segment: RecencyMap<CacheEntry>): void {
-        if (this.ttl > 0) {
-            const now = Date.now();
-            for (const [key, entry] of segment) {
-                if (this.pinnedKeys.has(key)) continue;
-                if (!this.isExpired(key, entry, now)) break;
-                segment.delete(key);
-            }
-        }
-        if (this.max > 0 && segment.size > this.max) {
-            for (const [key] of segment) {
-                if (this.pinnedKeys.has(key)) continue;
-                segment.delete(key);
-                if (segment.size <= this.max) break;
-            }
-        }
+        return this.segmentOf(key).read(key);
     }
 
     private find(item: PeerKey | undefined): CachedPeer | undefined {

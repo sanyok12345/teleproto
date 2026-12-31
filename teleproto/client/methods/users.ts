@@ -191,7 +191,18 @@ async function fetchInputPeer(client: TelegramClient, peer: Api.TypePeer): Promi
     return peer instanceof Api.PeerChannel ? fetchInputChannel(client, peer) : undefined;
 }
 
+async function fetchSeenUser(client: TelegramClient, userId: bigInt.BigInteger): Promise<Api.TypeInputPeer | undefined> {
+    const seen = client._entityCache.getSeen(userId);
+    if (!seen || (await isBot(client))) return undefined;
+    const { messageId, channel } = seen;
+    if (channel) return new Api.InputPeerUserFromMessage({ peer: channel, msgId: messageId, userId });
+    await client.api.messages.getMessages({ id: [new Api.InputMessageID({ id: messageId })] });
+    return client._entityCache.getMarked(userId.toString());
+}
+
 async function fetchInputUser(client: TelegramClient, { userId }: Api.PeerUser): Promise<Api.TypeInputPeer | undefined> {
+    const seen = await fetchSeenUser(client, userId);
+    if (seen) return seen;
     const [user] = await client.api.users.getUsers({ id: [new Api.InputUser({ userId, accessHash: bigInt.zero })] });
     return user && !(user instanceof Api.UserEmpty) ? utils.getInputPeer(user) : undefined;
 }

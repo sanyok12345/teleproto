@@ -2,7 +2,7 @@ import { Api } from "../tl";
 import type { Entity, EntityLike } from "../define";
 import { ChatGetter } from "../tl/custom";
 import type { TelegramClient } from "../client/TelegramClient";
-import { lookUpChat } from "../client/updates/lookUpChat";
+import { lookUpChat } from "../client/updates/delivery/lookUpChat";
 
 import { isArrayLike, returnBigInt, unionId } from "../Helpers";
 import { _getEntityPair, getPeerId, parseID } from "../Utils";

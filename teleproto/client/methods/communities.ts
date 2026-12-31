@@ -4,7 +4,7 @@ import { Api } from "../../tl";
 import { getInputChannel, getPeerId } from "../../Utils";
 import { RequestIter } from "../../requestIter";
 import { TotalList } from "../../Helpers";
-import { collectEntities } from "../updates/updateKinds";
+import { collectEntities } from "../../peers/entityMap";
 import type { UpdateNotifySettingsParams } from "./account";
 
 /** Options for creating a community around an initial chat or bot. */

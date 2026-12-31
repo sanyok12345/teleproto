@@ -1,0 +1,22 @@
+{
+    "compilerOptions": {
+        "target": "es2022",
+        "lib": ["es2022", "dom"],
+        "module": "preserve",
+        "types": ["node"],
+        "strict": true,
+        "skipLibCheck": true,
+        "noEmit": true,
+        "allowJs": true,
+        "allowImportingTsExtensions": true,
+        "resolveJsonModule": true,
+        "useDefineForClassFields": false,
+        "paths": {
+            "teleproto": ["../teleproto/index.ts"],
+            "teleproto/*": ["../teleproto/*"],
+            "#platform/*": ["../teleproto/platform/*/node.ts"]
+        }
+    },
+    "include": ["."],
+    "exclude": ["browser"]
+}

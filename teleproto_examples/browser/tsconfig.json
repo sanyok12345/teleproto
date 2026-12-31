@@ -1,0 +1,13 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["es2022", "dom", "dom.iterable"],
+        "paths": {
+            "teleproto": ["../../teleproto/index.ts"],
+            "teleproto/*": ["../../teleproto/*"],
+            "#platform/*": ["../../teleproto/platform/*/node.ts"]
+        }
+    },
+    "include": ["."],
+    "exclude": ["dist", "node_modules"]
+}

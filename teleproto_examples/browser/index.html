@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>teleproto in the browser</title>
+        <style>
+            body { font: 16px system-ui; display: flex; gap: 2rem; height: 100vh; margin: 0; padding: 1rem; box-sizing: border-box; }
+            #qr { width: 20rem; margin: auto; }
+            #qr:not(:empty) ~ * { display: none; }
+            #chats { width: 16rem; overflow: auto; }
+            #chats button { display: block; width: 100%; padding: 0.5rem; text-align: left; border: 0; background: none; font: inherit; cursor: pointer; }
+            #chat { flex: 1; display: flex; flex-direction: column; }
+            #messages { flex: 1; overflow: auto; }
+            #messages img { display: block; max-width: 20rem; }
+        </style>
+    </head>
+    <body>
+        <div id="qr"></div>
+        <nav id="chats"></nav>
+        <main id="chat">
+            <div id="messages"></div>
+            <form id="compose">
+                <input name="text" placeholder="Message" autocomplete="off" />
+                <input name="file" type="file" />
+                <button>Send</button>
+            </form>
+        </main>
+        <script type="module" src="./main.ts"></script>
+    </body>
+</html>

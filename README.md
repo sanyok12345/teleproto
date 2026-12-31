@@ -683,19 +683,23 @@ if (button instanceof Api.KeyboardInlineButton) {
 
 ## Examples
 
-Runnable scripts in [teleproto_examples](https://github.com/sanyok12345/teleproto/tree/main/teleproto_examples):
+Short programs in [teleproto_examples](https://github.com/sanyok12345/teleproto/tree/main/teleproto_examples):
 
-- `print_updates.ts`: logs every update.
-- `print_messages.ts`: logs new messages.
-- `replier.ts`: replies by pattern.
-- `interactive_terminal.ts`: a REPL on a live client.
+- `sign-in`: phone number, QR code, passkey.
+- `bots`: commands, keyboards, rich messages.
+- `accounts`: updates, channels you have not joined, typed API, a chat client in
+  the terminal.
+- `server`: a gateway for many bots, video streaming.
+- `gramjs`: a GramJS bot with only its imports changed.
+- `browser`: a web client in one page.
 
-Run them from the repository after a build, with credentials in the
-environment:
+They run without a build, with credentials in `.env`:
 
 ```
-npm install && npm run build
-TG_API_ID=... TG_API_HASH=... npx ts-node --transpile-only teleproto_examples/print_updates.ts
+npm install
+cd teleproto_examples
+cp .env.example .env
+npx tsx --env-file=.env bots/commands.ts
 ```
 
 ## Versioning

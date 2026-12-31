@@ -17,6 +17,10 @@ package-lock.json
 # Local runtime data
 *.session
 /usermedia/
+/teleproto_examples/sessions/
+/teleproto_examples/accounts.db*
+/teleproto_examples/browser/node_modules/
+/teleproto_examples/browser/dist/
 
 # Temporary playground files
 example.js

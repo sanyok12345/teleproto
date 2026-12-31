@@ -1,22 +1,21 @@
-import { Buffer, net } from "../../../platform";
+import { Buffer, net, timers } from "../../../platform";
 import { ByteStream, SocketClosedError } from "./ByteStream";
 import type { SocketInterface, TransportStream } from "./types";
-
-const DEFAULT_KEEP_ALIVE_INTERVAL = 30_000;
 
 export interface Tunnel {
     socket: TransportStream;
     head?: Buffer;
 }
 
+type EndingStream = TransportStream & { on(event: "end", listener: () => void): unknown };
+
 export class NetSocket implements SocketInterface {
     private socket?: TransportStream;
     private stream = new ByteStream();
-    private tunnelAttempt?: AbortController;
-    private readonly keepAliveInterval: number;
+    private attempt?: AbortController;
+    private isGathering = false;
 
-    constructor(keepAliveInterval?: number) {
-        this.keepAliveInterval = keepAliveInterval ?? DEFAULT_KEEP_ALIVE_INTERVAL;
+    constructor(private readonly keepAliveInterval?: number) {
         this.stream.end();
     }
 
@@ -26,6 +25,10 @@ export class NetSocket implements SocketInterface {
 
     get bytesAt() {
         return this.stream.bytesAt;
+    }
+
+    get unreadBytes() {
+        return this.stream.unreadBytes;
     }
 
     get isClosed() {
@@ -38,35 +41,32 @@ export class NetSocket implements SocketInterface {
 
     async connect(port: number, ip: string) {
         const stream = (this.stream = new ByteStream());
-        const { signal } = (this.tunnelAttempt = new AbortController());
-        const tunnel = await this.openTunnel(port, ip, signal);
-        if (stream.closed) {
-            tunnel?.socket.destroy();
-            throw new SocketClosedError("NetSocket was closed");
+        const { signal } = (this.attempt = new AbortController());
+        try {
+            const tunnel = await Promise.resolve().then(() => this.openTunnel(port, ip, signal));
+            const { socket, head } = tunnel ?? { socket: await net.connect({ host: ip, port, signal }) };
+            if (signal.aborted || socket.destroyed) {
+                socket.on("error", () => {});
+                socket.destroy();
+                throw signal.reason ?? new SocketClosedError("NetSocket was closed");
+            }
+            if (head?.length) stream.push(head);
+            this.attach(socket, stream);
+        } catch (error) {
+            stream.end(error as Error);
+            throw error;
         }
-        const direct = tunnel ? undefined : net.createSocket();
-        const socket: TransportStream = tunnel?.socket ?? direct!;
+    }
+
+    private attach(socket: TransportStream, stream: ByteStream) {
         this.socket = socket;
-        if (tunnel?.head?.length) stream.push(tunnel.head);
-        socket.on("data", (chunk: Buffer) => stream.push(chunk));
+        socket.on("data", (chunk) => stream.push(chunk));
+        socket.on("error", (error) => stream.end(error));
         socket.on("close", () => stream.end());
-        await new Promise<void>((resolve, reject) => {
-            const fail = (error: Error) => {
-                stream.end(error);
-                reject(error);
-            };
-            socket.once("error", fail);
-            socket.once("close", () => reject(new SocketClosedError("NetSocket was closed")));
-            const ready = () => {
-                socket.off("error", fail);
-                socket.on("error", (error) => stream.end(error));
-                socket.setNoDelay?.(true);
-                socket.setKeepAlive?.(this.keepAliveInterval > 0, Math.max(0, this.keepAliveInterval));
-                resolve();
-            };
-            if (direct) direct.connect(port, ip, ready);
-            else ready();
-        });
+        (socket as EndingStream).on("end", () => stream.end());
+        socket.setNoDelay?.(true);
+        const { keepAliveInterval: interval } = this;
+        socket.setKeepAlive?.(interval === undefined || interval > 0, Math.max(0, interval ?? 0));
     }
 
     read(n: number) {
@@ -79,14 +79,29 @@ export class NetSocket implements SocketInterface {
 
     write(data: Buffer) {
         if (this.stream.closed || !this.socket) throw new SocketClosedError("NetSocket was closed");
+        this.gatherWrites();
         this.socket.write(data);
     }
 
+    private gatherWrites() {
+        if (this.isGathering) return;
+        this.isGathering = true;
+        this.socket?.cork?.();
+        timers.afterThisTick(() => this.releaseWrites());
+    }
+
+    private releaseWrites() {
+        if (!this.isGathering) return;
+        this.isGathering = false;
+        this.socket?.uncork?.();
+    }
+
     async close() {
+        this.releaseWrites();
         const socket = this.socket;
         this.socket = undefined;
         this.stream.end();
-        this.tunnelAttempt?.abort();
+        this.attempt?.abort(new SocketClosedError("NetSocket was closed"));
         if (!socket || socket.destroyed) return;
         const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
         socket.destroy();

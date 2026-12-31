@@ -91,6 +91,10 @@ export class ByteStream implements PacketReader {
         return this.error !== undefined;
     }
 
+    get unreadBytes() {
+        return this.queue.bytes;
+    }
+
     push(data: Buffer) {
         if (this.error) return;
         this.lastDataAt = Date.now();

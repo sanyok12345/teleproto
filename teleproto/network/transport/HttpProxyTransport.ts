@@ -1,9 +1,13 @@
 import type { Connection } from "../connection/Connection";
 import { ConnectionTCPObfuscated } from "../connection/Obfuscation";
-import { NetSocket } from "./socket/NetSocket";
 import { ProxyRejectedError } from "../../errors/ProxyRejectedError";
-import { Transport, type ResolvedTransport } from "./Transport";
 import { Buffer, net } from "../../platform";
+import { ProxyHost, type ProxyDial } from "./proxy/ProxyHost";
+import type { Tunnel } from "./socket/NetSocket";
+import { Transport, type ResolvedTransport } from "./Transport";
+
+const DEFAULT_TIMEOUT_S = 10;
+const HTTPS_PORT = 443;
 
 export interface HttpProxyTransportOptions {
     host: string;
@@ -13,40 +17,31 @@ export interface HttpProxyTransportOptions {
     password?: string;
     /** Connect to the proxy itself over TLS (an HTTPS proxy). Defaults to false. */
     tls?: boolean;
-    /** Proxy handshake timeout in seconds. Defaults to 5. */
+    /** Proxy handshake timeout in seconds. Defaults to 10. */
     timeout?: number;
 }
 
-async function openHttpTunnel(
-    options: HttpProxyTransportOptions,
-    ip: string,
-    port: number,
-    signal?: AbortSignal
-): Promise<{ socket: net.Socket; head: Buffer }> {
-    const target = ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`;
+async function openHttpTunnel(options: HttpProxyTransportOptions, ip: string, port: number, dial: ProxyDial): Promise<Tunnel> {
+    const { host, username = "", password = "", timeout } = options;
+    const target = `${ip.includes(":") ? new URL(`http://[${ip}]`).hostname : ip}:${port}`;
     const headers: Record<string, string> = { Host: target };
-    if (options.username !== undefined) {
-        const credentials = `${options.username}:${options.password ?? ""}`;
-        headers["Proxy-Authorization"] = `Basic ${Buffer.from(credentials).toString("base64")}`;
-    }
-    const seconds = options.timeout || 5;
-    const response = await net.httpConnect({
-        host: options.host,
+    if (username || password) headers["Proxy-Authorization"] = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+    const seconds = timeout || DEFAULT_TIMEOUT_S;
+    const { statusCode, statusMessage, socket, head } = await net.httpConnect({
+        ...dial,
+        host,
         port: options.port,
         tls: !!options.tls,
         target,
         headers,
         timeoutMs: seconds * 1000,
-        signal,
-        timeoutError: () => new Error(`HTTP proxy ${options.host}:${options.port} did not answer within ${seconds}s`),
+        timeoutError: () => new Error(`HTTP proxy ${host}:${options.port} did not answer within ${seconds}s`),
     });
-    if (Math.floor((response.statusCode ?? 0) / 100) !== 2) {
-        response.socket.destroy();
-        const message = `HTTP proxy refused CONNECT to ${target}: ${response.statusCode} ${response.statusMessage ?? ""}`.trim();
-        const permanent = response.statusCode === 407 || response.statusCode === 403;
-        throw permanent ? new ProxyRejectedError(message) : new Error(message);
-    }
-    return { socket: response.socket, head: response.head };
+    if (String(statusCode).startsWith("2")) return { socket, head };
+    socket.destroy();
+    const message = `HTTP proxy refused CONNECT to ${target}: ${statusCode} ${statusMessage}`.trim();
+    const isFinal = statusCode === 407 || (statusCode === 403 && port === HTTPS_PORT);
+    throw isFinal ? new ProxyRejectedError(message) : new Error(message);
 }
 
 /** Connects to Telegram through an HTTP proxy that supports CONNECT tunnels. */
@@ -55,13 +50,14 @@ export class HttpProxyTransport extends Transport {
         super();
     }
 
-    resolve(connection?: typeof Connection): ResolvedTransport {
-        const options = this.options;
-        class HttpProxySocket extends NetSocket {
-            protected openTunnel(port: number, ip: string, signal?: AbortSignal) {
-                return openHttpTunnel(options, ip, port, signal);
-            }
-        }
-        return { connection: connection ?? ConnectionTCPObfuscated, socket: HttpProxySocket, tunnel: true };
+    resolve(connection?: typeof Connection, prefersIpv6 = () => false): ResolvedTransport {
+        const { options } = this;
+        const proxy = new ProxyHost(options, prefersIpv6);
+        return {
+            connection: connection ?? ConnectionTCPObfuscated,
+            socket: proxy.socketFactory((ip, port, dial) => openHttpTunnel(options, ip, port, dial)),
+            tunnel: true,
+            release: () => proxy.forget(),
+        };
     }
 }

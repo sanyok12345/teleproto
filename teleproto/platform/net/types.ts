@@ -16,15 +16,28 @@ export interface TcpSocket {
     off(event: "error", listener: (error: Error) => void): unknown;
 }
 
-export interface HttpConnectOptions {
+export interface HostAddress {
+    address: string;
+    family: number;
+}
+
+export interface ConnectOptions {
     host: string;
     port: number;
+    addresses?: HostAddress[];
+    tls?: boolean;
+    timeoutMs?: number;
+    timeoutError?: () => Error;
+    signal?: AbortSignal;
+    onConnected?: (address?: string) => void;
+}
+
+export interface HttpConnectOptions extends ConnectOptions {
     tls: boolean;
     target: string;
     headers: Record<string, string>;
     timeoutMs: number;
     timeoutError: () => Error;
-    signal?: AbortSignal;
 }
 
 export interface HttpConnectResponse<Socket extends TcpSocket> {
@@ -34,21 +47,22 @@ export interface HttpConnectResponse<Socket extends TcpSocket> {
     head: Buffer;
 }
 
-export interface SocksConnectOptions {
-    host: string;
-    port: number;
+export interface SocksConnectOptions extends ConnectOptions {
     version: 4 | 5;
     username?: string;
     password?: string;
     timeoutMs: number;
     destination: { host: string; port: number };
-    signal?: AbortSignal;
+    loginError?: () => Error;
+    onAccepted?: () => void;
 }
 
 export interface Network<Socket extends TcpSocket> {
     readonly tcp: boolean;
     createSocket(): Socket;
     isIP(host: string): number;
+    lookup(host: string): Promise<HostAddress[]>;
+    connect(options: ConnectOptions): Promise<Socket>;
     httpConnect(options: HttpConnectOptions): Promise<HttpConnectResponse<Socket>>;
     socksConnect(options: SocksConnectOptions): Promise<Socket>;
 }

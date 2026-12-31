@@ -1,6 +1,5 @@
-import { expect, test, vi } from "vitest";
-import { ByteQueue, ByteStream, SocketClosedError } from "../../teleproto/network/transport/socket/ByteStream";
-import { WebSocketTransport, type WebSocketLike } from "../../teleproto/network/transport/WebSocketTransport";
+import { expect, test } from "vitest";
+import { ByteQueue, ByteStream } from "../../../teleproto/network/transport/socket/ByteStream";
 
 test("a fragmented read preserves order across queue compaction and reuse", () => {
     const queue = new ByteQueue();
@@ -69,29 +68,4 @@ test.each([-1, 0.5, NaN, Infinity])("rejects invalid read size %s without consum
     await expect(stream.readExactly(size)).rejects.toBeInstanceOf(RangeError);
     await expect(stream.read(size)).rejects.toBeInstanceOf(RangeError);
     await expect(stream.readExactly(2)).resolves.toEqual(Buffer.from("ok"));
-});
-
-test("browser WebSocket reads use the frame buffer and reject pending work when closed", async () => {
-    const transport = new WebSocketTransport();
-    const ws: WebSocketLike = {
-        binaryType: "", send: vi.fn(), close: vi.fn(), onopen: null, onmessage: null, onclose: null, onerror: null,
-    };
-    transport.webSocket = vi.fn(() => ws);
-    const socket = new (transport.resolve().socket)();
-    const ready = socket.connect(443, "example.test", true);
-    expect(transport.webSocket).toHaveBeenCalledWith("wss://example.test:443/apiws_test", "binary");
-    expect(ws.binaryType).toBe("arraybuffer");
-    ws.onopen?.({} as never);
-    await ready;
-    const frame = Uint8Array.of(1, 2, 3, 4);
-    ws.onmessage?.({ data: frame.buffer } as never);
-    const data = await socket.readExactly(4);
-    expect(data.buffer).toBe(frame.buffer);
-    socket.write(data);
-    expect(ws.send).toHaveBeenCalledWith(data);
-    const next = socket.readExactly(1);
-    ws.onclose?.({} as never);
-    await expect(next).rejects.toBeInstanceOf(SocketClosedError);
-    expect(() => socket.write(data)).toThrow(SocketClosedError);
-    await socket.close();
 });

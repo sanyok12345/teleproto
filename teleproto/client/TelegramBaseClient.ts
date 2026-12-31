@@ -269,7 +269,7 @@ export interface TelegramClientParams {
      */
     securityChecks?: boolean;
     /**
-     * TCP keep-alive probe interval in milliseconds. Defaults to 30000.
+     * TCP keep-alive probe interval in milliseconds. Defaults to the one of the operating system.
      * Set to 0 to disable keep-alive probes.
      */
     keepAliveInterval?: number;
@@ -545,7 +545,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
                 clientParams.transport ??
                 (clientParams.proxy ? proxyTransport(clientParams.proxy) : net.tcp ? new TcpTransport() : new WebSocketTransport());
         }
-        const route = transport.resolve(connection);
+        const route = transport.resolve(connection, () => this._useIPV6);
         this._transport = route;
         const initProxy = route.clientProxy
             ? new Api.InputClientProxy(route.clientProxy)
@@ -724,6 +724,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         await this._disconnect();
         this._files.reset();
         await this._network.purge();
+        await this._transport.release?.();
         this._teardownUpdateState();
         await this._finishSaving();
     }
@@ -825,6 +826,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             socket: this._transport.socket,
             keepAliveInterval: this._keepAliveInterval,
             testServers: isTestDcAddress(address.ipAddress) ?? this._testServers,
+            serverTime: () => this._serverClock.at(performance.now()),
         });
     }
 

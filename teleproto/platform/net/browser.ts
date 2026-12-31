@@ -1,4 +1,4 @@
-import type { HttpConnectOptions, HttpConnectResponse, SocksConnectOptions, TcpSocket } from "./types";
+import type { ConnectOptions, HostAddress, HttpConnectOptions, HttpConnectResponse, SocksConnectOptions, TcpSocket } from "./types";
 
 export { isIP } from "./ip";
 
@@ -12,6 +12,14 @@ function unavailable(): Error {
 
 export function createSocket(): Socket {
     throw unavailable();
+}
+
+export function lookup(_host: string): Promise<HostAddress[]> {
+    return Promise.reject(unavailable());
+}
+
+export function connect(_options: ConnectOptions): Promise<Socket> {
+    return Promise.reject(unavailable());
 }
 
 export function httpConnect(_options: HttpConnectOptions): Promise<HttpConnectResponse<Socket>> {

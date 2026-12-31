@@ -2,7 +2,7 @@ import type { Logger } from "../../extensions/Logger";
 import type { PacketReader, SocketFactory, SocketInterface } from "../transport/socket/types";
 import { Buffer } from "../../platform";
 
-export const MAX_PACKET_LENGTH = (1 << 24) + 1024;
+export const MAX_PACKET_LENGTH = (1 << 22) + 1020;
 
 export interface ConnectionInterfaceParams {
     ip: string;
@@ -12,6 +12,7 @@ export interface ConnectionInterfaceParams {
     socket: SocketFactory;
     testServers?: boolean;
     keepAliveInterval?: number;
+    serverTime?: () => number;
 }
 
 export abstract class PacketCodec {
@@ -32,6 +33,7 @@ export class Connection {
     readonly port: number;
     readonly dcId: number;
     readonly testServers: boolean;
+    readonly serverTime: () => number;
     readonly log: Logger;
     socket: SocketInterface;
     protected codec?: PacketCodec;
@@ -43,6 +45,7 @@ export class Connection {
         this.port = params.port;
         this.dcId = params.dcId;
         this.testServers = !!params.testServers;
+        this.serverTime = params.serverTime ?? (() => Date.now() / 1000);
         this.log = params.loggers;
         this.socket = this.rawSocket = new params.socket(params.keepAliveInterval);
     }
@@ -95,8 +98,13 @@ export class Connection {
     }
 
     protected async handshake() {
-        const tag = this.codecClass.tag;
-        if (tag) this.socket.write(tag);
+        const { tag } = this.codecClass;
+        if (tag) this.writeFirst(tag);
+    }
+
+    protected writeFirst(bytes: Buffer) {
+        if (this.socket.begin) this.socket.begin(bytes);
+        else this.socket.write(bytes);
     }
 
     protected write(packet: Buffer) {

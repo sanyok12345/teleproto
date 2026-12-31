@@ -30,6 +30,12 @@ export function sleep(ms: number, options: SleepOptions = {}): Promise<void> {
     });
 }
 
+export function afterThisTick(callback: () => void) {
+    const { process } = globalThis as { process?: { nextTick?: (callback: () => void) => void } };
+    if (process?.nextTick) process.nextTick(callback);
+    else immediate(callback);
+}
+
 export function immediate(callback: () => void): () => void {
     if (typeof setImmediate === "function") {
         const handle = setImmediate(callback);

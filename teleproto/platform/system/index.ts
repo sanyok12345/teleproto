@@ -9,4 +9,4 @@ const implementation: System = platform;
 
 export type BrowserImplementation = Implements<System, typeof browser>;
 
-export const { deviceModel, systemVersion } = implementation;
+export const { deviceModel, systemVersion, isDarwin } = implementation;

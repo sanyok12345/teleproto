@@ -41,7 +41,7 @@ export class ObfuscatedIO implements PacketReader {
         readonly header: Buffer,
         private readonly encryptor: CTR,
         private readonly decryptor: CTR
-    ) { }
+    ) {}
 
     static async create(socket: SocketInterface, params: ObfuscationParams): Promise<ObfuscatedIO> {
         const header = pickHeader(!!params.fakeTls);
@@ -87,7 +87,7 @@ export class ObfuscatedConnection extends Connection {
 
     protected async handshake() {
         this.obfuscation = await ObfuscatedIO.create(this.socket, this.obfuscationParams());
-        this.socket.write(this.obfuscation.header);
+        this.writeFirst(this.obfuscation.header);
     }
 
     protected write(packet: Buffer) {

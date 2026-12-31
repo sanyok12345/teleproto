@@ -7,3 +7,7 @@ export function deviceModel(): string {
 export function systemVersion(): string {
     return os.release().toString();
 }
+
+export function isDarwin(): boolean {
+    return os.platform() === "darwin";
+}

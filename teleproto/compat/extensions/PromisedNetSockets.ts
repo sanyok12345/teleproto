@@ -28,7 +28,7 @@ export class PromisedNetSockets extends NetSocket {
             },
             ip,
             port,
-            signal
+            { signal }
         );
     }
 

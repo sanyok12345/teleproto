@@ -14,6 +14,8 @@ export interface ResolvedTransport {
     /** Whether every connection begins with a handshake with a proxy. */
     tunnel?: boolean;
     webSocket?: boolean;
+    /** Ends what outlives the connections: the client has stopped. */
+    release?(): Promise<void> | void;
 }
 
 /** A Telegram data center address to open a stream to. */
@@ -31,7 +33,7 @@ export abstract class Transport {
     connect?(address: TransportAddress): Promise<TransportStream>;
 
     /** @hidden */
-    resolve(connection?: typeof Connection): ResolvedTransport {
+    resolve(connection?: typeof Connection, _prefersIpv6?: () => boolean): ResolvedTransport {
         if (!this.connect) throw new Error(`${this.constructor.name} must implement connect()`);
         const connect = this.connect.bind(this);
         class StreamSocket extends NetSocket {

@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { AbridgedPacketCodec } from "../../teleproto/network/connection/AbridgedCodec";
-import { FullPacketCodec } from "../../teleproto/network/connection/FullCodec";
-import { IntermediatePacketCodec, PaddedIntermediatePacketCodec } from "../../teleproto/network/connection/IntermediateCodec";
-import { ByteStream } from "../../teleproto/network/transport/socket/ByteStream";
-import { InvalidChecksumError } from "../../teleproto/errors";
+import { AbridgedPacketCodec } from "../../../teleproto/network/connection/AbridgedCodec";
+import { FullPacketCodec } from "../../../teleproto/network/connection/FullCodec";
+import { IntermediatePacketCodec, PaddedIntermediatePacketCodec } from "../../../teleproto/network/connection/IntermediateCodec";
+import { ByteStream } from "../../../teleproto/network/transport/socket/ByteStream";
+import { InvalidChecksumError } from "../../../teleproto/errors";
 
 function fragmented(bytes: Buffer) {
     const stream = new ByteStream();
@@ -22,14 +22,38 @@ test.each([1, 68, 83, 108, 126, 127, 128, 8192])("round trips a fragmented abrid
     expect(decoded.equals(body)).toBe(true);
 });
 
+const int32 = (...values: number[]) => Buffer.from(Int32Array.from(values).buffer);
+const framed = (body: Buffer) => new IntermediatePacketCodec().encodePacket(body);
+
 for (const Codec of [AbridgedPacketCodec, FullPacketCodec, IntermediatePacketCodec, PaddedIntermediatePacketCodec]) {
     test(`propagates transport error codes for ${Codec.name}`, async () => {
         const codec = new Codec();
         for (const code of [404, 429, 444]) {
-            const error = Buffer.alloc(4);
-            error.writeInt32LE(-code);
-            await expect(codec.readPacket(fragmented(error))).rejects.toMatchObject({ code });
+            await expect(codec.readPacket(fragmented(int32(-code)))).rejects.toMatchObject({ code });
         }
+    });
+}
+
+for (const Codec of [IntermediatePacketCodec, PaddedIntermediatePacketCodec]) {
+    test(`a short packet carries a transport error for ${Codec.name}`, async () => {
+        for (const [code, ...rest] of [[404], [429, 1], [444, 1, 2], [-5]]) {
+            const error = Buffer.concat([int32(-code, ...rest), Buffer.alloc(3)]);
+            await expect(new Codec().readPacket(fragmented(framed(error)))).rejects.toMatchObject({ code });
+        }
+        for (const size of [0, 3]) await expect(new Codec().readPacket(fragmented(framed(Buffer.alloc(size))))).rejects.toThrow(/length/);
+    });
+
+    test(`${Codec.name} skips what needs no reaction`, async () => {
+        const quickAck = int32(-5);
+        const message = Buffer.alloc(72, 1);
+        const stream = fragmented(Buffer.concat([quickAck, framed(int32(0)), framed(int32(-1, 5)), quickAck, framed(message)]));
+        await expect(new Codec().readPacket(stream)).resolves.toEqual(message);
+    });
+
+    test(`${Codec.name} takes packets of up to 4 MB and 1020 bytes`, async () => {
+        const largest = (4 << 20) + 1020;
+        await expect(new Codec().readPacket(fragmented(int32(largest)))).rejects.toThrow("closed");
+        await expect(new Codec().readPacket(fragmented(int32(largest + 1)))).rejects.toThrow(/length/);
     });
 }
 

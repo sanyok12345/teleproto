@@ -1,9 +1,11 @@
 import type { Connection } from "../connection/Connection";
 import { ConnectionTCPObfuscated } from "../connection/Obfuscation";
-import { NetSocket } from "./socket/NetSocket";
 import { ProxyRejectedError } from "../../errors/ProxyRejectedError";
-import { Transport, type ResolvedTransport } from "./Transport";
 import { net } from "../../platform";
+import { ProxyHost, blameProxy, type ProxyDial } from "./proxy/ProxyHost";
+import { Transport, type ResolvedTransport } from "./Transport";
+
+const DEFAULT_TIMEOUT_S = 10;
 
 export interface SocksTransportOptions {
     host: string;
@@ -13,7 +15,7 @@ export interface SocksTransportOptions {
     username?: string;
     /** SOCKS5 only. */
     password?: string;
-    /** Proxy handshake timeout in seconds. Defaults to 5. */
+    /** Proxy handshake timeout in seconds. Defaults to 10. */
     timeout?: number;
 }
 
@@ -21,27 +23,27 @@ export async function openSocksTunnel(
     options: SocksTransportOptions,
     ip: string,
     port: number,
-    signal?: AbortSignal
+    dial: ProxyDial = {}
 ): Promise<{ socket: net.Socket }> {
+    const { host, version, username, password } = options;
+    let isAccepted = false;
     try {
         const socket = await net.socksConnect({
-            host: options.host,
+            ...dial,
+            host,
             port: options.port,
-            version: options.version,
-            username: options.username,
-            password: options.password,
-            timeoutMs: (options.timeout || 5) * 1000,
+            version,
+            username,
+            password,
+            timeoutMs: (options.timeout || DEFAULT_TIMEOUT_S) * 1000,
             destination: { host: ip, port },
-            signal,
+            loginError: () => new ProxyRejectedError(`SOCKS5 proxy ${host}:${options.port} rejected the credentials`),
+            onAccepted: () => (isAccepted = true),
         });
         return { socket };
     } catch (error) {
-        if (error instanceof Error && /Authentication failed/i.test(error.message)) {
-            throw new ProxyRejectedError(
-                `SOCKS5 proxy ${options.host}:${options.port} rejected the credentials`
-            );
-        }
-        throw error;
+        if (isAccepted) throw error;
+        return blameProxy(error);
     }
 }
 
@@ -51,18 +53,15 @@ export class SocksTransport extends Transport {
         super();
     }
 
-    resolve(connection?: typeof Connection): ResolvedTransport {
-        const options = this.options;
-        class SocksSocket extends NetSocket {
-            protected openTunnel(port: number, ip: string, signal?: AbortSignal) {
-                return openSocksTunnel(options, ip, port, signal);
-            }
-        }
+    resolve(connection?: typeof Connection, prefersIpv6 = () => false): ResolvedTransport {
+        const { options } = this;
+        const proxy = new ProxyHost(options, prefersIpv6);
         return {
             connection: connection ?? ConnectionTCPObfuscated,
-            socket: SocksSocket,
+            socket: proxy.socketFactory((ip, port, dial) => openSocksTunnel(options, ip, port, dial)),
             proxied: true,
             tunnel: true,
+            release: () => proxy.forget(),
         };
     }
 }

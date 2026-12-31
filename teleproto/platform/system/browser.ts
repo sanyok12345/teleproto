@@ -16,3 +16,7 @@ export function systemVersion(): string {
     const info = navigatorInfo();
     return info.userAgentData?.platform || info.platform || "";
 }
+
+export function isDarwin(): boolean {
+    return false;
+}

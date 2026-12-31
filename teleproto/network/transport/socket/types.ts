@@ -13,6 +13,7 @@ export interface SocketInterface extends PacketReader {
     close(): Promise<void>;
     lastDataAt?: number;
     readonly bytesAt?: number;
+    readonly unreadBytes?: number;
     readonly isClosed?: boolean;
 }
 
@@ -35,6 +36,8 @@ export interface TransportStream {
     setNoDelay?(noDelay: boolean): unknown;
     setKeepAlive?(enable: boolean, initialDelay: number): unknown;
     unref?(): unknown;
+    cork?(): unknown;
+    uncork?(): unknown;
 }
 
 export interface SocketFactory {

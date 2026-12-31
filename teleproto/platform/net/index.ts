@@ -11,4 +11,4 @@ const implementation: Network<Socket> = platform;
 
 export type BrowserImplementation = Implements<Network<TcpSocket>, typeof browser>;
 
-export const { tcp, createSocket, isIP, httpConnect, socksConnect } = implementation;
+export const { tcp, createSocket, isIP, lookup, connect, httpConnect, socksConnect } = implementation;

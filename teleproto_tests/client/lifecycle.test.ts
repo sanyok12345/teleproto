@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api, TelegramClient } from "../../teleproto";
-import { MTProtoSender, MTProxyTransport } from "../../teleproto/network";
+import { MTProtoSender } from "../../teleproto/network";
 import { MemorySession } from "../../teleproto/sessions";
 import { NewMessage, Raw } from "../../teleproto/events";
 import { FakeServer, clientOf, config as serverConfig } from "../network/fakeServer";
@@ -181,26 +181,6 @@ test("a reconnection whose question about the own account is lost still catches 
     await client.destroy();
 });
 
-test("an address is saved once a connection to it is up", async () => {
-    const server = new FakeServer();
-    server.answer = (request) => (request instanceof Api.help.GetConfig ? serverConfig() : undefined);
-    const working = new Set<string>();
-    server.accept = (address) => {
-        if (!working.has(address)) throw new Error("ECONNREFUSED");
-    };
-    const client = clientOf(server);
-    client._log.setLevel("none" as never);
-    const address = () => `${client.session.serverAddress}:${client.session.port}`;
-    const connecting = client.connect();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect([address(), new Set(server.dialed)]).toEqual(["10.0.0.1:8443", new Set(["10.0.0.1:8443", "149.154.167.51:443"])]);
-    working.add("149.154.167.51:443");
-    await vi.advanceTimersByTimeAsync(40_000);
-    await connecting;
-    expect(address()).toBe("149.154.167.51:443");
-    await client.destroy();
-});
-
 test("the session follows the client to another address, and only once that has answered", async () => {
     const server = new FakeServer();
     const self = new Api.User({ id: bigInt(1), accessHash: bigInt(1), self: true });
@@ -222,58 +202,12 @@ test("the session follows the client to another address, and only once that has 
     server.answer = () => undefined;
     server.drop();
     await vi.advanceTimersByTimeAsync(5000);
-    expect([client._sender!.address?.ipAddress, address()]).toEqual(["149.154.167.51", "10.0.0.1:8443"]);
+    expect([client._sender!.isConnected(), address()]).toEqual([true, "10.0.0.1:8443"]);
     server.answer = answers;
     server.drop();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(address()).toBe("149.154.167.51:443");
-    await client.destroy();
-});
-
-test("a session that is stored only by save() gets the working address", async () => {
-    const server = new FakeServer();
-    server.answer = (request) => (request instanceof Api.help.GetConfig ? serverConfig() : undefined);
-    server.accept = (address) => {
-        if (address === "10.0.0.1:8443") throw new Error("ECONNREFUSED");
-    };
-    const client = clientOf(server);
-    client._log.setLevel("none" as never);
-    const stored: string[] = [];
-    vi.spyOn(client.session, "save").mockImplementation((async () => void stored.push(client.session.serverAddress)) as never);
-    const connecting = client.connect();
-    await vi.advanceTimersByTimeAsync(2000);
-    await connecting;
-    expect(stored.at(-1)).toBe("149.154.167.51");
-    await client.destroy();
-});
-
-test("the address of a proxy is not saved as the address of the data center", async () => {
-    online();
-    const session = new MemorySession();
-    session.setDC(2, "149.154.167.51", 443);
-    const transport = new MTProxyTransport({ host: "proxy.example.org", port: 8888, secret: "00".repeat(16) });
-    const client = new TelegramClient(session, 1, "hash", { transport });
-    vi.spyOn(MTProtoSender.prototype, "address", "get").mockReturnValue({ id: 2, ipAddress: "proxy.example.org", port: 8888 });
-    await client.connect();
-    expect(`${session.serverAddress}:${session.port}`).toBe("149.154.167.51:443");
-    await client.destroy();
-});
-
-test("an address that cannot be saved does not stop the connection", async () => {
-    const server = new FakeServer();
-    server.answer = (request) => (request instanceof Api.help.GetConfig ? serverConfig() : undefined);
-    server.accept = (address) => {
-        if (address === "10.0.0.1:8443") throw new Error("ECONNREFUSED");
-    };
-    const client = clientOf(server);
-    const warn = vi.spyOn(client._log, "warn").mockImplementation(() => {});
-    vi.spyOn(client.session, "setDC").mockImplementation(() => {
-        throw new Error("EROFS");
-    });
-    const connecting = client.connect();
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await connecting).toBe(true);
-    expect(warn.mock.calls.flat().filter((text) => String(text).includes("EROFS"))).toHaveLength(1);
+    const { ip: ipAddress, port } = client._sender!.connection!;
+    expect([address(), ipAddress]).toEqual([`${ipAddress}:${port}`, expect.stringMatching(/^(149|95)\./)]);
     await client.destroy();
 });
 

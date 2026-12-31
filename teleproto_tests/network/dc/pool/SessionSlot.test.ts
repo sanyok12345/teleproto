@@ -1,8 +1,9 @@
 import { expect, test, vi } from "vitest";
-import { SessionSlot, SlotRemovedError, type SenderSlotOptions } from "../../../../teleproto/network/dc/pool/SessionSlot";
+import { SessionSlot, SlotRemovedError } from "../../../../teleproto/network";
+import type { SenderSlotOptions } from "../../../../teleproto/network/dc/pool/SessionSlot";
 import type { MTProtoSession } from "../../../../teleproto/network/session/MTProtoSession";
 import { RequestState } from "../../../../teleproto/network/session/requests/RequestState";
-import { question } from "../../openSession";
+import { question } from "../telegram";
 
 function slotWith(prepare: SenderSlotOptions["prepare"] = async () => {}) {
     const session = {

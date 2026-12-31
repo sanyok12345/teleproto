@@ -3,7 +3,7 @@ import bigInt from "big-integer";
 import { Api } from "../../../teleproto";
 import { AuthKey } from "../../../teleproto/crypto/AuthKey";
 import { ProxyRejectedError } from "../../../teleproto/errors";
-import { RequestState } from "../../../teleproto/network/session/requests/RequestState";
+import { RequestState } from "../../../teleproto/network";
 import { KeyExchange } from "../../../teleproto/network/mtproto/keyExchange/KeyExchange";
 import { FakeServer, knownKey, transportError, yes } from "../fakeServer";
 import { message, nearest, openSession, outcome, pass, question, refusal, settle, stopTheClock } from "../openSession";

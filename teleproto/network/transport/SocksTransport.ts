@@ -62,6 +62,7 @@ export class SocksTransport extends Transport {
             connection: connection ?? ConnectionTCPObfuscated,
             socket: SocksSocket,
             proxied: true,
+            tunnel: true,
         };
     }
 }

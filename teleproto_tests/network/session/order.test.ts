@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { Api } from "../../../teleproto";
-import { RequestState } from "../../../teleproto/network/session/requests/RequestState";
+import { RequestState } from "../../../teleproto/network";
 import { rpcResult, yes, type FakeServer } from "../fakeServer";
 import { knownSalts, message, openSession, outcome, pass, refusal, stopTheClock } from "../openSession";
 

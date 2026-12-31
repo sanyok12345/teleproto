@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
 import { Reader } from "../../teleproto/tl/binary/Reader";
-import { readResult } from "../../teleproto/network/mtproto/RequestState";
+import { readResult } from "../../teleproto/compat/network/RequestState";
 
 const vector = "15c4b51c";
 const reader = (hex: string) => new Reader(Buffer.from(hex, "hex"));

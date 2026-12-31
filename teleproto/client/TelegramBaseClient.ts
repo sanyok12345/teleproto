@@ -11,21 +11,27 @@ import { withTimeout } from "../extensions/withTimeout";
 import { Api } from "../tl";
 
 import { AuthKey } from "../crypto/AuthKey";
-import { addServerKey } from "../crypto/RSA";
 import { IGE } from "../crypto/IGE";
 import { EntityCache } from "../entityCache";
 import type { EntityCacheOptions } from "../entityCache";
 import type { ParseInterface } from "./methods/messageParse";
 import type { EventBuilder } from "../events/common";
 import { MarkdownParser } from "../compat/extensions/markdown";
-import { Session as MTProtoSender, type ConnectionBreakReason, type SenderTempBinding } from "../network/session/Session";
-import { DcStateRegistry } from "../network/dc/DcState";
-import { ConnectionStateKeeper } from "./ConnectionStateKeeper";
-import { SessionPool } from "../network/dc/SessionPool";
-import type { SessionLease } from "../network/dc/SessionPool";
-import type { ConnectThrottle } from "../network/session/ConnectThrottle";
-import { DcAddressBook, isTestDcAddress, type DcAddress } from "../network/dc/DcAddressBook";
-import { serverDcId } from "../network/connection/serverDcId";
+import { DcenterRegistry } from "../compat/network/Dcenter";
+import { MTProtoSender, type SenderTempBinding } from "../compat/network/MTProtoSender";
+import { DcState } from "../network/dc/pool/DcState";
+import { DcRoute } from "../network/dc/addresses/DcRoute";
+import { ServerClock } from "../network/mtproto/clock/ServerClock";
+import type { Route } from "../network/session/connecting/Route";
+import type { SessionOptions } from "../network/session/SessionOptions";
+import { UpdateConnectionState } from "../network/session/UpdateConnectionState";
+import { SessionReplacedError, type ConnectionBreakReason } from "../network/session/SessionStopped";
+import { SessionPool } from "../network/dc/pool/SessionPool";
+import type { SessionLease } from "../network/dc/pool/SessionPool";
+import { DcAddressBook } from "../compat/network/DcAddressBook";
+import { DC_PORT, isTestDcAddress, type DcAddress } from "../network/dc/addresses/builtInAddresses";
+import { ObfuscatedConnection } from "../network/connection/Obfuscation";
+import { ConnectionStateKeeper } from "./connection/ConnectionStateKeeper";
 import { FileTransfers, type TransferBalance } from "./files/FileTransfers";
 import { LogLevel } from "../extensions/Logger";
 import Deferred from "../extensions/Deferred";
@@ -37,12 +43,9 @@ import type { ResolvedTransport, Transport } from "../network/transport/Transpor
 import { TcpTransport } from "../network/transport/TcpTransport";
 import { WebSocketTransport } from "../network/transport/WebSocketTransport";
 import { SocksTransport } from "../network/transport/SocksTransport";
-import { MTProxyTransport } from "../network/transport/MTProxyTransport";
+import { MTProxyTransport, mtproxyConnection, readProxySecret } from "../network/transport/MTProxyTransport";
 import { WebProxyTransport, type WebProxyOptions } from "../network/transport/WebProxyTransport";
 
-const SESSION_IDLE_TIMEOUT_MS = 300_000;
-const CDN_KEYS_PAUSE_MS = 60_000;
-const SESSION_STARTUP_DELAY_MS = 800;
 const LAST_SAVE_MS = 10_000;
 
 type LifecycleEvent = "connecting" | "connect" | "disconnect" | "reconnecting" | "reconnect" | "destroy";
@@ -58,7 +61,7 @@ export {
     TEST_DC_IPV6,
     WEBSOCKET_DC_HOSTS,
     webSocketDcAddress,
-} from "../network/dc/DcAddressBook";
+} from "../network/dc/addresses/builtInAddresses";
 
 /** @deprecated Use the `transport` client option. */
 export type WebProxyType = WebProxyOptions & { WEB: true };
@@ -129,7 +132,9 @@ export interface DownloadPoolOptions {
     inflightPerDc?: number;
     download?: TransferBalance & Record<string, unknown>;
     upload?: TransferBalance & Record<string, unknown>;
+    /** Closes a connection for files as soon as it has been idle that long, `0` never. By default it ends with its next ping after five minutes. */
     idleTimeoutMs?: number;
+    /** Least pause in milliseconds between two starts of the same connection for files. Defaults to 0. */
     sessionStartupDelayMs?: number;
     /** Has no effect, use `sessions`. */
     maxSessions?: number;
@@ -150,6 +155,7 @@ export interface TelegramClientParams {
     connection?: typeof Connection;
     /**
      * Whether to connect to the servers through IPv6 or not. By default this is false.
+     * A saved session goes on with the kind of address it has, and IPv4 is used all the same when no IPv6 address can be reached.
      */
     useIPV6?: boolean;
     /**
@@ -259,7 +265,7 @@ export interface TelegramClientParams {
     maxConcurrentDownloads?: number;
     /**
      * Refuse messages of another session, repeated ones and those that Telegram sent more than 300 seconds ago.
-     * Defaults to `false`.
+     * Defaults to `true`.
      */
     securityChecks?: boolean;
     /**
@@ -336,7 +342,6 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     /** @hidden */
     _appConfig?: { [key: string]: unknown };
     private _appConfigTask?: Promise<{ [key: string]: unknown }>;
-    private _cdnKeysTask?: Promise<void>;
     /** @hidden */
     public _log: Logger;
 
@@ -404,7 +409,9 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
      * Epoch ms of the last message received on the main session.
      * @hidden
      */
-    public _lastReceivedAt = 0;
+    get _lastReceivedAt(): number {
+        return this._sender?.lastReadAt ?? 0;
+    }
     /** @hidden */
     public _parseMode?: ParseInterface;
     /** @hidden */
@@ -426,8 +433,14 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
      * valid salt and share one auth key.
      * @hidden
      */
-    public readonly _dcenters: DcStateRegistry;
-    private readonly _connectionMemory: ConnectionStateKeeper;
+    public readonly _dcenters = new DcenterRegistry(
+        (dcId) => this.session.getAuthKey(dcId),
+        () => this._connectionState.saveSoon()
+    );
+    /** @hidden */
+    readonly _serverClock = new ServerClock();
+    /** @hidden */
+    readonly _connectionState = new ConnectionStateKeeper(this);
     /** @hidden */
     _destroyed: boolean;
     protected _updates?: ClientUpdates;
@@ -442,8 +455,6 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     public _keepAliveInterval?: number;
     _connectedDeferred: Deferred<void>;
     private _connectionNeeded?: Deferred<void>;
-    private _keyCheck?: MTProtoSender;
-    private _cdnKeysReloadedAt = 0;
     /** Centralised pts/qts/seq tracker and gap recovery driver. */
     public updateManager!: UpdateManager;
     /** @hidden */
@@ -564,10 +575,8 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         this._floodWaitedRequests = {};
         this._bot = undefined;
         this._selfInputPeer = undefined;
-        this._securityChecks = !!clientParams.securityChecks;
+        this._securityChecks = clientParams.securityChecks ?? true;
         this._entityCache = new EntityCache(clientParams.entityCache);
-        this._connectionMemory = new ConnectionStateKeeper(this);
-        this._dcenters = new DcStateRegistry(this._connectionMemory);
         this._config = undefined;
         this._destroyed = false;
         this._connectedDeferred = new Deferred();
@@ -583,15 +592,10 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
             webSocket: !!route.webSocket,
             proxied: !!route.proxied,
             ipv6: () => this._useIPV6,
+            obfuscated: route.connection.prototype instanceof ObfuscatedConnection,
+            accountId: () => this._selfInputPeer?.userId,
         });
-        this._network = new SessionPool(this, {
-            idleTimeoutMs:
-                clientParams.downloadPool?.idleTimeoutMs ??
-                SESSION_IDLE_TIMEOUT_MS,
-            sessionStartupDelayMs:
-                clientParams.downloadPool?.sessionStartupDelayMs ??
-                SESSION_STARTUP_DELAY_MS,
-        });
+        this._network = new SessionPool(this as unknown as TelegramClient, clientParams.downloadPool ?? {});
         this._files = new FileTransfers(this, clientParams.downloadPool);
     }
 
@@ -619,11 +623,13 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     // region connecting
     async _initSession() {
         await this.session.load();
+        await this._dcenters.restoreKeys();
+        this._connectionState.restore();
         this.session.testServers = this._testServers;
         if (!this.session.serverAddress) {
             const dcId = this._testServers ? TEST_DEFAULT_DC_ID : PROD_DEFAULT_DC_ID;
-            const seed = this._addresses.seed(dcId, this._useIPV6)!;
-            this.session.setDC(dcId, seed.ipAddress, seed.port);
+            const { ipAddress, port } = this._addresses.resolve(dcId);
+            this.session.setDC(dcId, ipAddress, port);
             return;
         }
         const sessionEnv = isTestDcAddress(this.session.serverAddress);
@@ -714,7 +720,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
 
     async disconnect() {
         clearTimeout(this._configTimer);
-        void this._connectionMemory.flush();
+        void this._connectionState.save();
         await this._disconnect();
         this._files.reset();
         await this._network.purge();
@@ -751,7 +757,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
 
     async _disconnect() {
         this._updateLoop.stop();
-        await Promise.all([this._sender?.disconnect(), this._keyCheck?.disconnect()]);
+        await this._sender?.disconnect();
     }
 
     /** @hidden */
@@ -787,14 +793,31 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
     /** @hidden */
     async _authKeyCallback(authKey: AuthKey | undefined, dcId: number) {
         if (this._addresses.isCdn(dcId)) return;
-        if (authKey && dcId !== this.session.dcId) this._dcenters.get(dcId).authorized = false;
+        const isHome = dcId === this.session.dcId;
+        if (authKey && !isHome) return this._dcenters.get(dcId).unauthorize();
+        if (!authKey && isHome) this._network.endSessionsAt(dcId, new SessionReplacedError(`The key of dc ${dcId} is lost`));
         this.session.setAuthKey(authKey, dcId);
         await this.session.save();
     }
 
     /** @hidden */
+    protected _savedAddress(): DcAddress | undefined {
+        const { dcId, serverAddress, port } = this.session;
+        return serverAddress ? { id: dcId, ipAddress: serverAddress, port: port || DC_PORT } : undefined;
+    }
+
+    /** @hidden */
+    _route(dcId: number, isMedia = false, saved?: () => DcAddress | undefined): Route {
+        const { clientProxy, tunnel } = this._transport;
+        const factory = { isProxied: !!tunnel, hidesAddress: !!clientProxy, create: (address: DcAddress) => this._createConnection(address) };
+        return new DcRoute(dcId, this._addresses, factory, { isMedia, saved });
+    }
+
+    /** @hidden */
     _createConnection(address: DcAddress, dcId = address.id): Connection {
-        return new this._transport.connection({
+        const { connection, clientProxy } = this._transport;
+        const framing = address.secret && !clientProxy ? mtproxyConnection(address.ipAddress, address.port, readProxySecret(address.secret)) : connection;
+        return new framing({
             ip: address.ipAddress,
             port: address.port,
             dcId: address.mediaOnly ? -dcId : dcId,
@@ -807,92 +830,25 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
 
     /** @hidden */
     _ensureCdnKeys(): Promise<void> {
-        this._cdnKeysTask ??= this.invoke(new Api.help.GetCdnConfig())
-            .then(async (config) => {
-                for (const { dcId, publicKey } of config.publicKeys) {
-                    await addServerKey(publicKey, (this._dcenters.get(dcId).cdnKeys ??= new Map()));
-                }
-            })
-            .catch((error) => {
-                this._cdnKeysTask = undefined;
-                throw error;
-            });
-        return this._cdnKeysTask;
-    }
-
-    /** @hidden */
-    _reloadCdnKeys(): void {
-        if (Date.now() - this._cdnKeysReloadedAt < CDN_KEYS_PAUSE_MS) return;
-        this._cdnKeysReloadedAt = Date.now();
-        this._cdnKeysTask = undefined;
-        this._ensureCdnKeys().catch((error) => this._log.debug(`help.getCdnConfig failed: ${error}`));
+        return this._network.cdnKeys.load();
     }
 
     /** @hidden */
     async _connectSender(sender: MTProtoSender, dcId: number, connection?: Connection, mediaCluster = false) {
-        const connect = (to: Connection) => {
-            if (sender.userDisconnected) throw new Error("Connection attempt cancelled");
-            return sender.connect(to);
-        };
-        const media = mediaCluster && !!this._dcenters.get(dcId).authKey.getKey();
+        const { cdnKeys, logins } = this._network;
+        const dc = this._dcenters.get(dcId);
+        const isCdn = this._addresses.isCdn(dcId);
         try {
-            if (!connection && this._addresses.isCdn(dcId)) {
-                await this._ensureCdnKeys();
-                const address = this._addresses.cdn(dcId);
-                if (!address) throw new Error(`No address for CDN dc ${dcId}`);
-                await connect(this._createConnection(address));
-                return sender;
-            }
-            connection ??= this._createConnection(await this.getDC(dcId, media));
-            await connect(connection);
-            if (dcId !== this.session.dcId) {
-                await this._dcenters.get(dcId).authorize(async () => {
-                    this._log.info(`Exporting authorization for data center ${dcId}`);
-                    const auth = await this.invoke(new Api.auth.ExportAuthorization({ dcId }));
-                    const request = new Api.auth.ImportAuthorization({ id: auth.id, bytes: auth.bytes });
-                    await (this as unknown as TelegramClient).invokeWithSender(request, sender);
-                });
-            }
+            if (isCdn) cdnKeys.prepare(dc);
+            if (!connection) await this.getDC(dcId, mediaCluster);
+            if (sender.userDisconnected) throw new Error("Connection attempt cancelled");
+            await sender.connect(connection ?? this._route(dcId, mediaCluster && !!dc.authKey.getKey()));
+            const ask = <R extends Api.AnyRequest>(request: R) => (this as unknown as TelegramClient).invokeWithSender(request, sender);
+            if (dcId !== this.session.dcId && !isCdn) await dc.authorize(() => logins.move(dc, ask));
             return sender;
         } catch (error) {
-            if ((error as { errorMessage?: string }).errorMessage === "DC_ID_INVALID") return sender;
-            this._addresses.fail(dcId, media);
             await sender.disconnect().catch(() => {});
             throw error;
-        }
-    }
-
-    /** @hidden */
-    async _validateAuthKey(dcId: number, permAuthKey: AuthKey, template: Connection): Promise<boolean | undefined> {
-        let failure: unknown;
-        const sender = new MTProtoSender(new AuthKey(), {
-            logger: this._log,
-            dcId,
-            client: this as unknown as TelegramClient,
-            isMainSender: false,
-            retries: 2,
-            autoReconnect: false,
-            connectTimeout: this._timeout,
-            securityChecks: this._securityChecks,
-            tempBinding: {
-                permAuthKey,
-                dcParam: serverDcId(dcId, this._testServers),
-                expiresIn: 3600,
-                onFailed: (error) => {
-                    failure = error;
-                },
-            },
-        });
-        this._keyCheck = sender;
-        try {
-            await sender.connect(template.clone());
-            return failure === undefined ? true : undefined;
-        } catch (error) {
-            const message = ((failure ?? error) as { errorMessage?: string }).errorMessage;
-            return message === "ENCRYPTED_MESSAGE_INVALID" ? false : undefined;
-        } finally {
-            this._keyCheck = undefined;
-            await sender.disconnect().catch(() => {});
         }
     }
 
@@ -978,36 +934,53 @@ export abstract class TelegramBaseClient<S extends Session = Session> {
         authKey?: AuthKey,
         autoReconnect = true,
         tempBinding?: SenderTempBinding,
-        nextAddress?: (error: unknown) => DcAddress,
-        throttle?: ConnectThrottle
+        media = false
     ): MTProtoSender {
+        const purpose = media ? "download" : "requests";
+        const options = { autoReconnect: autoReconnect && this._autoReconnect, onConnectionBreak: onBreak, prefersTemporaryKeys: !!tempBinding, purpose } as const;
+        const permanent = tempBinding?.permAuthKey ?? authKey;
         const dc = this._dcenters.get(dcId);
-        return new MTProtoSender(authKey ?? this.session.getAuthKey(dcId), {
+        return this._makeSession(permanent && permanent !== dc.authKey ? new DcState(dcId, permanent) : dc, options);
+    }
+
+    /** @hidden */
+    _makeSession(dc: DcState, options: Partial<SessionOptions>): MTProtoSender {
+        return new MTProtoSender(dc.authKey, {
             logger: this._log,
-            dcId,
+            dcId: dc.dcId,
             client: this as unknown as TelegramClient,
             isMainSender: false,
             retries: this._connectionRetries,
             reconnectRetries: this._reconnectRetries,
-            autoReconnect: autoReconnect && this._autoReconnect,
+            autoReconnect: this._autoReconnect,
             connectTimeout: this._timeout,
             securityChecks: this._securityChecks,
-            authKeyCallback: this._authKeyCallback.bind(this),
-            onConnectionBreak: onBreak,
+            clock: this._serverClock,
             dcenter: dc,
-            throttle,
-            nextConnection: nextAddress && ((failed, error) => {
-                this._addresses.countFailure({ ipAddress: failed.ip, port: failed.port });
-                return this._createConnection(nextAddress(error));
-            }),
-            tempBinding,
+            authKeyCallback: this._authKeyCallback.bind(this),
+            isHome: () => dc.dcId === this.session.dcId,
+            updateCallback: (_client, update) => void (update instanceof UpdateConnectionState || this.updateManager.receive(update)),
+            onUnreadable: () => this._updateMissed(),
+            ...options,
         });
+    }
+
+    /** @hidden */
+    _updateMissed() {
+        if (this._bot) queueMicrotask(() => this._restartSessions());
+        else this.updateManager.catchUpLater();
+    }
+
+    /** @hidden */
+    _restartSessions() {
+        this._sender?.restartSession();
+        this._network.renew();
     }
 
     /** @hidden */
     getSender(dcId: number): Promise<MTProtoSender> {
         return dcId
-            ? this._network.getSession(dcId).ensureConnected()
+            ? (this._network.getSession(dcId).ensureConnected() as Promise<MTProtoSender>)
             : Promise.resolve(this._sender!);
     }
 

@@ -1,8 +1,9 @@
 import { expect, test, vi } from "vitest";
 import bigInt from "big-integer";
-import { Api } from "../../../teleproto";
+import { Api, TelegramClient } from "../../../teleproto";
 import { TypeNotFoundError } from "../../../teleproto/errors";
 import { ServerClock } from "../../../teleproto/network/mtproto/clock/ServerClock";
+import { MemorySession } from "../../../teleproto/sessions";
 import { container, FakeServer, rpcResult } from "../fakeServer";
 import { answersQuestions, NOW, openSession, outcome, pass, question, stopTheClock } from "../openSession";
 
@@ -112,6 +113,11 @@ test("a program that turned the checks off gets every message", async () => {
     expect(await consequences([idAt(1, 2)], [idAt(-1000)], [idAt(500)])).toEqual({ updates: 3, connections: 1, isSameSession: true });
 });
 
+test("the checks are on unless the program says otherwise", () => {
+    const checks = (securityChecks?: boolean) => new TelegramClient(new MemorySession(), 1, "hash", { securityChecks })._securityChecks;
+    expect([checks(), checks(true), checks(false)]).toEqual([true, true, false]);
+});
+
 test("an update that cannot be read harms no other message, and the program hears of it", async () => {
     const onUnreadable = vi.fn();
     const { server, session } = await listening({ onUnreadable });
@@ -136,7 +142,7 @@ test("an answer that cannot be read fails its request only", async () => {
     expect([await outcome(asked), server.dialed.length]).toEqual(["NearestDc", 1]);
 });
 
-test("large answers to cancelled requests cost the connection at some point", async () => {
+test("large answers to questions nobody has asked cost the connection at some point", async () => {
     const { server } = await listening();
     const send = async () => {
         server.push(rpcResult(server.nextId(), Buffer.concat([unknown, Buffer.alloc(100_000)])));

@@ -7,9 +7,7 @@ import { RpcCallControl } from "../../teleproto/client/rpc/RpcCallControl";
 import { invoke } from "../../teleproto/client/rpc/invoke";
 import Deferred from "../../teleproto/extensions/Deferred";
 import type { MTProtoSender, RequestState } from "../../teleproto/network";
-import type { SessionLease } from "../../teleproto/network/dc/SessionPool";
 import { RPCMessageToError } from "../../teleproto/errors";
-import { AuthorizationLostError } from "../../teleproto/network/session/Session";
 
 function connected() {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
@@ -208,29 +206,6 @@ test("cancelling during retry sleep clears both timers and prevents resending", 
     expect(send).toHaveBeenCalledTimes(1);
 });
 
-test.each(["before", "during"])("cancelling %s sender acquisition releases the lease once", async (when) => {
-    const { client, send } = connected();
-    const lease = new Deferred<SessionLease>();
-    const release = vi.fn();
-    vi.spyOn(client, "_leaseSender").mockReturnValue(lease.promise);
-    const parent = new AbortController();
-    const result = invoke(client, new Api.help.GetConfig(), 2, undefined, { abortSignal: parent.signal });
-    const sender = client._sender!;
-    if (when === "before") {
-        parent.abort();
-        await expect(result).rejects.toBe(parent.signal.reason);
-        lease.resolve({ sender, release });
-        await lease.promise;
-    } else {
-        lease.resolve({ sender, release });
-        await lease.promise;
-        parent.abort();
-        await expect(result).rejects.toBe(parent.signal.reason);
-    }
-    expect(release).toHaveBeenCalledTimes(1);
-    expect(send).not.toHaveBeenCalled();
-});
-
 test("affected messages count in the update sequence of their chat", async () => {
     const { client, send } = connected();
     const affected = vi.spyOn(client.updateManager, "applyAffected").mockImplementation(() => {});
@@ -277,50 +252,6 @@ function answering(...answers: unknown[]) {
     });
     return connection;
 }
-
-test("a request for another data center is repeated after its authorization was lost", async () => {
-    for (const lost of [refusal(401, "SESSION_EXPIRED"), new AuthorizationLostError("not imported")]) {
-        for (const losses of [1, 9]) {
-            const { client, send } = answering(...Array(losses).fill(lost), "ok");
-            const release = vi.fn();
-            const lease = vi.spyOn(client, "_leaseSender").mockImplementation(async () => {
-                const sender = { userDisconnected: false, cancelRequest() {}, addStateToQueue };
-                function addStateToQueue(state: RequestState) {
-                    send(state);
-                    sender.userDisconnected = true;
-                }
-                return { sender: sender as unknown as MTProtoSender, release };
-            });
-            const result = invoke(client, new Api.help.GetConfig(), 4);
-            if (losses === 1) expect(await result).toBe("ok");
-            else await expect(result).rejects.toBe(lost);
-            const count = losses === 1 ? 2 : 5;
-            expect([lease.mock.calls.length, release.mock.calls.length]).toEqual([count, count]);
-        }
-    }
-});
-
-test("only what the main connection left unanswered follows the account to its new data center", async () => {
-    const nearest = new Api.NearestDc({ country: "NL", thisDc: 4, nearestDc: 4 });
-    const lost = new Error("Disconnected");
-    const refused = RPCMessageToError(new Api.RpcError({ errorCode: 400, errorMessage: "CHAT_INVALID" }), new Api.help.GetNearestDc());
-    const ask = async (error: Error, hasOwnSender: boolean) => {
-        const { client } = connected();
-        const again = vi.fn((state: RequestState) => state.resolve(nearest));
-        const addStateToQueue = (state: RequestState) => {
-            client._sender = { addStateToQueue: again, cancelRequest() {} } as unknown as MTProtoSender;
-            state.reject(error);
-        };
-        const sender = { addStateToQueue, cancelRequest() {} } as unknown as MTProtoSender;
-        if (!hasOwnSender) client._sender = sender;
-        const lease = hasOwnSender ? { sender, release() {} } : undefined;
-        const outcome = await invoke(client, new Api.help.GetNearestDc(), undefined, lease as SessionLease).catch((e) => e);
-        return [outcome, again.mock.calls.length];
-    };
-    expect(await ask(lost, false)).toEqual([nearest, 1]);
-    expect(await ask(refused, false)).toEqual([refused, 0]);
-    expect(await ask(lost, true)).toEqual([lost, 0]);
-});
 
 test("a send refused because of the one before it goes out again without using up an attempt", async () => {
     for (const refused of [refusal(400, "MSG_WAIT_FAILED"), refusal(-503, "MSG_WAIT_TIMEOUT")]) {

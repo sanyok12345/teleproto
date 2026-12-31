@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import bigInt from "big-integer";
 import { Api } from "../../../teleproto";
-import { RequestState } from "../../../teleproto/network/session/requests/RequestState";
+import { RequestState } from "../../../teleproto/network";
 import { rpcResult, yes } from "../fakeServer";
 import { knownSalts, message, nearest, openSession, outcome, pass, question, stopTheClock } from "../openSession";
 

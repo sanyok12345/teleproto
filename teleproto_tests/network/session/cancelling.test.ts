@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import bigInt from "big-integer";
 import { Api } from "../../../teleproto";
-import { RequestState } from "../../../teleproto/network/session/requests/RequestState";
+import { RequestState } from "../../../teleproto/network";
 import { rpcResult } from "../fakeServer";
 import { answersQuestions, knownSalts, nearest, openSession, outcome, pass, question, refuse, stopTheClock } from "../openSession";
 

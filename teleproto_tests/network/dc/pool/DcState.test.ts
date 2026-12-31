@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
+import bigInt from "big-integer";
 import { AuthKey } from "../../../../teleproto/crypto/AuthKey";
+import { DcStateRegistry as DcenterRegistry } from "../../../../teleproto/network";
 import { DcState, DcStateRegistry } from "../../../../teleproto/network/dc/pool/DcState";
 import { knownKey } from "../../fakeServer";
 
@@ -58,4 +60,18 @@ test("whoever keeps the salts hears of new ones", () => {
     const dc = new DcStateRegistry(undefined, onSalts).get(2);
     dc.salts = [salt];
     expect(onSalts).toHaveBeenCalledExactlyOnceWith(dc);
+});
+
+test("the data centers of a client have the members of 1.237.1", () => {
+    const dc = new DcenterRegistry().get(2);
+    expect([dc.salt.toString(), dc.throttle.nextAttemptAt()]).toEqual(["0", 0]);
+    dc.updateSalt(bigInt(7));
+    dc.updateSalt(bigInt.zero);
+    dc.updateSalt(undefined);
+    expect([dc.salt.toString(), dc.salts.length]).toEqual(["7", 1]);
+    dc.salt = bigInt(8);
+    dc.throttle.attempt();
+    expect([dc.salt.toString(), dc.limits.pause() > 0, dc.mediaThrottle.nextAttemptAt()]).toEqual(["8", true, 0]);
+    dc.throttle.networkChanged();
+    expect(dc.limits.pause()).toBe(0);
 });

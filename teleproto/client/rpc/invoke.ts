@@ -3,10 +3,11 @@ import * as errors from "../../errors";
 import * as utils from "../../Utils";
 import { unionId } from "../../Helpers";
 import type { TelegramClient } from "../TelegramClient";
-import { RequestState } from "../../network/mtproto/RequestState";
-import { MTProtoSender } from "../../network";
-import { AuthorizationLostError } from "../../network/session/Session";
-import type { SessionLease } from "../../network/dc/SessionPool";
+import { RequestState } from "../../compat/network/RequestState";
+import type { MTProtoSender } from "../../compat/network/MTProtoSender";
+import { MTProtoSession } from "../../network/session/MTProtoSession";
+import { SessionReplacedError } from "../../network/session/SessionStopped";
+import type { SessionLease } from "../../network/dc/pool/SessionPool";
 import { RpcCallControl } from "./RpcCallControl";
 import { _resaveUploadedParts } from "../methods/uploads";
 import { pause } from "../pause";
@@ -19,13 +20,14 @@ const NOT_CONNECTED = "Cannot send requests while disconnected. Please connect f
 const UPDATES_ID = unionId("Updates");
 const AFFECTED_IDS = new Set(["messages.AffectedMessages", "messages.AffectedHistory", "messages.AffectedFoundMessages"].map(unionId));
 
+type RequestTarget = Pick<MTProtoSession, "addStateToQueue" | "cancelRequest"> & { readonly userDisconnected?: boolean };
+
 interface InvokeAttempt {
     client: TelegramClient;
     request: Api.AnyRequest;
     state: RequestState;
     dcId?: number;
-    sender: MTProtoSender;
-    lease?: SessionLease;
+    target: RequestTarget;
     hasOwnSender: boolean;
     stops: number;
     control: RpcCallControl;
@@ -35,21 +37,6 @@ interface InvokeAttempt {
 
 type InvokeErrorPolicy = (e: any, ctx: InvokeAttempt) => Promise<boolean>;
 
-function giveBack(leasing: Promise<SessionLease>): void {
-    leasing.then((lease) => lease.release(), () => {});
-}
-
-async function leaseSender(ctx: InvokeAttempt, dcId: number): Promise<void> {
-    const leasing = ctx.client._leaseSender(dcId);
-    try {
-        ctx.lease = await ctx.control.wait(leasing);
-        ctx.sender = ctx.lease.sender;
-    } catch (error) {
-        giveBack(leasing);
-        throw error;
-    }
-}
-
 function goesToMain({ client, request }: InvokeAttempt, dcId: number | undefined): boolean {
     if (dcId === undefined) return true;
     const isRunning = !!client._sender && !client._sender.userDisconnected;
@@ -58,26 +45,17 @@ function goesToMain({ client, request }: InvokeAttempt, dcId: number | undefined
 
 async function useDc(ctx: InvokeAttempt, dcId: number | undefined): Promise<void> {
     const { client, control } = ctx;
-    ctx.lease?.release();
-    ctx.lease = undefined;
     ctx.dcId = goesToMain(ctx, dcId) ? undefined : dcId;
-    if (ctx.dcId) return leaseSender(ctx, ctx.dcId);
-    if (!client._sender) await control.wait(client._switching?.task);
-    if (!client._sender) throw new Error(NOT_CONNECTED);
-    ctx.sender = client._sender;
+    if (!client._sender && !ctx.dcId) await control.wait(client._switching?.task);
+    const target = ctx.dcId ? client._network.getSession(ctx.dcId) : client._sender;
+    if (!target) throw new Error(NOT_CONNECTED);
+    ctx.target = target;
 }
 
-const lostAuthorization: InvokeErrorPolicy = async (e, ctx) => {
-    const isLost = e instanceof AuthorizationLostError || (e.code === 401 && ctx.sender.userDisconnected);
-    if (!isLost || !ctx.lease) return false;
+const replacedSession: InvokeErrorPolicy = async (e, ctx) => {
+    const isReplaced = e instanceof SessionReplacedError || (e instanceof errors.RPCError && !!e.isTemporary);
+    if (!isReplaced || ctx.hasOwnSender) return false;
     await useDc(ctx, ctx.dcId);
-    return true;
-};
-
-const movedMain: InvokeErrorPolicy = async (e, ctx) => {
-    const isCutOff = !ctx.hasOwnSender && !ctx.lease && ctx.sender !== ctx.client._sender;
-    if (!isCutOff || ctx.stops !== ctx.client._stops || e instanceof errors.RPCError) return false;
-    await useDc(ctx, undefined);
     return true;
 };
 
@@ -134,7 +112,7 @@ const dcMigration: InvokeErrorPolicy = async (e, ctx) => {
     }
     if (
         e instanceof errors.UserMigrateError &&
-        (ctx.dcId !== undefined || ctx.sender !== ctx.client._sender) &&
+        (ctx.dcId !== undefined || ctx.hasOwnSender) &&
         e.newDc === ctx.client.session.dcId
     ) {
         ctx.client._log.info(
@@ -205,8 +183,7 @@ const missingFileParts: InvokeErrorPolicy = async (e, ctx) => {
 };
 
 const INVOKE_ERROR_POLICIES: InvokeErrorPolicy[] = [
-    lostAuthorization,
-    movedMain,
+    replacedSession,
     otherDc,
     msgWait,
     telegramInternalErrors,
@@ -269,14 +246,14 @@ export async function invoke<R extends Api.AnyRequest>(
     const control = new RpcCallControl(options);
     const authorizationError = client.updates.authorizationError;
     const ctx: InvokeAttempt = {
-        client, request, state: undefined!, sender: undefined!, hasOwnSender: otherSender !== undefined, stops: client._stops, control, options,
+        client, request, state: undefined!, target: undefined!, hasOwnSender: otherSender !== undefined, stops: client._stops, control, options,
     };
     try {
         control.check();
-        if (otherSender !== undefined) ctx.sender = otherSender instanceof MTProtoSender ? otherSender : otherSender.sender;
+        if (otherSender !== undefined) ctx.target = otherSender instanceof MTProtoSession ? otherSender : otherSender.sender;
         else await useDc(ctx, dcId);
         control.check();
-        if (ctx.sender.userDisconnected) throw new Error(NOT_CONNECTED);
+        if (ctx.target.userDisconnected) throw new Error(NOT_CONNECTED);
         client._needConnection();
         await control.wait(client._connectedDeferred.promise);
         control.check();
@@ -289,7 +266,7 @@ export async function invoke<R extends Api.AnyRequest>(
         let attempt: number = 0;
         for (attempt = 0; attempt < attempts; attempt++) {
             control.check();
-            ctx.sender.addStateToQueue(state);
+            ctx.target.addStateToQueue(state);
 
             try {
                 const result = await control.wait(state.promise);
@@ -300,7 +277,7 @@ export async function invoke<R extends Api.AnyRequest>(
                     client._log.warn(`session.processEntities failed: ${err}`);
                 }
                 client._entityCache.add(result);
-                if (!ctx.lease && !ctx.hasOwnSender) handToClient(ctx, result, authorizationError);
+                if (!ctx.dcId && !ctx.hasOwnSender) handToClient(ctx, result, authorizationError);
                 return result;
             } catch (e) {
                 control.check();
@@ -313,10 +290,9 @@ export async function invoke<R extends Api.AnyRequest>(
         throw new Error(`Request was unsuccessful ${attempt} time(s)`);
     } finally {
         if (ctx.state) {
-            if (control.aborted) ctx.sender.cancelRequest(ctx.state, control.signal.reason);
+            if (control.aborted) ctx.target.cancelRequest(ctx.state, control.signal.reason);
             ctx.state.finished.resolve();
         }
-        ctx.lease?.release();
         control.dispose();
     }
 }

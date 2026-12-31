@@ -3,8 +3,9 @@ import { MediaAbortError } from "../../errors";
 import type { TelegramBaseClient } from "../TelegramBaseClient";
 import { pause } from "../pause";
 import { untilAborted } from "../../extensions/untilAborted";
-import { RequestState } from "../../network/mtproto/RequestState";
-import { SlotRemovedError, type SessionSlot } from "../../network/dc/SessionSlot";
+import { RequestState } from "../../network/session/requests/RequestState";
+import type { SessionSlot } from "../../network/dc/pool/SessionSlot";
+import { SessionReplacedError } from "../../network/session/SessionStopped";
 import { downloadDcId, downloadSmallDcId, uploadDcId } from "../../network/dc/dcId";
 import { ResourceManager } from "./ResourceManager";
 import { MAX_PART_SIZE } from "./PartsManager";
@@ -23,7 +24,6 @@ const DOWNLOAD_RESOURCE_LIMIT_PREMIUM = 16 * 1024 * 1024;
 const UPLOAD_RESOURCE_LIMIT = 4 * 1024 * 1024;
 const RETRY_BUDGET_S = 60;
 const RETRY_BUDGET_BOT_S = 8;
-const UNOPENED_LOAD = 0.5;
 const CDN_PAUSE_MS = 600_000;
 
 export interface TransferBalance {
@@ -190,20 +190,10 @@ export class FileTransfers {
     }
 
     private slot(kind: TransferKind, dcId: number): SessionSlot {
-        const count = this.sessionCount(kind, dcId);
         const shift = kind === "upload" ? uploadDcId : kind === "downloadSmall" ? downloadSmallDcId : downloadDcId;
-        let best: SessionSlot[] = [];
-        let bestLoad = Infinity;
-        for (let index = 0; index < count; index++) {
-            const slot = this.client._network.getSession(shift(dcId, index));
-            const load = slot.load + (slot.state === "ready" ? 0 : UNOPENED_LOAD);
-            if (load < bestLoad) {
-                best = [slot];
-                bestLoad = load;
-            } else if (load === bestLoad) {
-                best.push(slot);
-            }
-        }
+        const slots = Array.from({ length: this.sessionCount(kind, dcId) }, (_, index) => this.client._network.getSession(shift(dcId, index)));
+        const load = Math.min(...slots.map((slot) => slot.load));
+        const best = slots.filter((slot) => slot.load === load);
         return best[Math.floor(Math.random() * best.length)];
     }
 
@@ -219,14 +209,16 @@ export class FileTransfers {
         for (;;) {
             if (signal?.aborted) throw new MediaAbortError();
             const slot = this.slot(kind, dcId);
-            slot.enter();
+            const state = new RequestState<R["__response"]>(build());
+            slot.addStateToQueue(state as RequestState);
             try {
-                const session = await untilAborted(slot.ensureConnected(), signal);
-                const answer = await this.send(session, slot, build(), signal);
+                const answer = await untilAborted(state.promise, signal);
                 this.answeredAt.set(queue, Date.now());
-                return answer as R["__response"];
+                return answer;
             } catch (reason) {
+                if (signal?.aborted) slot.cancelRequest(state as RequestState, new MediaAbortError());
                 if (signal?.aborted || reason instanceof MediaAbortError) throw new MediaAbortError();
+                if (reason instanceof SessionReplacedError) continue;
                 const error = reason as Error & TransferError;
                 const seconds = retries.pauseAfter(error, this.answeredAt.get(queue));
                 if (seconds === undefined) throw error;
@@ -235,8 +227,6 @@ export class FileTransfers {
                 if (isSpeedLimit(error)) this.reportSpeedLimit(kind, seconds);
                 else _log.debug(`${kind} part on dc ${dcId} retries in ${seconds}s: ${error.message}`);
                 await pause(this.client, seconds * 1000, signal);
-            } finally {
-                slot.leave();
             }
         }
     }
@@ -251,43 +241,6 @@ export class FileTransfers {
         this.client._log.info(`The address of dc ${slot.dcId} serves no files any more, asking for the current one`);
         await this.refreshConfig();
         await slot.markDead("disconnected");
-    }
-
-    private send(
-        session: { addStateToQueue(state: RequestState): void; cancelRequest(state: RequestState, reason: unknown): void },
-        slot: SessionSlot,
-        request: Api.AnyRequest,
-        signal?: AbortSignal
-    ): Promise<unknown> {
-        const state = new RequestState(request);
-        session.addStateToQueue(state);
-        return new Promise((resolve, reject) => {
-            let offDeath = () => {};
-            const cleanup = () => {
-                offDeath();
-                signal?.removeEventListener("abort", onAbort);
-            };
-            const onAbort = () => {
-                cleanup();
-                session.cancelRequest(state, new MediaAbortError());
-                reject(new MediaAbortError());
-            };
-            signal?.addEventListener("abort", onAbort, { once: true });
-            offDeath = slot.onDeath((reason) => {
-                cleanup();
-                reject(new SlotRemovedError(reason));
-            });
-            state.promise.then(
-                (value) => {
-                    cleanup();
-                    resolve(value);
-                },
-                (error) => {
-                    cleanup();
-                    reject(error);
-                }
-            );
-        });
     }
 
     reset() {

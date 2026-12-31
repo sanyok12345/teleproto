@@ -288,12 +288,13 @@ export class MTProxyTransport extends Transport {
 
     resolve(connection?: typeof Connection): ResolvedTransport {
         const { host, port, secret } = this.options;
-        const framing = mtproxyConnection(host, port, parseProxySecret(secret));
+        const parsed = parseProxySecret(secret);
+        const framing = mtproxyConnection(host, port, parsed);
         return {
             connection: ownFraming("MTProxyTransport", framing, connection),
             socket: NetSocket,
             clientProxy: { address: host, port },
-            proxied: true,
+            tunnel: !!parsed.fakeTlsDomain,
         };
     }
 }

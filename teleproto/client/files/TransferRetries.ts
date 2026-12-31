@@ -1,9 +1,9 @@
-import { AUTH_LOST_ERRORS } from "../../network/mtproto/MessageRouter";
-import { SlotRemovedError } from "../../network/dc/SessionSlot";
+import { SlotRemovedError } from "../../network/dc/pool/SessionSlot";
 
 const MAX_FLOOD_WAIT_S = 14 * 24 * 3600;
 const MAX_BACKOFF_S = 60;
 const MAX_LOST_SESSIONS = 5;
+const AUTH_LOST_ERRORS = new Set(["AUTH_KEY_UNREGISTERED", "SESSION_REVOKED", "SESSION_EXPIRED", "AUTH_KEY_INVALID"]);
 
 export interface TransferError {
     code?: number;

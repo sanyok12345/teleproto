@@ -2,7 +2,7 @@ import { afterEach, test, vi } from "vitest";
 import assert from "node:assert/strict";
 import bigInt from "big-integer";
 import { TelegramClient } from "../../teleproto";
-import type { Session } from "../../teleproto/network/session/Session";
+import type { MTProtoSender } from "../../teleproto/network";
 import { MemorySession } from "../../teleproto/sessions";
 import { Api } from "../../teleproto/tl";
 import { message, serverState, short } from "./objects";
@@ -50,7 +50,7 @@ test("the people of an answer are saved once", async () => {
         ["updates.GetDifference", new Api.updates.Difference({ newMessages: [message(1, from)], newEncryptedMessages: [], otherUpdates: [], chats: [], users: [person], state: serverState(101) })],
     ]);
     const answer = (state: { request: Api.AnyRequest; resolve(value: unknown): void }) => state.resolve(answers.get(state.request.className));
-    client._sender = { addStateToQueue: answer } as unknown as Session;
+    client._sender = { addStateToQueue: answer } as unknown as MTProtoSender;
     client._connectedDeferred.resolve();
     client.updateManager.start();
     client.updateManager.state = serverState();

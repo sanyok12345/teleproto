@@ -62,6 +62,6 @@ export class HttpProxyTransport extends Transport {
                 return openHttpTunnel(options, ip, port, signal);
             }
         }
-        return { connection: connection ?? ConnectionTCPObfuscated, socket: HttpProxySocket, proxied: true };
+        return { connection: connection ?? ConnectionTCPObfuscated, socket: HttpProxySocket, tunnel: true };
     }
 }

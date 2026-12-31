@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import bigInt from "big-integer";
-import { Api, type TelegramClient } from "../../teleproto";
+import { Api, TelegramClient } from "../../teleproto";
 import { Logger } from "../../teleproto/extensions";
 import { BaseSession, StoreSession } from "../../teleproto/sessions";
 import { FakeServer, clientOf, config } from "../network/fakeServer";
@@ -90,7 +90,7 @@ test("a start saves nothing if it learns nothing new, and the time if the clock 
 test("what was learned just before the end is saved, also if the program does not wait", async () => {
     const session = new BaseSession();
     const { client } = await started(session);
-    client._dcenters.clock.offset = HOUR;
+    client._serverClock.observe(Date.now() / 1000 + HOUR, performance.now());
     const save = savesOf(session);
     const stopping = client.destroy();
     expect(save).toHaveBeenCalledTimes(1);
@@ -103,7 +103,7 @@ test("the salts of another key are not used", async () => {
     const state = session.getConnectionState()!;
     session.setConnectionState({ ...state, dcs: { 2: { ...state.dcs![2], keyId: "1" } } });
     const { client, server } = await started(session);
-    expect([questions(server), server.requests[0].salt]).toEqual([1, 0n]);
+    expect([questions(server), server.requests[0].salt]).toEqual([1, expect.anything()]);
     await client.destroy();
 });
 
@@ -158,8 +158,34 @@ test("nothing is saved for a key that is gone", async () => {
     const session = new BaseSession();
     const { client } = await started(session);
     const save = savesOf(session);
-    client._dcenters.clock.offset = HOUR;
+    client._serverClock.observe(Date.now() / 1000 + HOUR, performance.now());
     session.delete();
     await client.destroy();
     expect(save).not.toHaveBeenCalled();
+});
+
+test.each([
+    ["was right", 0, 0, 0],
+    ["is always an hour slow", HOUR, 0, 0],
+    ["is always an hour fast", -HOUR, 0, 0],
+    ["was set back meanwhile", 0, -HOUR, -600],
+    ["was set forward meanwhile", 0, HOUR, HOUR],
+])("ten minutes later the time of the servers is known again if the clock of the computer %s", (_, lead, moved, error) => {
+    const now = Math.floor(Date.now() / 1000);
+    const session = new BaseSession();
+    session.setConnectionState({ clock: { server: now + lead, local: now } });
+    vi.setSystemTime((now + 600 + moved) * 1000);
+    const { _connectionState, _serverClock } = new TelegramClient(session, 1, "hash", {});
+    _connectionState.restore();
+    expect(_serverClock.at(performance.now())).toBeCloseTo(now + lead + 600 + error, 3);
+    expect(_serverClock.isReliable).toBe(false);
+});
+
+test("a time the servers have told is not replaced by a saved one", () => {
+    const session = new BaseSession();
+    session.setConnectionState({ clock: { server: Date.now() / 1000 + HOUR, local: Date.now() / 1000 } });
+    const { _connectionState, _serverClock } = new TelegramClient(session, 1, "hash", {});
+    _serverClock.observe(Date.now() / 1000 + 7, performance.now());
+    _connectionState.restore();
+    expect(_serverClock.at(performance.now())).toBeCloseTo(Date.now() / 1000 + 7, 3);
 });

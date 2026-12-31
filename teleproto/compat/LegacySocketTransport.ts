@@ -26,11 +26,12 @@ export class LegacySocketTransport extends Transport {
             if (connection && !isLegacyProxyConnection(connection)) {
                 throw new Error("MTProxy uses its own packet framing: remove the connection option");
             }
+            const secret = parseProxySecret(proxy.secret);
             return {
-                connection: mtproxyConnection(proxy.ip, proxy.port, parseProxySecret(proxy.secret)),
+                connection: mtproxyConnection(proxy.ip, proxy.port, secret),
                 socket,
                 clientProxy: { address: proxy.ip, port: proxy.port },
-                proxied: true,
+                tunnel: !!secret.fakeTlsDomain,
                 webSocket: !!factory.isWebSocket,
             };
         }
@@ -38,6 +39,7 @@ export class LegacySocketTransport extends Transport {
             connection: connection ?? ConnectionTCPObfuscated,
             socket,
             proxied: !!proxy,
+            tunnel: !!proxy,
             webSocket: !!factory.isWebSocket,
         };
     }

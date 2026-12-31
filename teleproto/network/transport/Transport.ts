@@ -9,7 +9,10 @@ export interface ResolvedTransport {
     connection: typeof Connection;
     socket: SocketFactory;
     clientProxy?: { address: string; port: number };
+    /** Whether a SOCKS proxy is asked for the addresses of the servers. */
     proxied?: boolean;
+    /** Whether every connection begins with a handshake with a proxy. */
+    tunnel?: boolean;
     webSocket?: boolean;
 }
 

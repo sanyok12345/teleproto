@@ -1,21 +1,20 @@
 export { MTProtoSession } from "./session/MTProtoSession";
-export { Session, Session as MTProtoSender } from "./session/Session";
+export { MTProtoSender, MTProtoSender as Session } from "../compat/network/MTProtoSender";
 export type {
     SessionOptions,
     SenderLifecycle,
     SenderTempBinding,
     ConnectionBreakReason,
     LifecycleEvent,
-} from "./session/Session";
-export { SessionLink } from "./session/SessionLink";
-export type { LinkClose, LinkCloseReason } from "./session/SessionLink";
-export { ConnectThrottle } from "./session/ConnectThrottle";
+} from "../compat/network/MTProtoSender";
+export { SessionLink } from "./session/link/SessionLink";
+export type { LinkClose, LinkCloseReason } from "./session/link/LinkClose";
+export { RequestState } from "../compat/network/RequestState";
 export { UpdateConnectionState } from "./session/UpdateConnectionState";
+export { SessionState } from "../compat/network/SessionState";
 
-export { PlainSender, PlainSender as MTProtoPlainSender } from "./mtproto/PlainSender";
-export { doAuthentication } from "./mtproto/authKeyExchange";
-export { SessionState } from "./mtproto/SessionState";
-export { RequestState } from "./mtproto/RequestState";
+export { PlainSender, PlainSender as MTProtoPlainSender } from "./mtproto/keyExchange/PlainSender";
+export { doAuthentication } from "../compat/network/authKeyExchange";
 
 export {
     Connection,
@@ -44,13 +43,14 @@ export { NetSocket } from "./transport/socket/NetSocket";
 export { WebSocketSocket } from "./transport/socket/WebSocketSocket";
 export type { SocketInterface, SocketFactory, PacketReader } from "./transport/socket/types";
 
-export { SessionSlot, SessionSlot as SenderSlot, SlotRemovedError } from "./dc/SessionSlot";
-export type { SenderSlotState, SenderSlotDeathReason, SenderSlotOptions } from "./dc/SessionSlot";
-export { SessionPool, SessionPool as Network } from "./dc/SessionPool";
-export type { NetworkOptions, SessionLease } from "./dc/SessionPool";
-export { DcState, DcState as Dcenter, DcStateRegistry, DcStateRegistry as DcenterRegistry } from "./dc/DcState";
-export { DcAddressBook } from "./dc/DcAddressBook";
-export type { DcAddress } from "./dc/DcAddressBook";
+export { SessionSlot, SessionSlot as SenderSlot, SlotRemovedError } from "./dc/pool/SessionSlot";
+export type { SenderSlotState, SenderSlotDeathReason, SenderSlotOptions } from "./dc/pool/SessionSlot";
+export { SessionPool, SessionPool as Network } from "./dc/pool/SessionPool";
+export type { NetworkOptions, SessionLease } from "./dc/pool/SessionPool";
+export { ConnectThrottle } from "../compat/network/ConnectThrottle";
+export { DcState, DcState as Dcenter, DcStateRegistry, DcStateRegistry as DcenterRegistry } from "../compat/network/Dcenter";
+export { DcAddressBook } from "../compat/network/DcAddressBook";
+export type { DcAddress } from "./dc/addresses/builtInAddresses";
 export * from "./dc/dcId";
 
 export { MediaAbortError, CdnRedirectError } from "../errors/FileErrors";

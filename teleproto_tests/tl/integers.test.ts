@@ -3,6 +3,7 @@ import bigInt from "big-integer";
 import { Api } from "../../teleproto/tl";
 import { Factorizator } from "../../teleproto/crypto/Factorizator";
 import { modExp, readBigIntFromBuffer, readBufferFromBigInt, toSignedLittleBuffer } from "../../teleproto/Helpers";
+import { Reader } from "../../teleproto/tl/binary/Reader";
 import { packBotFileId, resolveBotFileId } from "../../teleproto/Utils";
 
 test.each([
@@ -42,4 +43,14 @@ test("arithmetic results still expose big-integer methods", () => {
     expect(Factorizator.gcd(value, value.times(7)).equals(value)).toBe(true);
     const { p, q } = Factorizator.factorize(bigInt(17 * 23));
     expect([p.toJSNumber(), q.toJSNumber()]).toEqual([17, 23]);
+});
+
+test("keeps exact big-integer values and decimal strings at the TL and JSON boundaries", () => {
+    const ids = ["7000000000000000001", "7000000000000000002", "-1"];
+    const original = new Api.MsgsAck({ msgIds: ids.map((id) => bigInt(id)) });
+    const decoded: Api.MsgsAck = new Reader(original.getBytes()).tgReadObject();
+    expect(decoded.msgIds.every((value) => bigInt.isInstance(value))).toBe(true);
+    expect(decoded.msgIds.map(String)).toEqual(ids);
+    expect(JSON.parse(JSON.stringify(decoded)).msgIds).toEqual(ids);
+    expect(decoded.getBytes()).toEqual(original.getBytes());
 });

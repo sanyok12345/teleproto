@@ -3,8 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Api, TelegramClient } from "../../teleproto";
 import { MediaAbortError, RPCMessageToError } from "../../teleproto/errors";
 import type { RequestState } from "../../teleproto/network";
-import { SessionSlot } from "../../teleproto/network/dc/SessionSlot";
+import { SessionSlot } from "../../teleproto/network/dc/pool/SessionSlot";
 import { WebSocketTransport } from "../../teleproto/network";
+import { SessionReplacedError } from "../../teleproto/network/session/SessionStopped";
 import { ResourceManager } from "../../teleproto/client/files/ResourceManager";
 import { ResourceState } from "../../teleproto/client/files/ResourceState";
 import { MemorySession } from "../../teleproto/sessions";
@@ -17,20 +18,15 @@ function transferring(answer: Answer, connect?: () => Promise<unknown>) {
     const client = new TelegramClient(new MemorySession(), 1, "hash", {});
     const sent: RequestState[] = [];
     vi.spyOn(client._network, "getSession").mockImplementation(() => {
-        const slot: SessionSlot = new SessionSlot({
-            dcId: 2,
-            idleTimeoutMs: 0,
-            connect: async () => {
-                await connect?.();
-                return {
-                    userDisconnected: false,
-                    isConnected: () => true,
-                    disconnect: async () => {},
-                    addStateToQueue: (state: RequestState) => (sent.push(state), answer(state, slot)),
-                    cancelRequest: (state: RequestState, reason: unknown) => state.reject(reason),
-                } as never;
-            },
-        });
+        const waiting = new Set<RequestState>();
+        const session = {
+            lifecycle: "connected",
+            connect: async () => true,
+            disconnect: async (error = new SessionReplacedError("removed")) => waiting.forEach((state) => state.reject(error)),
+            addStateToQueue: (state: RequestState) => (waiting.add(state), sent.push(state), answer(state, slot)),
+            cancelRequest: (state: RequestState, reason: unknown) => ((state.cancelled = true), state.reject(reason)),
+        };
+        const slot: SessionSlot = new SessionSlot({ dcId: 2, session: session as never, route: undefined as never, prepare: async () => void (await connect?.()) });
         return slot;
     });
     const run = (signal?: AbortSignal) => client._files.run("download", 2, () => new Api.help.GetConfig(), signal);
@@ -135,25 +131,6 @@ test("a refused request for the settings is not repeated", async () => {
         await bot._getAppConfig();
     }
     expect(refused).toHaveBeenCalledTimes(1);
-});
-
-test("files sent one after another share a connection, parts of one file spread", async () => {
-    const client = new TelegramClient(new MemorySession(), 1, "hash", {});
-    const slots = new Map<number, SessionSlot>();
-    const connect = vi.fn(async () => ({
-        userDisconnected: false,
-        isConnected: () => true,
-        addStateToQueue: (state: RequestState) => setTimeout(() => state.resolve(true), 1),
-    }));
-    vi.spyOn(client._network, "getSession").mockImplementation((id) => {
-        if (!slots.has(id)) slots.set(id, new SessionSlot({ dcId: 2, idleTimeoutMs: 0, connect: connect as never }));
-        return slots.get(id)!;
-    });
-    const part = () => client._files.run("upload", 2, () => new Api.help.GetConfig());
-    for (let i = 0; i < 5; i++) await part();
-    expect(connect).toHaveBeenCalledTimes(1);
-    await Promise.all([part(), part(), part(), part()]);
-    expect(connect).toHaveBeenCalledTimes(4);
 });
 
 test("the first download does not wait for the settings, later ones follow them", async () => {

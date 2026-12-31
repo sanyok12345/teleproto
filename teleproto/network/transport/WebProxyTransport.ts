@@ -645,7 +645,7 @@ export class WebProxyTransport extends Transport {
             connection: ownFraming("WebProxyTransport", framing, connection),
             socket: web.socket,
             clientProxy: { address: web.host, port: 443 },
-            proxied: true,
+            tunnel: true,
         };
     }
 }

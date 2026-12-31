@@ -18,6 +18,18 @@ function params(initParams?: TelegramClientParams["initParams"]) {
     return params && plain(params);
 }
 
+const content = new Api.DcOption({ id: 203, ipAddress: "10.0.2.3", port: 443, cdn: true });
+
+test("a content server gets no details about the client", () => {
+    const client = new TelegramClient(new StringSession(""), 1, "hash", { deviceModel: "Laptop", systemVersion: "1.0", langPack: "desktop", langCode: "ru" });
+    client._addresses.setOptions([content]);
+    const header = (dcId?: number) => {
+        const { deviceModel, systemVersion, langPack, langCode, params } = client._buildInitConnection(new Api.help.GetConfig(), dcId);
+        return [deviceModel, systemVersion, langPack, langCode, params === undefined];
+    };
+    assert.deepEqual([header(), header(203)], [["Laptop", "1.0", "desktop", "ru", false], ["n/a", "n/a", "", "", true]]);
+});
+
 const tzOffset = () => (params() as [string, unknown][])[0][1];
 
 test("only tz_offset is sent by default", () => {

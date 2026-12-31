@@ -42,6 +42,12 @@ test("a progress callback that rejects does not end the process or the upload", 
     expect(warn).toHaveBeenCalledTimes(17);
 });
 
+test("every part of an upload counts with its own bytes", async () => {
+    const { client, run } = uploading();
+    await client.uploadFile({ file: file(Buffer.alloc(MB + 5)) });
+    expect(run.mock.calls.map((call) => call[4])).toEqual([...Array.from({ length: 16 }, () => 64 * 1024), 5]);
+});
+
 test("a progress callback that throws at the start leaves no file open", async () => {
     const path = join(home, "large.bin");
     writeFileSync(path, Buffer.alloc(MB));

@@ -90,7 +90,7 @@ export class FileUploader implements ResourceConsumer {
             const { isBig, partCount } = this;
             const { fileId, dcId, signal } = this.opts;
             const request = () => savePartRequest({ fileId, partCount, isBig }, part.id, bytes);
-            const ok = await this.transfers.run("upload", dcId, request, signal);
+            const ok = await this.transfers.run("upload", dcId, request, signal, bytes.length);
             if (this.finished) return;
             if (ok !== true) return this.refused(part);
             this.parts.onPartOk(part, bytes.length);

@@ -9,9 +9,6 @@ import { ResourceState } from "../balance/ResourceState";
 import type { ResourceConsumer, ResourceManager } from "../balance/ResourceManager";
 import { Buffer } from "../../../platform";
 
-const STAGGER_START_MS = 50;
-const STAGGER_MIN_MS = 3;
-const STAGGER_FACTOR = 0.8;
 const REFRESH_PAUSE_MS = 60_000;
 const MAX_WAITING_BYTES = 64 * 1024 * 1024;
 
@@ -32,7 +29,6 @@ export interface DownloadOptions {
     aheadLimit?: number;
     precise?: boolean;
     cdn?: boolean;
-    stagger?: boolean;
     priority?: number;
     signal?: AbortSignal;
     sink: PartSink;
@@ -56,8 +52,6 @@ export class FileDownloader implements ResourceConsumer {
     private refresh?: Promise<void>;
     private refreshedAt = 0;
     private readonly cdn: CdnReader;
-    private nextStartAt = 0;
-    private staggerMs = STAGGER_START_MS;
 
     constructor(
         private readonly transfers: FileTransfers,
@@ -121,20 +115,9 @@ export class FileDownloader implements ResourceConsumer {
         this.opts.onActive?.(active);
     }
 
-    private async waitStagger() {
-        if (!this.opts.stagger) return;
-        const now = Date.now();
-        const at = Math.max(now, this.nextStartAt);
-        this.nextStartAt = at + this.staggerMs;
-        this.staggerMs = Math.max(STAGGER_MIN_MS, this.staggerMs * STAGGER_FACTOR);
-        if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
-    }
-
     private async fetch(part: Part) {
         const location = this.location;
         try {
-            await this.waitStagger();
-            if (this.finished) return;
             const bytes = await this.download(part, location);
             if (this.finished) return;
             this.parts.onPartOk(part, bytes.length);
@@ -169,12 +152,18 @@ export class FileDownloader implements ResourceConsumer {
                     precise: this.opts.precise,
                     cdnSupported,
                 }),
-            this.opts.signal
+            this.opts.signal,
+            this.expectedBytes(part)
         );
         if (!(result instanceof Api.upload.FileCdnRedirect)) return result.bytes;
         if (!cdnSupported) throw new CdnRedirectError(result);
         await this.cdn.follow(result);
         return this.download(part, location);
+    }
+
+    private expectedBytes({ offset, size }: Part): number {
+        const { expectedSize = Infinity } = this.opts;
+        return Math.min(size, Math.max(0, expectedSize - offset));
     }
 
     private async recover(error: unknown, used: Api.TypeInputFileLocation): Promise<boolean> {

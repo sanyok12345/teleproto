@@ -3,11 +3,13 @@ import { downloadDcId, downloadSmallDcId, uploadDcId } from "../../network/dc/dc
 import type { SessionSlot } from "../../network/dc/pool/SessionSlot";
 import type { Api } from "../../tl";
 import { pause } from "../pause";
-import type { TelegramBaseClient } from "../TelegramBaseClient";
+import { askedSeconds } from "../rpc/Repeats";
+import type { TelegramClient } from "../TelegramClient";
 import { DownloadPlaces, type DownloadPlace } from "./download/DownloadPlaces";
 import { isSpeedLimit, isWrongAddress, PartRepeats, type PartError } from "./balance/PartRepeats";
 import { PartRequest } from "./balance/PartRequest";
 import { ResourceManager } from "./balance/ResourceManager";
+import { SpeedLimits } from "./balance/SpeedLimits";
 import { TransferLimits, type FileTransferOptions, type TransferKind } from "./balance/TransferLimits";
 
 export type { FileTransferOptions, TransferBalance, TransferKind } from "./balance/TransferLimits";
@@ -24,14 +26,16 @@ export class FileTransfers {
     private readonly limits: TransferLimits;
     private readonly managers = new Map<string, ResourceManager>();
     private readonly places = new DownloadPlaces();
+    private readonly speedLimits: SpeedLimits;
     private speedLimitLogged = false;
     private cdnPausedUntil = 0;
 
     constructor(
-        private readonly client: TelegramBaseClient,
+        private readonly client: TelegramClient,
         private readonly opts: FileTransferOptions = {}
     ) {
         this.limits = new TransferLimits(client, opts);
+        this.speedLimits = new SpeedLimits(client);
     }
 
     get cdnEnabled(): boolean {
@@ -47,7 +51,7 @@ export class FileTransfers {
     }
 
     sessionCount(kind: TransferKind, dcId: number): number {
-        return this.limits.sessions(kind, dcId);
+        return this.limits.sessionsFor(kind, dcId, this.manager(kind, dcId).growth);
     }
 
     async cdnReachable(dcId: number): Promise<boolean> {
@@ -59,6 +63,10 @@ export class FileTransfers {
     pauseCdn(dcId: number) {
         this.cdnPausedUntil = Date.now() + CDN_PAUSE_MS;
         this.client._network.removeSession(downloadDcId(dcId, 0));
+    }
+
+    learnAccount(size?: number, signal?: AbortSignal): Promise<void> {
+        return this.speedLimits.learnAccount(size, signal);
     }
 
     async acquireDownload(dcId: number, size: number | undefined, signal?: AbortSignal): Promise<() => void> {
@@ -77,6 +85,7 @@ export class FileTransfers {
         let manager = this.managers.get(key);
         if (!manager) this.managers.set(key, (manager = new ResourceManager(window, kind === "upload" ? "greedy" : "baseline")));
         manager.maxLimit = window;
+        manager.mostExtra = this.limits.windowGrowth(kind, dcId);
         return manager;
     }
 
@@ -92,7 +101,8 @@ export class FileTransfers {
         kind: TransferKind,
         dcId: number,
         build: () => R,
-        signal?: AbortSignal
+        signal?: AbortSignal,
+        bytes = 0
     ): Promise<R["__response"]> {
         const { _bot, _repeatPolicy } = this.client;
         const repeats = new PartRepeats(_repeatPolicy.ofFilePart(_bot));
@@ -100,12 +110,15 @@ export class FileTransfers {
             if (signal?.aborted) throw new MediaAbortError();
             const part = new PartRequest(this.slot(kind, dcId), signal);
             try {
-                return (await part.ask(build)) as R["__response"];
+                const answer = await part.ask(build, (send) => this.speedLimits.inTurn({ kind, dcId, bytes, signal }, send));
+                if (bytes) this.manager(kind, dcId).partCame(part.tookMs, bytes);
+                return answer as R["__response"];
             } catch (reason) {
                 if (signal?.aborted) throw new MediaAbortError();
                 const error = reason as PartError;
                 const seconds = repeats.pauseAfter(error, part.isCutOff);
                 if (seconds === undefined) throw error;
+                if (askedSeconds(error)) this.manager(kind, dcId).partRefused(bytes);
                 if (isWrongAddress(error)) await this.leaveAddress(dcId);
                 if (seconds) await this.pauseBeforeRepeat(kind, dcId, seconds, error, signal);
             }
@@ -115,6 +128,7 @@ export class FileTransfers {
     reset() {
         this.managers.clear();
         this.places.clear();
+        this.speedLimits.reset();
     }
 
     private async pauseBeforeRepeat(kind: TransferKind, dcId: number, seconds: number, error: PartError, signal?: AbortSignal) {

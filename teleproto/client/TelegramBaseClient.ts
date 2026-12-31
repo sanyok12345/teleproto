@@ -137,7 +137,7 @@ export abstract class TelegramBaseClient<S extends Session = Session> extends Cl
             accountId: () => this._selfInputPeer?.userId,
         });
         this._network = new SessionPool(client, downloadPool ?? {});
-        this._files = new FileTransfers(this, downloadPool);
+        this._files = new FileTransfers(client, downloadPool);
         this._settings = new ServerSettings(client);
         this._mainConnection = new MainConnection(client);
     }

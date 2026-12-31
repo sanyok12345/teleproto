@@ -87,7 +87,6 @@ async function downloadTo(target: DownloadTarget, client: TelegramClient, file: 
         partSize,
         cdn: client._files.cdnEnabled,
         onCdnUnavailable: (cdnDc, reason) => client._log.info(`CDN dc ${cdnDc} cannot be used (${reason}), downloading directly`),
-        stagger: location instanceof Api.InputDocumentFileLocation && (size ?? 0) > ONE_MB,
         signal: abort.signal,
         sink: checked ?? target,
         refreshLocation: msgData && (() => refreshFileLocation(client, location, msgData)),
@@ -105,6 +104,7 @@ export async function downloadFile(client: TelegramClient, location: Api.TypeInp
     const abort = new TransferAbort(signal, requestTimeout);
     let release: (() => void) | undefined;
     try {
+        await client._files.learnAccount(file.size, abort.signal);
         release = await client._files.acquireDownload(file.dcId, file.size, abort.signal);
         target ??= await openTarget(outputFile, file.size);
         await downloadTo(target, client, file, params, abort);

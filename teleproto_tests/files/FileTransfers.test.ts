@@ -14,6 +14,8 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+const MB = 1024 * 1024;
+
 type Answer = (state: RequestState, slot: SessionSlot, id: number) => void;
 
 function transferring(answer: Answer, connect?: () => Promise<unknown>, downloadPool: DownloadPoolOptions = {}) {
@@ -175,6 +177,183 @@ test("the limits of a data center are settled when a known account first uses it
     expect([counts(2), counts(4), window()]).toEqual([[8, 8], [2, 4], 16]);
     client._config = { tmpSessions: 2 } as Api.Config;
     expect([counts(4), counts(1)]).toEqual([[2, 4], [8, 8]]);
+});
+
+test("more parts are on their way over more sessions while they come quickly, fewer again when they come slowly", async () => {
+    vi.useFakeTimers();
+    let answerMs = 400;
+    const { client } = transferring((state) => void setTimeout(() => state.resolve(true), answerMs));
+    client.session.setDC(2, "127.0.0.1", 443);
+    const send = async (kind: "download" | "upload", count: number) => {
+        const parts = Array.from({ length: count }, () => client._files.run(kind, 2, () => new Api.help.GetConfig(), undefined, MB / 2));
+        await vi.advanceTimersByTimeAsync(10_000);
+        await Promise.all(parts);
+        return [client._files.sessionCount(kind, 2), client._files.manager(kind, 2).growth / MB];
+    };
+    expect([await send("download", 2), await send("download", 6), await send("download", 20)]).toEqual([[3, 1], [6, 4], [8, 6]]);
+    expect([await send("upload", 4), await send("upload", 20)]).toEqual([[6, 2], [8, 4]]);
+    answerMs = 1500;
+    expect(await send("download", 4)).toEqual([8, 6]);
+    answerMs = 2500;
+    expect(await send("download", 4)).toEqual([6, 4]);
+});
+
+test("a data center that is near needs no more parts and sessions than at the start", async () => {
+    vi.useFakeTimers();
+    const { client } = transferring((state) => void setTimeout(() => state.resolve(true), 40));
+    client.session.setDC(2, "127.0.0.1", 443);
+    for (const [kind, sessions] of [["download", 2], ["upload", 4]] as const) {
+        const parts = Array.from({ length: 40 }, () => client._files.run(kind, 2, () => new Api.help.GetConfig(), undefined, MB / 2));
+        await vi.advanceTimersByTimeAsync(100);
+        await Promise.all(parts);
+        expect([client._files.manager(kind, 2).growth, client._files.sessionCount(kind, 2)]).toEqual([0, sessions]);
+    }
+});
+
+test("fewer parts are on their way for some seconds after Telegram has refused some", async () => {
+    vi.useFakeTimers();
+    let refusals = 0;
+    const { client } = transferring((state, slot, id) => void setTimeout(() => (refusals-- > 0 ? refuse(420, "FLOOD_WAIT_1")(state, slot, id) : state.resolve(true)), 400));
+    client.session.setDC(2, "127.0.0.1", 443);
+    const send = async (count: number) => {
+        const parts = Array.from({ length: count }, () => client._files.run("download", 2, () => new Api.help.GetConfig(), undefined, MB / 2));
+        await vi.advanceTimersByTimeAsync(2000);
+        await Promise.all(parts);
+        return [client._files.sessionCount("download", 2), client._files.manager("download", 2).growth / MB];
+    };
+    expect(await send(20)).toEqual([8, 6]);
+    refusals = 8;
+    expect([await send(8), await send(20)]).toEqual([[4, 2], [4, 2]]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await send(4)).toEqual([6, 4]);
+});
+
+test("the numbers a program gives do not grow", async () => {
+    const { client, run } = transferring((state) => state.resolve(true), undefined, { sessions: 3, inflightPerDc: 2 });
+    for (let i = 0; i < 10; i++) await run();
+    expect([client._files.sessionCount("download", 2), client._files.manager("download", 2).growth]).toEqual([3, 0]);
+});
+
+test("parts leave as fast as Telegram allows without Premium, in each direction and at each data center", async () => {
+    vi.useFakeTimers();
+    const { client, sent } = transferring((state) => state.resolve(true));
+    const send = (kind: "download" | "upload", dcId: number, bytes = MB / 2) => client._files.run(kind, dcId, () => new Api.help.GetConfig(), undefined, bytes);
+    const leaving = async (ms: number) => (await vi.advanceTimersByTimeAsync(ms), sent.splice(0).length);
+    const parts = Array.from({ length: 201 }, () => [send("download", 2), send("upload", 2), send("download", 4)]).flat();
+    expect(await leaving(0)).toBe(3 * 64);
+    parts.push(send("download", 2, 10_000));
+    expect([await leaving(1000), await leaving(100), await leaving(3900), await leaving(100)]).toEqual([1, 3 * 64, 3 * 72, 3]);
+    client._premium = true;
+    parts.push(...Array.from({ length: 300 }, () => send("download", 2)));
+    expect(await leaving(0)).toBe(300);
+    await Promise.all(parts);
+});
+
+test("the first part that has to wait asks whose account it is, for a Premium account no other one waits", async () => {
+    vi.useFakeTimers();
+    const { client, sent } = transferring((state) => state.resolve(true));
+    const getMe = vi.spyOn(client, "getMe").mockImplementation((() => new Promise<void>((resolve) => setTimeout(() => resolve(void (client._premium = true)), 10))) as never);
+    const send = (count: number) => void Array.from({ length: count }, () => client._files.run("download", 2, () => new Api.help.GetConfig(), undefined, MB / 2));
+    const leaving = async (ms: number) => (await vi.advanceTimersByTimeAsync(ms), sent.splice(0).length);
+    send(64);
+    expect([await leaving(0), getMe.mock.calls.length]).toEqual([64, 0]);
+    send(16);
+    expect([await leaving(10), getMe.mock.calls.length]).toEqual([0, 1]);
+    send(300);
+    expect([await leaving(0), await leaving(1100), getMe.mock.calls.length]).toEqual([300, 16, 1]);
+});
+
+test("parts leave at once when the tests of a program replace the clock and when they give it back", async () => {
+    const { client, sent } = transferring((state) => state.resolve(true));
+    const send = () => client._files.run("download", 2, () => new Api.help.GetConfig(), undefined, MB / 2);
+    const leaves = async () => {
+        void send();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        return sent.splice(0).length;
+    };
+    expect(await leaves()).toBe(1);
+    vi.useFakeTimers();
+    expect(await leaves()).toBe(1);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(await leaves()).toBe(1);
+    vi.useRealTimers();
+    expect(await leaves()).toBe(1);
+});
+
+test("one slow part of an upload holds up none of the others", async () => {
+    vi.useFakeTimers();
+    const answersAfter = [900];
+    const { client, sent } = transferring((state) => void setTimeout(() => state.resolve(true), answersAfter.pop() ?? 100));
+    const send = () => Array.from({ length: 64 }, () => client._files.run("upload", 2, () => new Api.help.GetConfig(), undefined, MB / 2));
+    const leaving = async (ms: number) => (await vi.advanceTimersByTimeAsync(ms), sent.splice(0).length);
+    const parts = send();
+    expect(await leaving(950)).toBe(64);
+    parts.push(...send());
+    expect([await leaving(170), await leaving(800)]).toEqual([63, 1]);
+    await vi.runAllTimersAsync();
+    await Promise.all(parts);
+});
+
+test("parts that do not wait keep later ones waiting for no more than five seconds", async () => {
+    vi.useFakeTimers();
+    const { client, sent } = transferring((state) => state.resolve(true));
+    const send = (count: number, bytes: number) => Array.from({ length: count }, () => client._files.run("download", 2, () => new Api.help.GetConfig(), undefined, bytes));
+    await Promise.all(send(8000, 20_000));
+    sent.length = 0;
+    const [part] = send(1, MB / 2);
+    await vi.advanceTimersByTimeAsync(5050);
+    expect(sent.length).toBe(1);
+    await part;
+});
+
+test("a part counts from the moment it leaves, also when a busy program lets it leave late", async () => {
+    vi.useFakeTimers();
+    const { client, sent } = transferring((state) => state.resolve(true));
+    const send = (count: number) => Array.from({ length: count }, () => client._files.run("download", 2, () => new Api.help.GetConfig(), undefined, MB / 2));
+    const leaving = async (ms: number) => (await vi.advanceTimersByTimeAsync(ms), sent.splice(0).length);
+    const now = performance.now.bind(performance);
+    let busyMs = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now() + busyMs);
+    const parts = send(64 + 16);
+    expect(await leaving(1040)).toBe(64);
+    busyMs = 200;
+    expect(await leaving(10)).toBe(16);
+    parts.push(...send(64));
+    expect([await leaving(0), await leaving(1040), await leaving(10)]).toEqual([48, 0, 16]);
+    await Promise.all(parts);
+});
+
+test("parts that are cancelled before they leave take no place in the speed limit", async () => {
+    vi.useFakeTimers();
+    const { client, sent } = transferring((state) => state.resolve(true));
+    const send = (count: number, kind: "download" | "upload", signal?: AbortSignal) =>
+        Array.from({ length: count }, () => client._files.run(kind, 2, () => new Api.help.GetConfig(), signal, MB / 2));
+    for (const [kind, freeAfterMs] of [["download", 1050], ["upload", 1010]] as const) {
+        await Promise.all(send(64, kind));
+        for (let i = 0; i < 40; i++) {
+            const controller = new AbortController();
+            const cancelled = Promise.allSettled(send(16, kind, controller.signal));
+            await vi.advanceTimersByTimeAsync(0);
+            controller.abort();
+            await cancelled;
+        }
+        expect(sent.splice(0)).toHaveLength(64);
+        const parts = send(64, kind);
+        await vi.advanceTimersByTimeAsync(freeAfterMs);
+        expect(sent.splice(0)).toHaveLength(64);
+        await Promise.all(parts);
+    }
+});
+
+test("a part of a file of unknown size counts with the bytes that have come", async () => {
+    vi.useFakeTimers();
+    const file = new Api.upload.File({ type: new Api.storage.FileUnknown(), mtime: 1, bytes: Buffer.alloc(1000) });
+    const { client, sent } = transferring((state) => state.resolve(file));
+    for (const count of [64, 63]) {
+        for (let i = 0; i < count; i++) void client._files.run("download", 2, () => new Api.help.GetConfig(), undefined, MB / 2);
+        await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(sent.length).toBe(64 + 63);
 });
 
 test("the home data center of a new client keeps the limits of an ordinary account", async () => {

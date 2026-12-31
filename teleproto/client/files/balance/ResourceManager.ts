@@ -1,5 +1,10 @@
 import type { ResourceState } from "./ResourceState";
 
+const QUICK_PART_MS = 1_000;
+const SLOW_PART_MS = 2_000;
+const CAREFUL_MS = 5_000;
+const MOST_BYTES_PER_MS = (40 * 1024 * 1024) / 1_000;
+
 export type ResourceMode = "baseline" | "greedy";
 
 export interface ResourceConsumer {
@@ -15,11 +20,18 @@ interface Node {
 export class ResourceManager {
     private readonly nodes: Node[] = [];
     private scheduled = false;
+    private extra = 0;
+    private refusedAt = -Infinity;
+    mostExtra = 0;
 
     constructor(
         public maxLimit: number,
         readonly mode: ResourceMode
     ) {}
+
+    get growth(): number {
+        return Math.min(this.extra, this.mostExtra);
+    }
 
     get size() {
         return this.nodes.length;
@@ -40,7 +52,20 @@ export class ResourceManager {
     unregister(consumer: ResourceConsumer) {
         const index = this.nodes.findIndex((node) => node.consumer === consumer);
         if (index >= 0) this.nodes.splice(index, 1);
+        if (!this.nodes.length) this.extra = 0;
         this.update();
+    }
+
+    partCame(ms: number, bytes: number) {
+        const isTooSmall = this.window < ms * MOST_BYTES_PER_MS;
+        const isRefused = performance.now() - this.refusedAt < CAREFUL_MS;
+        if (ms > SLOW_PART_MS) this.shrink(bytes);
+        else if (ms < QUICK_PART_MS && isTooSmall && !isRefused) this.extra = Math.min(this.extra + bytes, this.mostExtra);
+    }
+
+    partRefused(bytes: number) {
+        this.refusedAt = performance.now();
+        this.shrink(bytes);
     }
 
     update() {
@@ -52,13 +77,22 @@ export class ResourceManager {
         });
     }
 
+    private get window(): number {
+        return this.maxLimit + this.growth;
+    }
+
+    private shrink(bytes: number) {
+        this.extra = Math.max(this.extra - bytes, 0);
+    }
+
     private loop() {
-        let pool = this.maxLimit;
+        const { window } = this;
+        let pool = window;
         for (const { consumer } of this.nodes) pool -= Math.max(0, consumer.resource.activeLimit);
         const granted = new Set<ResourceConsumer>();
         for (let next = this.next(); next; next = this.next()) {
             const { unitSize } = next.resource;
-            if (unitSize > pool && pool < this.maxLimit) break;
+            if (unitSize > pool && pool < window) break;
             next.resource.limit += unitSize;
             pool -= unitSize;
             granted.add(next);

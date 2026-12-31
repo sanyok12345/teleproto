@@ -17,17 +17,15 @@ function serving(size: number, delay: (offset: number) => number = () => 0) {
     Object.assign(client, { _getAppConfig: async () => ({}) });
     const content = Buffer.alloc(size, PATTERN);
     const asked: number[] = [];
-    const askedAt: number[] = [];
     vi.spyOn(client._files, "run").mockImplementation(async (_kind, _dcId, build) => {
         const { offset, limit } = build() as unknown as Api.upload.GetFile;
         const from = offset.toJSNumber();
         asked.push(from);
-        askedAt.push(Date.now());
         await new Promise((resolve) => setTimeout(resolve, delay(from)));
         return new Api.upload.File({ type: new Api.storage.FileUnknown(), mtime: 1, bytes: content.subarray(from, from + limit) }) as never;
     });
     const file = new Api.MessageMediaDocument({ document: document(size) });
-    return { client, content, file, asked, askedAt };
+    return { client, content, file, asked };
 }
 
 const read = async (chunks: AsyncIterable<Buffer>) => {
@@ -120,21 +118,6 @@ test("a file is read with a full window from the second chunk on and never behin
     expect(Math.max(...asked)).toBeLessThan(content.length);
 });
 
-test("the parts of a document above 1 MB are asked for one after another, everything else at once", async () => {
-    const { client, askedAt } = serving(1200 * KB, () => 500);
-    const moments = async (size: number, location: Api.TypeInputFileLocation) => {
-        const downloading = client.downloadFile(location, { dcId: 2, fileSize: bigInt(size), partSizeKb: 256 });
-        await settled(downloading, 1500);
-        const [first, ...others] = askedAt.splice(0);
-        return others.map((at) => at - first);
-    };
-    const { id, accessHash, fileReference } = document(1);
-    const whole = new Api.InputDocumentFileLocation({ id, accessHash, fileReference, thumbSize: "" });
-    expect(await moments(1200 * KB, whole)).toEqual([50, 90, 122, 147]);
-    expect(await moments(1000 * KB, whole)).toEqual([0, 0, 0]);
-    expect(await moments(1200 * KB, new Api.InputPhotoFileLocation({ id, accessHash, fileReference, thumbSize: "y" }))).toEqual([0, 0, 0, 0]);
-});
-
 test("a file is read to its real end when its announced size is wrong", async () => {
     for (const size of [0, 1000 * KB, 3072 * KB, 5000 * KB]) {
         const { client, content } = serving(size, () => 10);
@@ -149,4 +132,11 @@ test.each([0, 1000])("a chunk size of %s is refused before the first request", a
     const { client, file, asked } = serving(KB);
     await expect(client.iterDownload(file, { requestSize }).next()).rejects.toThrow("requestSize must be divisible by 4096");
     expect(asked).toEqual([]);
+});
+
+test("the questions behind the end of a file take no place in the speed limit", async () => {
+    const { client, file, asked } = serving(1024 * KB);
+    await settled(read(client.iterDownload(file)), 100);
+    const charged = vi.mocked(client._files.run).mock.calls.map((call) => call[4]);
+    expect(Object.fromEntries(asked.map((from, i) => [from / KB, charged[i]! / KB]))).toEqual({ 0: 512, 512: 512, 1024: 0, 1536: 0 });
 });

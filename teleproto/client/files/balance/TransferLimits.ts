@@ -26,6 +26,9 @@ const DEFAULT_MAX_FILE_PARTS_PREMIUM = 8000;
 const DOWNLOAD_WINDOW = 2 * 1024 * 1024;
 const DOWNLOAD_WINDOW_PREMIUM = 16 * 1024 * 1024;
 const UPLOAD_WINDOW = 4 * 1024 * 1024;
+const LARGEST_WINDOW = 8 * 1024 * 1024;
+const WINDOW_OF_A_SESSION = 1024 * 1024;
+const SESSIONS_FOR_THE_LARGEST_WINDOW = LARGEST_WINDOW / WINDOW_OF_A_SESSION;
 const DCS_WITH_FEW_UPLOADS = new Set([2, 4]);
 
 export class TransferLimits {
@@ -40,18 +43,28 @@ export class TransferLimits {
 
     sessions(kind: TransferKind, dcId: number): number {
         if (kind === "cdn") return 1;
-        const given = this.balance(kind)?.sessions ?? this.options.sessions;
-        if (given && given > 0) return Math.min(given, MAX_SESSIONS);
+        const given = this.givenSessions(kind);
+        if (given) return Math.min(given, MAX_SESSIONS);
         if (kind === "upload") return this.isHigh(dcId) || !DCS_WITH_FEW_UPLOADS.has(dcId) ? 8 : 4;
         return this.isHigh(dcId) ? 8 : 2;
     }
 
+    sessionsFor(kind: TransferKind, dcId: number, windowGrowth: number): number {
+        const count = this.sessions(kind, dcId);
+        if (kind === "cdn" || this.givenSessions(kind)) return count;
+        return Math.min(Math.max(count, SESSIONS_FOR_THE_LARGEST_WINDOW), count + Math.floor(windowGrowth / WINDOW_OF_A_SESSION));
+    }
+
     window(kind: TransferKind, dcId: number): number {
-        const balance = this.balance(kind);
-        const inFlight = balance?.inFlight ?? this.options.inflightPerDc;
-        if (inFlight && inFlight > 0) return inFlight * this.sessions(kind, dcId) * (balance?.partSize ?? this.partSize);
+        const partsPerSession = this.givenPartsPerSession(kind);
+        if (partsPerSession) return partsPerSession * this.sessions(kind, dcId) * (this.balance(kind)?.partSize ?? this.partSize);
         if (kind === "upload") return UPLOAD_WINDOW;
         return this.isHigh(this.client.session.dcId) ? DOWNLOAD_WINDOW_PREMIUM : DOWNLOAD_WINDOW;
+    }
+
+    windowGrowth(kind: TransferKind, dcId: number): number {
+        if (kind === "cdn" || this.givenPartsPerSession(kind)) return 0;
+        return Math.max(0, LARGEST_WINDOW - this.window(kind, dcId));
     }
 
     downloadsAtOnce(isLarge: boolean): number {
@@ -69,6 +82,14 @@ export class TransferLimits {
 
     private balance(kind: TransferKind): TransferBalance | undefined {
         return kind === "upload" ? this.options.upload : this.options.download;
+    }
+
+    private givenSessions(kind: TransferKind): number {
+        return Math.max(0, this.balance(kind)?.sessions ?? this.options.sessions ?? 0);
+    }
+
+    private givenPartsPerSession(kind: TransferKind): number {
+        return Math.max(0, this.balance(kind)?.inFlight ?? this.options.inflightPerDc ?? 0);
     }
 
     private isHigh(dcId: number): boolean {

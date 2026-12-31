@@ -41,3 +41,33 @@ test("an older transfer keeps its share of the window when newer ones start", as
     }
     expect(shares).toEqual([[8], [4, 4], [2, 3, 3]]);
 });
+
+test("the window grows with quick parts, shrinks with slow ones, and starts anew when nothing is left to transfer", () => {
+    const manager = new ResourceManager(4, "baseline");
+    manager.mostExtra = 3;
+    const consumers = [1, 2].map(() => ({ resource: new ResourceState(1), onResources: () => {} }));
+    for (const consumer of consumers) manager.register(consumer, 1);
+    const after = (...times: number[]) => (times.forEach((ms) => manager.partCame(ms, 1)), manager.growth);
+    expect([after(10, 10), after(1500), after(10, 10), after(3000)]).toEqual([2, 2, 3, 2]);
+    manager.unregister(consumers[0]);
+    expect(manager.growth).toBe(2);
+    manager.unregister(consumers[1]);
+    expect(manager.growth).toBe(0);
+});
+
+test("a window that has grown lets more parts go on their way", async () => {
+    const manager = new ResourceManager(4, "baseline");
+    manager.mostExtra = 3;
+    const resource = new ResourceState(1);
+    resource.updateEstimatedLimit(100);
+    manager.register({ resource, onResources: () => {} }, 1);
+    const granted: number[] = [];
+    for (const came of [0, 2, 5]) {
+        if (came) manager.partCame(10, came);
+        manager.update();
+        await undefined;
+        await undefined;
+        granted.push(resource.unused);
+    }
+    expect(granted).toEqual([4, 6, 7]);
+});

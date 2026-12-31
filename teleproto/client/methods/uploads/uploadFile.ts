@@ -63,6 +63,7 @@ export async function uploadFile(
 ): Promise<Api.InputFile | Api.InputFileBig> {
     const { name, size } = file;
     const id = generateRandomLong(true);
+    await client._files.learnAccount(size);
     const partSize = await partSizeFor(client, file);
     const bufferSize = maxBufferSize || MAX_BUFFER_SIZE;
     const content = await fingerprint(file);

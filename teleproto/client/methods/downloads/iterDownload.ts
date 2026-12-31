@@ -53,6 +53,7 @@ export async function* iterDownload(client: TelegramClient, file: DownloadableFi
     const expectedSize = size?.toJSNumber();
     const message = file instanceof Api.Message && file.inputChat ? ([file.inputChat, file.id] as [EntityLike, number]) : undefined;
     const abort = new TransferAbort(params.signal);
+    await client._files.learnAccount(expectedSize, abort.signal);
     const place = await client._files.takeDownloadPlace(dcId, expectedSize, abort.signal).catch((error) => {
         abort.end();
         throw error;

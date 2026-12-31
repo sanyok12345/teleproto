@@ -11,7 +11,7 @@ async function saveAgain(client: TelegramClient, file: UploadedFile, part: numbe
         }
         const offset = part * file.partSize;
         const bytes = await source.read(offset, Math.min(file.partSize, file.size - offset));
-        await client._files.run("upload", file.dcId, () => savePartRequest(file, part, bytes));
+        await client._files.run("upload", file.dcId, () => savePartRequest(file, part, bytes), undefined, bytes.length);
     } finally {
         await source.close();
     }

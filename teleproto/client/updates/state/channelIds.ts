@@ -2,10 +2,10 @@ import type bigInt from "big-integer";
 import { Api } from "../../../tl";
 
 export function channelIdOf(update: Api.TypeUpdate): string | undefined {
-    const { channelId, message } = update as { channelId?: bigInt.BigInteger; message?: { peerId?: unknown } };
+    const { channelId, peer, message } = update as { channelId?: bigInt.BigInteger; peer?: unknown; message?: { peerId?: unknown } };
     if (channelId) return channelId.toString();
-    const peer = message?.peerId;
-    return peer instanceof Api.PeerChannel ? peer.channelId.toString() : undefined;
+    const owner = peer ?? message?.peerId;
+    return owner instanceof Api.PeerChannel ? owner.channelId.toString() : undefined;
 }
 
 export function channelDialogsOf(dialogs: Api.TypeDialog[]): Map<string, Api.Dialog> {

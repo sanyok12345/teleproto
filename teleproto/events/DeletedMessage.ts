@@ -23,6 +23,9 @@ type DeleteUpdateType = Api.UpdateDeleteMessages | Api.UpdateDeleteChannelMessag
  * This means that the `chats:` parameter will not work reliably,
  * unless you intend on working with channels and super-groups only.
  *
+ * Messages deleted all at once up to some ID come without a list of IDs, as the raw update
+ * {@link Api.UpdateDeleteMessagesUpTo}: `client.updates.on("deleteMessagesUpTo", handler)`.
+ *
  * @example
  * ```ts
  * client.addEventHandler((event: DeletedMessageEvent) => {

@@ -28,11 +28,17 @@ const CHANNEL_PTS_UPDATES = new Set<Kind>([
 
 const STATEFUL_CONTAINERS = new Set<Kind>(["Updates", "UpdatesCombined", "UpdateShortSentMessage", "UpdatesTooLong"]);
 
+function isOfChannel({ peer }: Api.UpdateDeleteMessagesUpTo): boolean {
+    return peer.className === "PeerChannel";
+}
+
 export function isCommonPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate {
+    if (update.className === "UpdateDeleteMessagesUpTo") return !isOfChannel(update);
     return COMMON_PTS_UPDATES.has(update.className) || (update.className === "UpdateFolderPeers" && update.pts > 0);
 }
 
 export function isChannelPtsUpdate(update: Api.TypeUpdate): update is PtsUpdate {
+    if (update.className === "UpdateDeleteMessagesUpTo") return isOfChannel(update);
     return CHANNEL_PTS_UPDATES.has(update.className);
 }
 

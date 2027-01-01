@@ -347,6 +347,23 @@ export class CustomMessage extends SenderGetter {
     effect?: BigInteger;
     quickReplyShortcutId?: number;
     scheduleRepeatPeriod?: number;
+    offline?: boolean;
+    videoProcessingPending?: boolean;
+    reactionsArePossible?: boolean;
+    fromRank?: string;
+    fromBoostsApplied?: number;
+    savedPeerId?: Api.TypePeer;
+    viaBusinessBotId?: BigInteger;
+    guestchatViaFrom?: Api.TypePeer;
+    factcheck?: Api.TypeFactCheck;
+    suggestedPost?: Api.TypeSuggestedPost;
+    paidSuggestedPostStars?: boolean;
+    paidSuggestedPostTon?: boolean;
+    paidMessageStars?: BigInteger;
+    reportDeliveryUntilDate?: number;
+    summaryFromLanguage?: string;
+    transcribed?: boolean;
+    transcriptionTimestamps?: Api.TypeTranscriptionTimestamp[];
     /**
      * Rich message content: a PageBlock tree with tables,
      * headings, lists and inline media. When its `part` flag is set, the
